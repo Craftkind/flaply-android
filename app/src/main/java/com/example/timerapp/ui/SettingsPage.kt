@@ -29,14 +29,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -55,6 +60,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,6 +70,7 @@ import com.example.timerapp.model.BackgroundStyleType
 import com.example.timerapp.model.BackgroundThemePreset
 import com.example.timerapp.model.DefaultPresets
 import com.example.timerapp.model.FlipFontStyle
+import com.example.timerapp.model.RotationMode
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -82,10 +89,11 @@ fun FullScreenSettingsPage(
 ) {
     val appearance = state.appearance
     val textColor = appearance.digitColor
-    val cardBg = appearance.cardColor.copy(alpha = 0.88f)
+    val cardBg = appearance.cardColor.copy(alpha = 0.90f)
     val accent = appearance.accentColor
 
     var showSoundPicker by remember { mutableStateOf(false) }
+    var showGestureTips by remember { mutableStateOf(false) }
 
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -110,71 +118,97 @@ fun FullScreenSettingsPage(
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // Header with swipe-right hint back to Clock
+        // Playful yet crisp header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Settings",
-                color = textColor,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Black
-            )
-            TextButton(onClick = onBackToClock) {
-                Text("Clock", color = accent, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(4.dp))
-                Icon(
-                    Icons.AutoMirrored.Rounded.ArrowForward,
-                    contentDescription = "Back to Clock",
-                    tint = accent,
-                    modifier = Modifier.size(18.dp)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Studio & Settings",
+                    color = textColor,
+                    style = MaterialTheme.typography.headlineLarge
                 )
+                Text(
+                    text = "Dial in your desk vibe, sounds & gestures",
+                    color = textColor.copy(alpha = 0.65f),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { showGestureTips = true }) {
+                    Icon(
+                        Icons.Rounded.Info,
+                        contentDescription = "Gestures guide",
+                        tint = textColor.copy(alpha = 0.78f)
+                    )
+                }
+                TextButton(onClick = onBackToClock) {
+                    Text("Clock", color = accent, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = "Back to Clock",
+                        tint = accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
 
-        // 1. Sound & Going-Off Audio Section
+        // 1. Sound & Vibe
         SettingsSectionCard(cardBg = cardBg) {
-            Text(
-                text = "Alert & Focus Sounds",
-                color = textColor,
-                fontWeight = FontWeight.Bold,
-                fontSize = 17.sp
+            SectionHeader(
+                icon = Icons.Rounded.MusicNote,
+                title = "Sound & Vibe",
+                subtitle = "Pick any system ringtone or focus soundscape",
+                accent = accent,
+                textColor = textColor
             )
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(textColor.copy(alpha = 0.08f))
                     .clickable { showSoundPicker = true }
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = accent)
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(accent.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = accent)
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Timer & Pomodoro Alert Sound",
+                        text = "Going-Off Alert Sound",
                         color = textColor,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         fontSize = 14.sp
                     )
                     Text(
                         text = appearance.alertSoundTitle,
-                        color = textColor.copy(alpha = 0.7f),
+                        color = textColor.copy(alpha = 0.72f),
                         fontSize = 12.sp
                     )
                 }
-                Text("Change", color = accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("Browse", color = accent, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Ambient Focus Soundscape", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            }
+            Text(
+                text = "Background Focus Soundscape",
+                color = textColor,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp
+            )
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -205,19 +239,21 @@ fun FullScreenSettingsPage(
                     Text(
                         text = "${(appearance.ambientVolume * 100).toInt()}%",
                         color = textColor,
+                        fontWeight = FontWeight.Bold,
                         fontSize = 12.sp
                     )
                 }
             }
         }
 
-        // 2. Background & Themes Section (FlowRow prevents horizontal swipe conflicts!)
+        // 2. Make It Yours (Themes & Background)
         SettingsSectionCard(cardBg = cardBg) {
-            Text(
-                text = "Background & Theme",
-                color = textColor,
-                fontWeight = FontWeight.Bold,
-                fontSize = 17.sp
+            SectionHeader(
+                icon = Icons.Rounded.Palette,
+                title = "Make It Yours",
+                subtitle = "Themes, custom photo wallpaper & digit fonts",
+                accent = Color(0xFF56CCF2),
+                textColor = textColor
             )
 
             FlowRow(
@@ -229,14 +265,14 @@ fun FullScreenSettingsPage(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .clickable { onApplyTheme(theme) }
                             .padding(4.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(54.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(
                                     Brush.linearGradient(
                                         listOf(
@@ -248,7 +284,7 @@ fun FullScreenSettingsPage(
                                 .border(
                                     width = if (selected) 2.5.dp else 1.dp,
                                     color = if (selected) Color(theme.accentColorHex) else textColor.copy(alpha = 0.25f),
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = RoundedCornerShape(14.dp)
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
@@ -260,7 +296,7 @@ fun FullScreenSettingsPage(
                             )
                         }
                         Spacer(Modifier.height(4.dp))
-                        Text(theme.name, color = textColor, fontSize = 11.sp)
+                        Text(theme.name, color = textColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -276,15 +312,16 @@ fun FullScreenSettingsPage(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp)
                 ) {
                     Icon(Icons.Rounded.Image, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Custom Photo Background")
+                    Text("Pick Custom Photo")
                 }
                 if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE) {
                     TextButton(onClick = onClearImage) {
-                        Text("Remove", color = accent)
+                        Text("Remove", color = accent, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -305,7 +342,7 @@ fun FullScreenSettingsPage(
                 valueRange = 0.35f..1.0f
             )
 
-            Text("Solid Background Color", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text("Solid Background Color", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -340,7 +377,7 @@ fun FullScreenSettingsPage(
                 }
             }
 
-            Text("Accent Color", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text("Accent Highlight", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -364,7 +401,7 @@ fun FullScreenSettingsPage(
                 }
             }
 
-            Text("Digit Typography", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text("Flip Digit Font", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlipFontStyle.entries.forEach { style ->
                     FilterChip(
@@ -376,19 +413,35 @@ fun FullScreenSettingsPage(
             }
         }
 
-        // 3. Toggles Section
+        // 3. Orientation & Desk Behavior
         SettingsSectionCard(cardBg = cardBg) {
-            Text(
-                text = "Display & Behavior",
-                color = textColor,
-                fontWeight = FontWeight.Bold,
-                fontSize = 17.sp
+            SectionHeader(
+                icon = Icons.Rounded.Tune,
+                title = "Desk Behavior",
+                subtitle = "Rotation, screen-on lock & flip feel",
+                accent = Color(0xFF6FCF97),
+                textColor = textColor
             )
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.ScreenRotation, contentDescription = null, tint = textColor.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Screen Orientation", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RotationMode.entries.forEach { rot ->
+                    FilterChip(
+                        selected = appearance.rotationMode == rot,
+                        onClick = { onUpdateAppearance { it.copy(rotationMode = rot) } },
+                        label = { Text(rot.label) }
+                    )
+                }
+            }
 
             SettingsSwitchRow("Animate gradient & ambient glow", textColor, appearance.animateBackground) { v ->
                 onUpdateAppearance { it.copy(animateBackground = v, ambientOrbsEnabled = v) }
             }
-            SettingsSwitchRow("Show flip-card center crease", textColor, appearance.showFlipCrease) { v ->
+            SettingsSwitchRow("Classic flip-card center crease", textColor, appearance.showFlipCrease) { v ->
                 onUpdateAppearance { it.copy(showFlipCrease = v) }
             }
             SettingsSwitchRow("Mechanical flip click sound", textColor, appearance.flipSoundEnabled) { v ->
@@ -397,22 +450,22 @@ fun FullScreenSettingsPage(
             SettingsSwitchRow("24-hour clock format", textColor, appearance.use24HourClock) { v ->
                 onUpdateAppearance { it.copy(use24HourClock = v) }
             }
-            SettingsSwitchRow("Show seconds in clock mode", textColor, appearance.showSeconds) { v ->
+            SettingsSwitchRow("Show seconds on Clock", textColor, appearance.showSeconds) { v ->
                 onUpdateAppearance { it.copy(showSeconds = v) }
             }
-            SettingsSwitchRow("Keep screen awake (desk mode)", textColor, appearance.keepScreenOn) { v ->
+            SettingsSwitchRow("Keep screen awake on desk", textColor, appearance.keepScreenOn) { v ->
                 onUpdateAppearance { it.copy(keepScreenOn = v) }
             }
             SettingsSwitchRow("OLED burn-in pixel shift", textColor, appearance.oledPixelShift) { v ->
                 onUpdateAppearance { it.copy(oledPixelShift = v) }
             }
-            SettingsSwitchRow("Timer & Pomodoro sound alert", textColor, appearance.soundEnabled) { v ->
+            SettingsSwitchRow("Alert sound when finished", textColor, appearance.soundEnabled) { v ->
                 onUpdateAppearance { it.copy(soundEnabled = v) }
             }
-            SettingsSwitchRow("Vibration on alert", textColor, appearance.vibrationEnabled) { v ->
+            SettingsSwitchRow("Vibrate on alert", textColor, appearance.vibrationEnabled) { v ->
                 onUpdateAppearance { it.copy(vibrationEnabled = v) }
             }
-            SettingsSwitchRow("Haptic feedback on taps", textColor, appearance.hapticsEnabled) { v ->
+            SettingsSwitchRow("Tactile haptics on taps", textColor, appearance.hapticsEnabled) { v ->
                 onUpdateAppearance { it.copy(hapticsEnabled = v) }
             }
             SettingsSwitchRow("Auto-start next Pomodoro phase", textColor, appearance.autoStartNextPhase) { v ->
@@ -420,29 +473,31 @@ fun FullScreenSettingsPage(
             }
         }
 
-        // 4. Focus Insights Embedded Card
+        // 4. Focus Insights
         SettingsSectionCard(cardBg = cardBg) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Focus Insights",
-                    color = textColor,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp
+                SectionHeader(
+                    icon = Icons.Rounded.AutoAwesome,
+                    title = "Your Momentum",
+                    subtitle = "Daily focus progress & 7-day history",
+                    accent = Color(0xFFF2C94C),
+                    textColor = textColor,
+                    modifier = Modifier.weight(1f)
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(accent.copy(alpha = 0.16f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("${state.streakDays}d streak", color = accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text("${state.streakDays}d streak", color = accent, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
                 }
             }
 
@@ -473,8 +528,8 @@ fun FullScreenSettingsPage(
                     Text("${state.todayFocus.completedSessions}/$goal", color = textColor, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("${state.todayFocus.focusMinutes} min focused today", color = textColor, fontWeight = FontWeight.SemiBold)
-                    Text("Total completed: ${state.completedPomodoros}", color = textColor.copy(alpha = 0.7f), fontSize = 12.sp)
+                    Text("${state.todayFocus.focusMinutes} min focused today", color = textColor, fontWeight = FontWeight.Bold)
+                    Text("Total completed sessions: ${state.completedPomodoros}", color = textColor.copy(alpha = 0.7f), fontSize = 12.sp)
                 }
             }
 
@@ -523,6 +578,51 @@ fun FullScreenSettingsPage(
             onDismiss = { showSoundPicker = false }
         )
     }
+
+    if (showGestureTips) {
+        GestureTipsDialog(
+            accentColor = accent,
+            onDismiss = { showGestureTips = false }
+        )
+    }
+}
+
+@Composable
+private fun SectionHeader(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    accent: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(accent.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(
+                text = title,
+                color = textColor,
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                text = subtitle,
+                color = textColor.copy(alpha = 0.65f),
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
 }
 
 @Composable
@@ -533,7 +633,7 @@ private fun SettingsSectionCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(cardBg)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)

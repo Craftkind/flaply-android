@@ -8,10 +8,12 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,9 +21,13 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,13 +52,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -231,7 +243,11 @@ fun FlipClockBoard(
     isFinished: Boolean,
     isFastTicking: Boolean,
     onDigitFlip: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onLeftCardTap: (() -> Unit)? = null,
+    onRightCardTap: (() -> Unit)? = null,
+    onRightCardLongPress: (() -> Unit)? = null,
+    rightBottomCenterHint: String = ""
 ) {
     val cardColor by animateColorAsState(
         targetValue = appearance.cardColor.copy(alpha = appearance.cardOpacity),
@@ -249,7 +265,6 @@ fun FlipClockBoard(
         label = "accentColor"
     )
 
-    // Subtle OLED pixel shift over a slow 60s cycle to prevent burn-in
     val shiftTransition = rememberInfiniteTransition(label = "oledShift")
     val shiftPhase by shiftTransition.animateFloat(
         initialValue = 0f,
@@ -282,135 +297,109 @@ fun FlipClockBoard(
         val isLandscape = maxWidth >= maxHeight
         val spacing = if (isLandscape) 18.dp else 14.dp
 
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            if (isLandscape) {
-                Row(
+        if (isLandscape) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FlipCard(
+                    value = display.leftDigits,
+                    cardColor = cardColor,
+                    digitColor = digitColor,
+                    hingeColor = appearance.backgroundPrimary,
+                    fontFamily = appearance.fontStyle.fontFamily,
+                    showFlipCrease = appearance.showFlipCrease,
+                    flipDurationMs = leftFlipMs,
+                    topLeftText = display.topLeftText,
+                    bottomLeftText = display.bottomLeftText,
+                    cornerTextColor = digitColor.copy(alpha = 0.85f),
+                    accentColor = accentColor,
+                    isFinished = isFinished,
+                    onFlipStarted = onDigitFlip,
+                    onTapCard = onLeftCardTap,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(spacing),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FlipCard(
-                        value = display.leftDigits,
-                        cardColor = cardColor,
-                        digitColor = digitColor,
-                        hingeColor = appearance.backgroundPrimary,
-                        fontFamily = appearance.fontStyle.fontFamily,
-                        showFlipCrease = appearance.showFlipCrease,
-                        flipDurationMs = leftFlipMs,
-                        topLeftText = display.topLeftText,
-                        bottomLeftText = display.bottomLeftText,
-                        cornerTextColor = digitColor.copy(alpha = 0.85f),
-                        accentColor = accentColor,
-                        isFinished = isFinished,
-                        onFlipStarted = onDigitFlip,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    )
-                    FlipCard(
-                        value = display.rightDigits,
-                        cardColor = cardColor,
-                        digitColor = digitColor,
-                        hingeColor = appearance.backgroundPrimary,
-                        fontFamily = appearance.fontStyle.fontFamily,
-                        showFlipCrease = appearance.showFlipCrease,
-                        flipDurationMs = rightFlipMs,
-                        topRightText = display.topRightText,
-                        bottomRightText = display.bottomRightText,
-                        animateBottomRight = !isFastTicking,
-                        cornerTextColor = digitColor.copy(alpha = 0.85f),
-                        accentColor = accentColor,
-                        isFinished = isFinished,
-                        onFlipStarted = onDigitFlip,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    )
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(spacing),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    FlipCard(
-                        value = display.leftDigits,
-                        cardColor = cardColor,
-                        digitColor = digitColor,
-                        hingeColor = appearance.backgroundPrimary,
-                        fontFamily = appearance.fontStyle.fontFamily,
-                        showFlipCrease = appearance.showFlipCrease,
-                        flipDurationMs = leftFlipMs,
-                        topLeftText = display.topLeftText,
-                        topRightText = display.topRightText,
-                        bottomLeftText = display.bottomLeftText,
-                        cornerTextColor = digitColor.copy(alpha = 0.85f),
-                        accentColor = accentColor,
-                        isFinished = isFinished,
-                        onFlipStarted = onDigitFlip,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                    )
-                    FlipCard(
-                        value = display.rightDigits,
-                        cardColor = cardColor,
-                        digitColor = digitColor,
-                        hingeColor = appearance.backgroundPrimary,
-                        fontFamily = appearance.fontStyle.fontFamily,
-                        showFlipCrease = appearance.showFlipCrease,
-                        flipDurationMs = rightFlipMs,
-                        bottomRightText = display.bottomRightText,
-                        animateBottomRight = !isFastTicking,
-                        cornerTextColor = digitColor.copy(alpha = 0.85f),
-                        accentColor = accentColor,
-                        isFinished = isFinished,
-                        onFlipStarted = onDigitFlip,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                    )
-                }
-            }
-
-            if (progress != null) {
-                val animatedProgress by animateFloatAsState(
-                    targetValue = progress,
-                    animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
-                    label = "timerProgress"
+                        .weight(1f)
+                        .fillMaxHeight()
                 )
-                Box(
+                FlipCard(
+                    value = display.rightDigits,
+                    cardColor = cardColor,
+                    digitColor = digitColor,
+                    hingeColor = appearance.backgroundPrimary,
+                    fontFamily = appearance.fontStyle.fontFamily,
+                    showFlipCrease = appearance.showFlipCrease,
+                    flipDurationMs = rightFlipMs,
+                    topRightText = display.topRightText,
+                    bottomRightText = display.bottomRightText,
+                    bottomCenterHint = rightBottomCenterHint,
+                    animateBottomRight = !isFastTicking,
+                    cornerTextColor = digitColor.copy(alpha = 0.85f),
+                    accentColor = accentColor,
+                    ringProgress = progress,
+                    isFinished = isFinished,
+                    onFlipStarted = onDigitFlip,
+                    onTapCard = onRightCardTap,
+                    onLongPressCard = onRightCardLongPress,
                     modifier = Modifier
-                        .padding(top = 12.dp)
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                FlipCard(
+                    value = display.leftDigits,
+                    cardColor = cardColor,
+                    digitColor = digitColor,
+                    hingeColor = appearance.backgroundPrimary,
+                    fontFamily = appearance.fontStyle.fontFamily,
+                    showFlipCrease = appearance.showFlipCrease,
+                    flipDurationMs = leftFlipMs,
+                    topLeftText = display.topLeftText,
+                    topRightText = display.topRightText,
+                    bottomLeftText = display.bottomLeftText,
+                    cornerTextColor = digitColor.copy(alpha = 0.85f),
+                    accentColor = accentColor,
+                    isFinished = isFinished,
+                    onFlipStarted = onDigitFlip,
+                    onTapCard = onLeftCardTap,
+                    modifier = Modifier
+                        .weight(1f)
                         .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(digitColor.copy(alpha = 0.14f))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(animatedProgress)
-                            .fillMaxHeight()
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(accentColor.copy(alpha = 0.75f), accentColor)
-                                )
-                            )
-                    )
-                }
+                )
+                FlipCard(
+                    value = display.rightDigits,
+                    cardColor = cardColor,
+                    digitColor = digitColor,
+                    hingeColor = appearance.backgroundPrimary,
+                    fontFamily = appearance.fontStyle.fontFamily,
+                    showFlipCrease = appearance.showFlipCrease,
+                    flipDurationMs = rightFlipMs,
+                    bottomRightText = display.bottomRightText,
+                    bottomCenterHint = rightBottomCenterHint,
+                    animateBottomRight = !isFastTicking,
+                    cornerTextColor = digitColor.copy(alpha = 0.85f),
+                    accentColor = accentColor,
+                    ringProgress = progress,
+                    isFinished = isFinished,
+                    onFlipStarted = onDigitFlip,
+                    onTapCard = onRightCardTap,
+                    onLongPressCard = onRightCardLongPress,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FlipCard(
     value: String,
@@ -429,7 +418,11 @@ fun FlipCard(
     topRightText: String = "",
     bottomLeftText: String = "",
     bottomRightText: String = "",
+    bottomCenterHint: String = "",
     animateBottomRight: Boolean = false,
+    ringProgress: Float? = null,
+    onTapCard: (() -> Unit)? = null,
+    onLongPressCard: (() -> Unit)? = null,
     cornerRadius: Dp = 22.dp
 ) {
     var previousValue by remember { mutableStateOf(value) }
@@ -450,6 +443,23 @@ fun FlipCard(
         }
     }
 
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && (onTapCard != null || onLongPressCard != null)) 0.955f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "cardSpringScale"
+    )
+
+    val animatedRing by animateFloatAsState(
+        targetValue = ringProgress ?: 0f,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "wrappedProgress"
+    )
+
     val progress = flipAnim.value
     val isTranslucent = cardColor.alpha < 0.99f
     val showAnimatedFlap = previousValue != targetValue
@@ -460,15 +470,39 @@ fun FlipCard(
         digitColor.copy(alpha = 0.09f)
     }
 
+    val fullRingPath = remember { Path() }
+    val progressRingPath = remember { Path() }
+    val pathMeasure = remember { PathMeasure() }
+
+    val clickableMod = if (onTapCard != null || onLongPressCard != null) {
+        Modifier.combinedClickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = { onTapCard?.invoke() },
+            onLongClick = { onLongPressCard?.invoke() }
+        )
+    } else {
+        Modifier
+    }
+
     BoxWithConstraints(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .clip(cardShape)
-            .border(1.dp, borderColor, cardShape)
+            .then(
+                if (ringProgress == null) Modifier.border(1.dp, borderColor, cardShape)
+                else Modifier
+            )
+            .then(clickableMod)
     ) {
         val density = LocalDensity.current
         val minDimPx = with(density) { min(maxWidth.toPx(), maxHeight.toPx()) }
         val digitSp = with(density) { (minDimPx * 0.60f).toSp() }
         val cornerSp = with(density) { (minDimPx * 0.065f).coerceIn(12.dp.toPx(), 20.dp.toPx()).toSp() }
+        val hintSp = with(density) { (minDimPx * 0.048f).coerceIn(10.dp.toPx(), 13.dp.toPx()).toSp() }
         val cornerPadding = (min(maxWidth.value, maxHeight.value) * 0.06f).coerceIn(12f, 22f).dp
 
         val digitStyle = TextStyle(
@@ -486,7 +520,6 @@ fun FlipCard(
         )
 
         if (!showAnimatedFlap) {
-            // Resting state: draw a single crisp card so zero ghosting or double-vision is possible
             FlipHalfPanel(
                 text = targetValue,
                 cardColor = cardColor,
@@ -498,7 +531,6 @@ fun FlipCard(
             val topPhase = (progress / 0.5f).coerceIn(0f, 1f)
             val bottomPhase = ((progress - 0.5f) / 0.5f).coerceIn(0f, 1f)
 
-            // 1. Static top half shows targetValue; fade in cleanly if card is translucent
             FlipHalfPanel(
                 text = targetValue,
                 cardColor = cardColor,
@@ -513,7 +545,6 @@ fun FlipCard(
                     }
             )
 
-            // 2. Static bottom half shows previousValue; fade out cleanly if card is translucent
             FlipHalfPanel(
                 text = previousValue,
                 cardColor = cardColor,
@@ -528,7 +559,6 @@ fun FlipCard(
                     }
             )
 
-            // 3. Animated top flap (0f -> 0.5f) folding down from 0 deg to -90 deg
             if (progress < 0.5f) {
                 FlipHalfPanel(
                     text = previousValue,
@@ -549,8 +579,6 @@ fun FlipCard(
                 )
             }
 
-            // 4. Animated bottom flap (0.5f -> 1f) unfolding from 90 deg to 0 deg
-            // Stays mounted while previousValue != targetValue to prevent any 1-frame flash at progress == 1f
             if (progress >= 0.5f) {
                 FlipHalfPanel(
                     text = targetValue,
@@ -572,7 +600,6 @@ fun FlipCard(
             }
         }
 
-        // Classic center split hinge crease
         if (showFlipCrease) {
             Box(
                 modifier = Modifier
@@ -583,7 +610,59 @@ fun FlipCard(
             )
         }
 
-        // Corner metadata labels matching the desk flip-clock photo
+        // Wrapped progress ring right around the seconds box border!
+        if (ringProgress != null) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val strokePx = 4.dp.toPx()
+                val inset = strokePx / 2f
+                val w = size.width
+                val h = size.height
+                val r = (cornerRadius.toPx() - inset).coerceIn(4f, min(w, h) / 2f - inset)
+
+                drawRoundRect(
+                    color = digitColor.copy(alpha = 0.14f),
+                    topLeft = Offset(inset, inset),
+                    size = Size(w - strokePx, h - strokePx),
+                    cornerRadius = CornerRadius(r, r),
+                    style = Stroke(width = strokePx)
+                )
+
+                if (animatedRing > 0.002f) {
+                    val left = inset
+                    val top = inset
+                    val right = w - inset
+                    val bottom = h - inset
+                    val cx = w / 2f
+
+                    fullRingPath.reset()
+                    fullRingPath.moveTo(cx, top)
+                    fullRingPath.lineTo(right - r, top)
+                    fullRingPath.arcTo(Rect(right - 2f * r, top, right, top + 2f * r), -90f, 90f, false)
+                    fullRingPath.lineTo(right, bottom - r)
+                    fullRingPath.arcTo(Rect(right - 2f * r, bottom - 2f * r, right, bottom), 0f, 90f, false)
+                    fullRingPath.lineTo(left + r, bottom)
+                    fullRingPath.arcTo(Rect(left, bottom - 2f * r, left + 2f * r, bottom), 90f, 90f, false)
+                    fullRingPath.lineTo(left, top + r)
+                    fullRingPath.arcTo(Rect(left, top, left + 2f * r, top + 2f * r), 180f, 90f, false)
+                    fullRingPath.lineTo(cx, top)
+
+                    pathMeasure.setPath(fullRingPath, false)
+                    progressRingPath.reset()
+                    pathMeasure.getSegment(
+                        0f,
+                        pathMeasure.length * animatedRing.coerceIn(0f, 1f),
+                        progressRingPath,
+                        true
+                    )
+                    drawPath(
+                        path = progressRingPath,
+                        color = accentColor,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    )
+                }
+            }
+        }
+
         if (topLeftText.isNotEmpty()) {
             Text(
                 text = topLeftText,
@@ -650,6 +729,17 @@ fun FlipCard(
                     )
                 }
             }
+        }
+        if (bottomCenterHint.isNotEmpty()) {
+            Text(
+                text = bottomCenterHint,
+                color = cornerTextColor.copy(alpha = 0.55f),
+                fontSize = hintSp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = cornerPadding * 0.75f)
+            )
         }
     }
 }

@@ -91,11 +91,16 @@ data class TimerUiState(
 
     fun pomodoroFlipDisplay(): FlipClockDisplay {
         val (left, right, extraSec) = TimerFormatter.splitCountdown(pomodoro.remainingSeconds)
+        val phaseTitle = when (pomodoro.phase) {
+            PomodoroPhase.FOCUS -> "DEEP FOCUS"
+            PomodoroPhase.SHORT_BREAK -> "QUICK BREATHER"
+            PomodoroPhase.LONG_BREAK -> "LONG RECHARGE"
+        }
         val statusLabel = when (pomodoro.runState) {
             TimerRunState.IDLE -> pomodoro.selectedPreset.name
-            TimerRunState.RUNNING -> focusTag.uppercase(Locale.getDefault())
-            TimerRunState.PAUSED -> "PAUSED"
-            TimerRunState.FINISHED -> "TIME'S UP"
+            TimerRunState.RUNNING -> "${focusTag.uppercase(Locale.getDefault())} • LOCKED IN"
+            TimerRunState.PAUSED -> "ON PAUSE"
+            TimerRunState.FINISHED -> "NAILED IT!"
         }
         val bottomRight = if (extraSec.isNotEmpty()) {
             extraSec
@@ -105,8 +110,8 @@ data class TimerUiState(
         return FlipClockDisplay(
             leftDigits = left,
             rightDigits = right,
-            topLeftText = pomodoro.phase.label,
-            topRightText = "Session ${pomodoro.cycleIndex}/${pomodoro.selectedPreset.cyclesBeforeLongBreak}",
+            topLeftText = phaseTitle,
+            topRightText = "Round ${pomodoro.cycleIndex}/${pomodoro.selectedPreset.cyclesBeforeLongBreak}",
             bottomLeftText = statusLabel,
             bottomRightText = bottomRight
         )
@@ -117,15 +122,15 @@ data class TimerUiState(
         val endTimeText = if (timer.runState == TimerRunState.RUNNING) {
             val endMillis = clockEpochMs + timer.remainingSeconds * 1000L
             val pattern = if (appearance.use24HourClock) "HH:mm" else "hh:mm a"
-            "Ends ${SimpleDateFormat(pattern, Locale.getDefault()).format(Date(endMillis))}"
+            "Done at ${SimpleDateFormat(pattern, Locale.getDefault()).format(Date(endMillis))}"
         } else {
             TimerFormatter.formatDurationReadable(timer.totalSeconds.toInt())
         }
         val statusLabel = when (timer.runState) {
-            TimerRunState.IDLE -> "READY"
-            TimerRunState.RUNNING -> "RUNNING"
-            TimerRunState.PAUSED -> "PAUSED"
-            TimerRunState.FINISHED -> "DONE"
+            TimerRunState.IDLE -> "READY TO ROLL"
+            TimerRunState.RUNNING -> "TICKING"
+            TimerRunState.PAUSED -> "ON PAUSE"
+            TimerRunState.FINISHED -> "TIME'S UP!"
         }
         return FlipClockDisplay(
             leftDigits = left,

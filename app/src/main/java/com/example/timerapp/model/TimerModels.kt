@@ -45,6 +45,12 @@ enum class FlipFontStyle(val label: String, val fontFamily: FontFamily) {
     TECH_MONO("Mono", FontFamily.Monospace)
 }
 
+enum class RotationMode(val label: String) {
+    AUTO("Auto-Rotate"),
+    LANDSCAPE("Landscape"),
+    PORTRAIT("Portrait")
+}
+
 enum class SoundCategory(val label: String) {
     ALARM("Alarms"),
     NOTIFICATION("Notifications"),
@@ -169,6 +175,7 @@ data class AppearanceSettings(
     val ambientOrbsEnabled: Boolean = true,
     val showFlipCrease: Boolean = true,
     val fontStyle: FlipFontStyle = FlipFontStyle.MODERN_SANS,
+    val rotationMode: RotationMode = RotationMode.AUTO,
     val use24HourClock: Boolean = false,
     val showSeconds: Boolean = true,
     val keepScreenOn: Boolean = true,

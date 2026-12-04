@@ -97,9 +97,9 @@ fun FullScreenAlarmPage(
                 )
                 val activeCount = state.alarms.count { it.enabled }
                 Text(
-                    text = if (activeCount == 0) "No active alarms"
-                    else "$activeCount active • rings while desk app is open",
-                    color = textColor.copy(alpha = 0.65f),
+                    text = if (activeCount == 0) "No active alarms — rest easy"
+                    else "$activeCount armed • rings while desk clock is open",
+                    color = textColor.copy(alpha = 0.68f),
                     fontSize = 12.sp
                 )
             }
@@ -137,8 +137,8 @@ fun FullScreenAlarmPage(
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Tap + Add to set a desk alarm",
-                        color = textColor.copy(alpha = 0.65f),
+                        text = "All quiet here. Tap + Add to set a wake-up.",
+                        color = textColor.copy(alpha = 0.68f),
                         fontSize = 15.sp
                     )
                 }

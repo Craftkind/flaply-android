@@ -9,6 +9,7 @@ import com.example.timerapp.model.BackgroundStyleType
 import com.example.timerapp.model.DailyFocusDay
 import com.example.timerapp.model.FlipFontStyle
 import com.example.timerapp.model.PomodoroPreset
+import com.example.timerapp.model.RotationMode
 import com.example.timerapp.model.TimerFormatter
 import com.example.timerapp.model.TimerPreset
 import com.example.timerapp.model.DefaultPresets
@@ -35,6 +36,10 @@ class SettingsRepository(private val context: Context) {
         val fontStyle = runCatching { FlipFontStyle.valueOf(fontName ?: "") }
             .getOrDefault(FlipFontStyle.MODERN_SANS)
 
+        val rotationName = prefs.getString("rotation_mode", RotationMode.AUTO.name)
+        val rotationMode = runCatching { RotationMode.valueOf(rotationName ?: "") }
+            .getOrDefault(RotationMode.AUTO)
+
         val ambientName = prefs.getString("ambient_sound", AmbientSoundType.NONE.name)
         val ambientSound = runCatching { AmbientSoundType.valueOf(ambientName ?: "") }
             .getOrDefault(AmbientSoundType.NONE)
@@ -60,6 +65,7 @@ class SettingsRepository(private val context: Context) {
             ambientOrbsEnabled = prefs.getBoolean("ambient_orbs", true),
             showFlipCrease = prefs.getBoolean("show_crease", true),
             fontStyle = fontStyle,
+            rotationMode = rotationMode,
             use24HourClock = prefs.getBoolean("use_24h", false),
             showSeconds = prefs.getBoolean("show_seconds", true),
             keepScreenOn = prefs.getBoolean("keep_screen_on", true),
@@ -95,6 +101,7 @@ class SettingsRepository(private val context: Context) {
             .putBoolean("ambient_orbs", settings.ambientOrbsEnabled)
             .putBoolean("show_crease", settings.showFlipCrease)
             .putString("font_style", settings.fontStyle.name)
+            .putString("rotation_mode", settings.rotationMode.name)
             .putBoolean("use_24h", settings.use24HourClock)
             .putBoolean("show_seconds", settings.showSeconds)
             .putBoolean("keep_screen_on", settings.keepScreenOn)

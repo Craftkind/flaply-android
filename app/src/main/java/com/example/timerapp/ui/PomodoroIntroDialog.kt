@@ -1,5 +1,8 @@
 package com.example.timerapp.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.SelfImprovement
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -24,10 +28,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -39,11 +46,26 @@ fun PomodoroIntroDialog(
     accentColor: Color,
     onDismiss: () -> Unit
 ) {
+    val popScale = remember { Animatable(0.88f) }
+    LaunchedEffect(Unit) {
+        popScale.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        )
+    }
+
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            tonalElevation = 8.dp,
-            color = MaterialTheme.colorScheme.surface
+            shape = RoundedCornerShape(26.dp),
+            tonalElevation = 10.dp,
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.graphicsLayer {
+                scaleX = popScale.value
+                scaleY = popScale.value
+            }
         ) {
             Column(
                 modifier = Modifier
@@ -51,13 +73,28 @@ fun PomodoroIntroDialog(
                     .padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(accentColor.copy(alpha = 0.16f))
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = "FOCUS RHYTHM",
+                        color = accentColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.8.sp
+                    )
+                }
+
                 Text(
-                    text = "How Pomodoro Works",
+                    text = "Beat procrastination in 3 easy moves",
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Black
                 )
                 Text(
-                    text = "Work in focused bursts with built-in rest so your energy stays sharp.",
+                    text = "Short bursts keep your mind sharp and prevent burnout—without watching the clock.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -65,23 +102,43 @@ fun PomodoroIntroDialog(
                 PomodoroStepRow(
                     icon = Icons.Rounded.Bolt,
                     accentColor = accentColor,
-                    title = "1. Focus Session (25 min)",
-                    subtitle = "Pick one task and work without distractions until the flip timer hits 00:00."
+                    title = "1. Deep Sprint (25 min)",
+                    subtitle = "Pick one task and lock in. No multitasking until the flip card hits zero."
                 )
                 PomodoroStepRow(
                     icon = Icons.Rounded.Coffee,
-                    accentColor = accentColor,
-                    title = "2. Short Break (5 min)",
-                    subtitle = "Step back, stretch, or grab water before starting the next session."
+                    accentColor = Color(0xFF56CCF2),
+                    title = "2. Quick Breather (5 min)",
+                    subtitle = "Stretch, hydrate, or rest your eyes—guilt-free."
                 )
                 PomodoroStepRow(
                     icon = Icons.Rounded.SelfImprovement,
-                    accentColor = accentColor,
-                    title = "3. Long Break (15 min)",
-                    subtitle = "After a full cycle of 4 sessions, take a longer recharge. Customize durations anytime!"
+                    accentColor = Color(0xFF6FCF97),
+                    title = "3. Victory Recharge (15 min)",
+                    subtitle = "Finish 4 rounds and earn a longer break. Everything adjusts to your pace."
                 )
 
-                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Rounded.TouchApp,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Pro tip: Tap the seconds card to start or pause. Hold it anytime for presets!",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
 
                 Button(
                     onClick = onDismiss,
@@ -92,7 +149,72 @@ fun PomodoroIntroDialog(
                     shape = RoundedCornerShape(50),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Got it, let's focus", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("Got it, let's roll!", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun GestureTipsDialog(
+    accentColor: Color,
+    onDismiss: () -> Unit
+) {
+    val popScale = remember { Animatable(0.88f) }
+    LaunchedEffect(Unit) {
+        popScale.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        )
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            tonalElevation = 10.dp,
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.graphicsLayer {
+                scaleX = popScale.value
+                scaleY = popScale.value
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Swipe & Tap Guide",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Black
+                )
+                Text(
+                    text = "FlipTimer stays completely full-screen—everything works with smooth gestures:",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text("• Swipe from left on Clock → Settings", style = MaterialTheme.typography.bodyMedium)
+                Text("• Swipe right-to-left → Pomodoro → Timer → Alarms", style = MaterialTheme.typography.bodyMedium)
+                Text("• Tap the seconds box → Start or Pause", style = MaterialTheme.typography.bodyMedium)
+                Text("• Hold the seconds box → Open Presets", style = MaterialTheme.typography.bodyMedium)
+                Text("• Switching back to Clock keeps timers running!", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+
+                Spacer(Modifier.height(4.dp))
+                Button(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accentColor,
+                        contentColor = Color.Black
+                    ),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Nice, got it", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -121,7 +243,7 @@ private fun PomodoroStepRow(
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
