@@ -1,6 +1,7 @@
 package com.example.timerapp.model
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 
 enum class AppMode(val label: String) {
     CLOCK("Clock"),
@@ -19,6 +20,20 @@ enum class TimerRunState {
     RUNNING,
     PAUSED,
     FINISHED
+}
+
+enum class AmbientSoundType(val label: String) {
+    NONE("Off"),
+    RAIN("Soft Rain"),
+    DEEP_BROWN("Deep Cabin"),
+    WHITE_NOISE("Air"),
+    FOCUS_PAD("Ambient Drone")
+}
+
+enum class FlipFontStyle(val label: String, val fontFamily: FontFamily) {
+    MODERN_SANS("Modern", FontFamily.SansSerif),
+    CLASSIC_SERIF("Classic", FontFamily.Serif),
+    TECH_MONO("Mono", FontFamily.Monospace)
 }
 
 data class PomodoroPreset(
@@ -55,24 +70,40 @@ data class BackgroundThemePreset(
     val accentColorHex: Long
 )
 
+data class DailyFocusDay(
+    val dateKey: String,
+    val shortLabel: String,
+    val focusMinutes: Int,
+    val completedSessions: Int
+)
+
 data class AppearanceSettings(
     val selectedThemeId: String = "amoled_flip",
     val styleType: BackgroundStyleType = BackgroundStyleType.SOLID,
     val customBgColorHex: Long = 0xFF000000,
-    val customBgSecondaryHex: Long = 0xFF141824,
+    val customBgSecondaryHex: Long = 0xFF0A0A0A,
     val customCardColorHex: Long = 0xFF141414,
     val customDigitColorHex: Long = 0xFFF5F5F7,
     val customAccentColorHex: Long = 0xFFFF6B4A,
     val customImagePath: String? = null,
     val imageDimAlpha: Float = 0.45f,
-    val cardOpacity: Float = 0.92f,
+    val cardOpacity: Float = 1.0f,
     val animateBackground: Boolean = true,
+    val ambientOrbsEnabled: Boolean = true,
+    val showFlipCrease: Boolean = true,
+    val fontStyle: FlipFontStyle = FlipFontStyle.MODERN_SANS,
     val use24HourClock: Boolean = false,
     val showSeconds: Boolean = true,
     val keepScreenOn: Boolean = true,
+    val oledPixelShift: Boolean = true,
     val soundEnabled: Boolean = true,
     val vibrationEnabled: Boolean = true,
-    val autoStartNextPhase: Boolean = false
+    val flipSoundEnabled: Boolean = false,
+    val hapticsEnabled: Boolean = true,
+    val autoStartNextPhase: Boolean = false,
+    val ambientSound: AmbientSoundType = AmbientSoundType.NONE,
+    val ambientVolume: Float = 0.45f,
+    val dailyGoalSessions: Int = 4
 ) {
     val backgroundPrimary: Color get() = Color(customBgColorHex)
     val backgroundSecondary: Color get() = Color(customBgSecondaryHex)
@@ -82,6 +113,15 @@ data class AppearanceSettings(
 }
 
 object DefaultPresets {
+    val focusTags = listOf(
+        "Deep Work",
+        "Coding",
+        "Studying",
+        "Reading",
+        "Design",
+        "Writing"
+    )
+
     val pomodoroPresets = listOf(
         PomodoroPreset(
             id = "classic",
@@ -118,15 +158,15 @@ object DefaultPresets {
     )
 
     val timerPresets = listOf(
-        TimerPreset("1m", "1 min", 60),
-        TimerPreset("3m", "3 min", 3 * 60),
-        TimerPreset("5m", "5 min", 5 * 60),
-        TimerPreset("10m", "10 min", 10 * 60),
-        TimerPreset("15m", "15 min", 15 * 60),
-        TimerPreset("25m", "25 min", 25 * 60),
-        TimerPreset("30m", "30 min", 30 * 60),
-        TimerPreset("45m", "45 min", 45 * 60),
-        TimerPreset("60m", "60 min", 60 * 60)
+        TimerPreset("1m", "1m", 60),
+        TimerPreset("3m", "3m", 3 * 60),
+        TimerPreset("5m", "5m", 5 * 60),
+        TimerPreset("10m", "10m", 10 * 60),
+        TimerPreset("15m", "15m", 15 * 60),
+        TimerPreset("25m", "25m", 25 * 60),
+        TimerPreset("30m", "30m", 30 * 60),
+        TimerPreset("45m", "45m", 45 * 60),
+        TimerPreset("60m", "60m", 60 * 60)
     )
 
     val backgroundThemes = listOf(
@@ -155,7 +195,7 @@ object DefaultPresets {
             name = "Espresso",
             styleType = BackgroundStyleType.GRADIENT,
             primaryColorHex = 0xFF19110E,
-            secondaryColorHex = 0xFF2D1D16,
+            secondaryColorHex = 0xFF332018,
             cardColorHex = 0xFF251914,
             digitColorHex = 0xFFF9EFE6,
             accentColorHex = 0xFFF2994A
@@ -189,6 +229,16 @@ object DefaultPresets {
             cardColorHex = 0xFF142A20,
             digitColorHex = 0xFFEBF7EF,
             accentColorHex = 0xFF6FCF97
+        ),
+        BackgroundThemePreset(
+            id = "nordic_light",
+            name = "Paper Light",
+            styleType = BackgroundStyleType.SOLID,
+            primaryColorHex = 0xFFF2EFE9,
+            secondaryColorHex = 0xFFE6E1D8,
+            cardColorHex = 0xFFFFFFFF,
+            digitColorHex = 0xFF18181B,
+            accentColorHex = 0xFFE05A3A
         )
     )
 }

@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,6 +62,7 @@ import com.example.timerapp.model.AppearanceSettings
 import com.example.timerapp.model.BackgroundStyleType
 import com.example.timerapp.model.BackgroundThemePreset
 import com.example.timerapp.model.DefaultPresets
+import com.example.timerapp.model.FlipFontStyle
 import com.example.timerapp.model.PomodoroPreset
 import com.example.timerapp.model.TimerFormatter
 import com.example.timerapp.model.TimerPreset
@@ -90,6 +92,7 @@ fun PresetsBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -250,7 +253,10 @@ private fun CustomTimerCreator(
     var saveAsPreset by remember { mutableStateOf(false) }
     var presetName by remember { mutableStateOf("") }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        modifier = Modifier.animateContentSize(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         Text(
             text = "Custom Duration",
             style = MaterialTheme.typography.titleMedium,
@@ -380,7 +386,7 @@ fun CustomizationBottomSheet(
 
     val customColorChoices = listOf(
         0xFF000000L, 0xFF10131A, 0xFF1E1B2E, 0xFF28161C,
-        0xFF0E2924, 0xFF162742, 0xFF312214, 0xFF202022
+        0xFF0E2924, 0xFF162742, 0xFF312214, 0xFFF2EFE9
     )
     val accentChoices = listOf(
         0xFFFF6B4AL, 0xFF56CCF2, 0xFF6FCF97, 0xFFF2C94C,
@@ -394,17 +400,18 @@ fun CustomizationBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                text = "Customize Appearance",
+                text = "Customize Style & Desk Mode",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
 
-            Text("Background Themes", fontWeight = FontWeight.SemiBold)
+            Text("Themes", fontWeight = FontWeight.SemiBold)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -452,6 +459,17 @@ fun CustomizationBottomSheet(
                 }
             }
 
+            Text("Digit Typography", fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlipFontStyle.entries.forEach { style ->
+                    FilterChip(
+                        selected = appearance.fontStyle == style,
+                        onClick = { onUpdateAppearance { it.copy(fontStyle = style) } },
+                        label = { Text(style.label) }
+                    )
+                }
+            }
+
             // Custom Photo Background
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -490,10 +508,10 @@ fun CustomizationBottomSheet(
             Slider(
                 value = appearance.cardOpacity,
                 onValueChange = { v -> onUpdateAppearance { it.copy(cardOpacity = v) } },
-                valueRange = 0.25f..1.0f
+                valueRange = 0.35f..1.0f
             )
 
-            Text("Custom Solid Color", fontWeight = FontWeight.SemiBold)
+            Text("Custom Solid Background", fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 customColorChoices.forEach { hex ->
                     val selected = appearance.styleType == BackgroundStyleType.SOLID &&
@@ -509,12 +527,15 @@ fun CustomizationBottomSheet(
                                 shape = CircleShape
                             )
                             .clickable {
+                                val isLight = hex == 0xFFF2EFE9L
                                 onUpdateAppearance {
                                     it.copy(
                                         selectedThemeId = "custom_solid",
                                         styleType = BackgroundStyleType.SOLID,
                                         customBgColorHex = hex,
-                                        customBgSecondaryHex = hex
+                                        customBgSecondaryHex = hex,
+                                        customCardColorHex = if (isLight) 0xFFFFFFFF else 0xFF141414,
+                                        customDigitColorHex = if (isLight) 0xFF18181B else 0xFFF5F5F7
                                     )
                                 }
                             }
@@ -546,9 +567,19 @@ fun CustomizationBottomSheet(
             HorizontalDivider()
 
             SettingToggleRow(
-                label = "Animate gradient background",
+                label = "Animate gradient & ambient glow",
                 checked = appearance.animateBackground
-            ) { v -> onUpdateAppearance { it.copy(animateBackground = v) } }
+            ) { v -> onUpdateAppearance { it.copy(animateBackground = v, ambientOrbsEnabled = v) } }
+
+            SettingToggleRow(
+                label = "Show flip-card center crease",
+                checked = appearance.showFlipCrease
+            ) { v -> onUpdateAppearance { it.copy(showFlipCrease = v) } }
+
+            SettingToggleRow(
+                label = "Mechanical flip click sound",
+                checked = appearance.flipSoundEnabled
+            ) { v -> onUpdateAppearance { it.copy(flipSoundEnabled = v) } }
 
             SettingToggleRow(
                 label = "24-hour clock format",
@@ -566,14 +597,19 @@ fun CustomizationBottomSheet(
             ) { v -> onUpdateAppearance { it.copy(keepScreenOn = v) } }
 
             SettingToggleRow(
-                label = "Alarm sound",
-                checked = appearance.soundEnabled
-            ) { v -> onUpdateAppearance { it.copy(soundEnabled = v) } }
+                label = "OLED burn-in pixel shift",
+                checked = appearance.oledPixelShift
+            ) { v -> onUpdateAppearance { it.copy(oledPixelShift = v) } }
 
             SettingToggleRow(
-                label = "Vibration alert",
-                checked = appearance.vibrationEnabled
-            ) { v -> onUpdateAppearance { it.copy(vibrationEnabled = v) } }
+                label = "Alarm sound & vibration",
+                checked = appearance.soundEnabled && appearance.vibrationEnabled
+            ) { v -> onUpdateAppearance { it.copy(soundEnabled = v, vibrationEnabled = v) } }
+
+            SettingToggleRow(
+                label = "Haptic feedback on taps",
+                checked = appearance.hapticsEnabled
+            ) { v -> onUpdateAppearance { it.copy(hapticsEnabled = v) } }
 
             SettingToggleRow(
                 label = "Auto-start next Pomodoro phase",

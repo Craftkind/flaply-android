@@ -6,11 +6,14 @@ import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.timerapp.alarm.AlarmHelper
+import com.example.timerapp.alarm.FocusAudioEngine
 import com.example.timerapp.data.SettingsRepository
+import com.example.timerapp.model.AmbientSoundType
 import com.example.timerapp.model.AppMode
 import com.example.timerapp.model.AppearanceSettings
 import com.example.timerapp.model.BackgroundStyleType
 import com.example.timerapp.model.BackgroundThemePreset
+import com.example.timerapp.model.DailyFocusDay
 import com.example.timerapp.model.DefaultPresets
 import com.example.timerapp.model.FlipClockDisplay
 import com.example.timerapp.model.PomodoroPhase
@@ -40,8 +43,12 @@ data class TimerUiState(
     val pomodoroPhase: PomodoroPhase = PomodoroPhase.FOCUS,
     val pomodoroCycleIndex: Int = 1,
     val completedPomodoros: Int = 0,
+    val focusTag: String = "Deep Work",
+    val todayFocus: DailyFocusDay = DailyFocusDay("", "", 0, 0),
+    val last7DaysFocus: List<DailyFocusDay> = emptyList(),
+    val streakDays: Int = 0,
     val timerPresets: List<TimerPreset> = DefaultPresets.timerPresets,
-    val selectedTimerPreset: TimerPreset = DefaultPresets.timerPresets[4], // 15 min
+    val selectedTimerPreset: TimerPreset = DefaultPresets.timerPresets[4], // 15m
     val totalDurationSeconds: Long = 25 * 60L,
     val remainingSeconds: Long = 25 * 60L,
     val runState: TimerRunState = TimerRunState.IDLE,
@@ -64,14 +71,14 @@ data class TimerUiState(
                 val (left, right, extraSec) = TimerFormatter.splitCountdown(remainingSeconds)
                 val statusLabel = when (runState) {
                     TimerRunState.IDLE -> selectedPomodoroPreset.name
-                    TimerRunState.RUNNING -> "RUNNING"
+                    TimerRunState.RUNNING -> focusTag.uppercase(Locale.getDefault())
                     TimerRunState.PAUSED -> "PAUSED"
                     TimerRunState.FINISHED -> "TIME'S UP"
                 }
                 val bottomRight = if (extraSec.isNotEmpty()) {
                     extraSec
                 } else {
-                    "${completedPomodoros} done"
+                    "${todayFocus.completedSessions}/${appearance.dailyGoalSessions} today"
                 }
                 FlipClockDisplay(
                     leftDigits = left,
@@ -114,6 +121,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repo = SettingsRepository(application)
     private val alarmHelper = AlarmHelper(application)
+    private val audioEngine = FocusAudioEngine(viewModelScope)
 
     private val _uiState = MutableStateFlow(loadInitialState())
     val uiState: StateFlow<TimerUiState> = _uiState.asStateFlow()
@@ -123,6 +131,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         startClockTicker()
+        syncAmbientAudio()
     }
 
     private fun loadInitialState(): TimerUiState {
@@ -130,7 +139,6 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         val pomoPresets = repo.getAllPomodoroPresets()
         val timerPresets = repo.getAllTimerPresets()
         val defaultTimer = timerPresets.getOrElse(4) { timerPresets.first() }
-        val completed = repo.loadCompletedPomodoros()
         return TimerUiState(
             mode = AppMode.CLOCK,
             pomodoroPresets = pomoPresets,
@@ -139,7 +147,11 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             selectedTimerPreset = defaultTimer,
             totalDurationSeconds = defaultTimer.durationSeconds.toLong(),
             remainingSeconds = defaultTimer.durationSeconds.toLong(),
-            completedPomodoros = completed,
+            completedPomodoros = repo.loadCompletedPomodoros(),
+            focusTag = repo.loadFocusTag(),
+            todayFocus = repo.loadTodayStats(),
+            last7DaysFocus = repo.loadLast7DaysStats(),
+            streakDays = repo.calculateStreakDays(),
             appearance = appearance
         )
     }
@@ -155,12 +167,14 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun toggleControlsVisibility() {
-        _uiState.update { it.copy(controlsVisible = !it.controlsVisible) }
+    fun onDigitFlip() {
+        if (_uiState.value.appearance.flipSoundEnabled) {
+            audioEngine.playFlipTick()
+        }
     }
 
-    fun setControlsVisible(visible: Boolean) {
-        _uiState.update { it.copy(controlsVisible = visible) }
+    fun toggleControlsVisibility() {
+        _uiState.update { it.copy(controlsVisible = !it.controlsVisible) }
     }
 
     fun selectMode(mode: AppMode) {
@@ -192,6 +206,20 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+        syncAmbientAudio()
+    }
+
+    fun cycleMode(forward: Boolean) {
+        val modes = AppMode.entries
+        val idx = modes.indexOf(_uiState.value.mode)
+        val next = if (forward) (idx + 1) % modes.size else (idx - 1 + modes.size) % modes.size
+        selectMode(modes[next])
+    }
+
+    fun setFocusTag(tag: String) {
+        val clean = tag.trim().ifEmpty { "Deep Work" }
+        repo.saveFocusTag(clean)
+        _uiState.update { it.copy(focusTag = clean) }
     }
 
     fun selectPomodoroPreset(preset: PomodoroPreset) {
@@ -330,6 +358,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                 runState = TimerRunState.RUNNING
             )
         }
+        syncAmbientAudio()
         launchCountdownTicker()
     }
 
@@ -344,6 +373,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                 runState = TimerRunState.PAUSED
             )
         }
+        syncAmbientAudio()
     }
 
     fun reset() {
@@ -360,6 +390,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                 runState = TimerRunState.IDLE
             )
         }
+        syncAmbientAudio()
     }
 
     fun addOneMinute() {
@@ -380,6 +411,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         if (_uiState.value.mode != AppMode.POMODORO) return
         stopTickerAndAlarm()
         advancePomodoroPhase(autoStart = false)
+        syncAmbientAudio()
     }
 
     fun dismissAlarm() {
@@ -390,6 +422,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             reset()
         }
+        syncAmbientAudio()
     }
 
     private fun launchCountdownTicker() {
@@ -416,6 +449,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun onCountdownFinished() {
         val state = _uiState.value
+        audioEngine.stopAmbient()
         alarmHelper.triggerAlert(
             playSound = state.appearance.soundEnabled,
             vibrate = state.appearance.vibrationEnabled
@@ -426,25 +460,42 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             val newCompleted = if (wasFocus) state.completedPomodoros + 1 else state.completedPomodoros
             if (wasFocus) {
                 repo.saveCompletedPomodoros(newCompleted)
+                repo.recordFocusSession(state.selectedPomodoroPreset.focusMinutes)
             }
 
             if (state.appearance.autoStartNextPhase) {
-                _uiState.update { it.copy(completedPomodoros = newCompleted) }
+                _uiState.update {
+                    it.copy(
+                        completedPomodoros = newCompleted,
+                        todayFocus = repo.loadTodayStats(),
+                        last7DaysFocus = repo.loadLast7DaysStats(),
+                        streakDays = repo.calculateStreakDays()
+                    )
+                }
                 advancePomodoroPhase(autoStart = true)
             } else {
                 _uiState.update {
                     it.copy(
                         remainingSeconds = 0L,
                         runState = TimerRunState.FINISHED,
-                        completedPomodoros = newCompleted
+                        completedPomodoros = newCompleted,
+                        todayFocus = repo.loadTodayStats(),
+                        last7DaysFocus = repo.loadLast7DaysStats(),
+                        streakDays = repo.calculateStreakDays()
                     )
                 }
             }
         } else {
+            if (state.totalDurationSeconds >= 300L) {
+                repo.recordFocusSession((state.totalDurationSeconds / 60L).toInt())
+            }
             _uiState.update {
                 it.copy(
                     remainingSeconds = 0L,
-                    runState = TimerRunState.FINISHED
+                    runState = TimerRunState.FINISHED,
+                    todayFocus = repo.loadTodayStats(),
+                    last7DaysFocus = repo.loadLast7DaysStats(),
+                    streakDays = repo.calculateStreakDays()
                 )
             }
         }
@@ -480,6 +531,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         if (autoStart) {
             targetEndElapsedMs = SystemClock.elapsedRealtime() + _uiState.value.remainingSeconds * 1000L
             launchCountdownTicker()
+            syncAmbientAudio()
         }
     }
 
@@ -528,11 +580,40 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         applyThemePreset(fallback)
     }
 
+    fun updateAmbientSound(type: AmbientSoundType) {
+        updateAppearance { it.copy(ambientSound = type) }
+    }
+
+    fun updateAmbientVolume(volume: Float) {
+        audioEngine.setVolume(volume)
+        updateAppearance { it.copy(ambientVolume = volume) }
+    }
+
     fun updateAppearance(transform: (AppearanceSettings) -> AppearanceSettings) {
         _uiState.update { state ->
             val updated = transform(state.appearance)
             repo.saveAppearance(updated)
             state.copy(appearance = updated)
+        }
+        syncAmbientAudio()
+    }
+
+    private fun syncAmbientAudio() {
+        val state = _uiState.value
+        val sound = state.appearance.ambientSound
+        if (sound == AmbientSoundType.NONE || state.runState == TimerRunState.FINISHED) {
+            audioEngine.stopAmbient()
+            return
+        }
+        // In Clock mode, play ambient audio as desk-ambience; in Timer/Pomodoro, play when active or idle preview if toggled
+        val shouldPlay = when (state.mode) {
+            AppMode.CLOCK -> true
+            AppMode.POMODORO, AppMode.TIMER -> state.runState != TimerRunState.PAUSED
+        }
+        if (shouldPlay) {
+            audioEngine.updateAmbient(sound, state.appearance.ambientVolume)
+        } else {
+            audioEngine.stopAmbient()
         }
     }
 
@@ -543,6 +624,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         stopTickerAndAlarm()
+        audioEngine.release()
         super.onCleared()
     }
 }

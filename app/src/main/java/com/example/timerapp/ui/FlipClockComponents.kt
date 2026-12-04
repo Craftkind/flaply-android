@@ -1,8 +1,10 @@
 package com.example.timerapp.ui
 
 import android.graphics.BitmapFactory
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -11,6 +13,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,11 +56,14 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.timerapp.model.AppearanceSettings
@@ -60,7 +71,10 @@ import com.example.timerapp.model.BackgroundStyleType
 import com.example.timerapp.model.FlipClockDisplay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private val TopHalfShape = GenericShape { size, _ ->
     addRect(Rect(0f, 0f, size.width, size.height * 0.5f))
@@ -70,6 +84,8 @@ private val BottomHalfShape = GenericShape { size, _ ->
     addRect(Rect(0f, size.height * 0.5f, size.width, size.height))
 }
 
+private val FlipEasing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+
 @Composable
 fun AnimatedBackgroundLayer(
     appearance: AppearanceSettings,
@@ -78,31 +94,36 @@ fun AnimatedBackgroundLayer(
 ) {
     val primary by animateColorAsState(
         targetValue = appearance.backgroundPrimary,
-        animationSpec = tween(500),
+        animationSpec = tween(550),
         label = "bgPrimary"
     )
     val secondary by animateColorAsState(
         targetValue = appearance.backgroundSecondary,
-        animationSpec = tween(500),
+        animationSpec = tween(550),
         label = "bgSecondary"
+    )
+    val accent by animateColorAsState(
+        targetValue = appearance.accentColor,
+        animationSpec = tween(550),
+        label = "bgAccent"
     )
 
     val infiniteTransition = rememberInfiniteTransition(label = "bgPulse")
     val shift by infiniteTransition.animateFloat(
         initialValue = 0f,
-        targetValue = 1f,
+        targetValue = (2.0 * Math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 9000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
+            animation = tween(durationMillis = 16000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
         ),
-        label = "gradientShift"
+        label = "gradientOrbit"
     )
 
     val finishPulse by infiniteTransition.animateFloat(
         initialValue = 0f,
-        targetValue = 0.25f,
+        targetValue = 0.28f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 650, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "finishPulse"
@@ -133,23 +154,54 @@ fun AnimatedBackgroundLayer(
                 )
             }
             appearance.styleType == BackgroundStyleType.GRADIENT -> {
-                val drift = if (appearance.animateBackground) shift else 0.35f
+                val angle = if (appearance.animateBackground) shift else 0.7f
                 Canvas(modifier = Modifier.fillMaxSize()) {
+                    val dx = cos(angle) * 0.25f
+                    val dy = sin(angle) * 0.2f
                     val start = Offset(
-                        x = size.width * (0.1f + 0.3f * drift),
-                        y = 0f
+                        x = size.width * (0.25f + dx),
+                        y = size.height * (0.1f + dy)
                     )
                     val end = Offset(
-                        x = size.width * (0.9f - 0.3f * drift),
-                        y = size.height
+                        x = size.width * (0.75f - dx),
+                        y = size.height * (0.9f - dy)
                     )
                     drawRect(
                         brush = Brush.linearGradient(
-                            colors = listOf(primary, secondary, primary.copy(alpha = 0.95f)),
+                            colors = listOf(primary, secondary, primary.copy(alpha = 0.96f)),
                             start = start,
                             end = end
                         )
                     )
+                    if (appearance.ambientOrbsEnabled && appearance.animateBackground) {
+                        val orb1Center = Offset(
+                            x = size.width * (0.3f + 0.18f * cos(angle)),
+                            y = size.height * (0.35f + 0.14f * sin(angle))
+                        )
+                        val orb2Center = Offset(
+                            x = size.width * (0.72f - 0.16f * sin(angle)),
+                            y = size.height * (0.68f - 0.14f * cos(angle))
+                        )
+                        val radius = size.maxDimension * 0.48f
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(accent.copy(alpha = 0.16f), Color.Transparent),
+                                center = orb1Center,
+                                radius = radius
+                            ),
+                            center = orb1Center,
+                            radius = radius
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(secondary.copy(alpha = 0.35f), Color.Transparent),
+                                center = orb2Center,
+                                radius = radius
+                            ),
+                            center = orb2Center,
+                            radius = radius
+                        )
+                    }
                 }
             }
             else -> {
@@ -165,7 +217,7 @@ fun AnimatedBackgroundLayer(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(appearance.accentColor.copy(alpha = finishPulse))
+                    .background(accent.copy(alpha = finishPulse))
             )
         }
     }
@@ -177,6 +229,8 @@ fun FlipClockBoard(
     appearance: AppearanceSettings,
     progress: Float?,
     isFinished: Boolean,
+    isFastTicking: Boolean,
+    onDigitFlip: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val cardColor by animateColorAsState(
@@ -189,8 +243,42 @@ fun FlipClockBoard(
         animationSpec = tween(400),
         label = "digitColor"
     )
+    val accentColor by animateColorAsState(
+        targetValue = appearance.accentColor,
+        animationSpec = tween(400),
+        label = "accentColor"
+    )
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    // Subtle OLED pixel shift over a slow 60s cycle to prevent burn-in
+    val shiftTransition = rememberInfiniteTransition(label = "oledShift")
+    val shiftPhase by shiftTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 60000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "oledPhase"
+    )
+    val density = LocalDensity.current
+    val shiftOffset = if (appearance.oledPixelShift) {
+        val maxShiftPx = with(density) { 2.dp.toPx() }
+        IntOffset(
+            x = (cos(shiftPhase) * maxShiftPx).roundToInt(),
+            y = (sin(shiftPhase) * maxShiftPx).roundToInt()
+        )
+    } else {
+        IntOffset.Zero
+    }
+
+    val leftFlipMs = 380
+    val rightFlipMs = if (isFastTicking) 260 else 380
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .offset { shiftOffset }
+    ) {
         val isLandscape = maxWidth >= maxHeight
         val spacing = if (isLandscape) 18.dp else 14.dp
 
@@ -212,11 +300,15 @@ fun FlipClockBoard(
                         cardColor = cardColor,
                         digitColor = digitColor,
                         hingeColor = appearance.backgroundPrimary,
+                        fontFamily = appearance.fontStyle.fontFamily,
+                        showFlipCrease = appearance.showFlipCrease,
+                        flipDurationMs = leftFlipMs,
                         topLeftText = display.topLeftText,
                         bottomLeftText = display.bottomLeftText,
                         cornerTextColor = digitColor.copy(alpha = 0.85f),
-                        accentColor = appearance.accentColor,
+                        accentColor = accentColor,
                         isFinished = isFinished,
+                        onFlipStarted = onDigitFlip,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -226,11 +318,16 @@ fun FlipClockBoard(
                         cardColor = cardColor,
                         digitColor = digitColor,
                         hingeColor = appearance.backgroundPrimary,
+                        fontFamily = appearance.fontStyle.fontFamily,
+                        showFlipCrease = appearance.showFlipCrease,
+                        flipDurationMs = rightFlipMs,
                         topRightText = display.topRightText,
                         bottomRightText = display.bottomRightText,
+                        animateBottomRight = !isFastTicking,
                         cornerTextColor = digitColor.copy(alpha = 0.85f),
-                        accentColor = appearance.accentColor,
+                        accentColor = accentColor,
                         isFinished = isFinished,
+                        onFlipStarted = onDigitFlip,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -249,12 +346,16 @@ fun FlipClockBoard(
                         cardColor = cardColor,
                         digitColor = digitColor,
                         hingeColor = appearance.backgroundPrimary,
+                        fontFamily = appearance.fontStyle.fontFamily,
+                        showFlipCrease = appearance.showFlipCrease,
+                        flipDurationMs = leftFlipMs,
                         topLeftText = display.topLeftText,
                         topRightText = display.topRightText,
                         bottomLeftText = display.bottomLeftText,
                         cornerTextColor = digitColor.copy(alpha = 0.85f),
-                        accentColor = appearance.accentColor,
+                        accentColor = accentColor,
                         isFinished = isFinished,
+                        onFlipStarted = onDigitFlip,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
@@ -264,10 +365,15 @@ fun FlipClockBoard(
                         cardColor = cardColor,
                         digitColor = digitColor,
                         hingeColor = appearance.backgroundPrimary,
+                        fontFamily = appearance.fontStyle.fontFamily,
+                        showFlipCrease = appearance.showFlipCrease,
+                        flipDurationMs = rightFlipMs,
                         bottomRightText = display.bottomRightText,
+                        animateBottomRight = !isFastTicking,
                         cornerTextColor = digitColor.copy(alpha = 0.85f),
-                        accentColor = appearance.accentColor,
+                        accentColor = accentColor,
                         isFinished = isFinished,
+                        onFlipStarted = onDigitFlip,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
@@ -278,22 +384,26 @@ fun FlipClockBoard(
             if (progress != null) {
                 val animatedProgress by animateFloatAsState(
                     targetValue = progress,
-                    animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                    animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
                     label = "timerProgress"
                 )
                 Box(
                     modifier = Modifier
                         .padding(top = 12.dp)
                         .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
                         .background(digitColor.copy(alpha = 0.14f))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(animatedProgress)
                             .fillMaxHeight()
-                            .background(appearance.accentColor)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(accentColor.copy(alpha = 0.75f), accentColor)
+                                )
+                            )
                     )
                 }
             }
@@ -307,14 +417,19 @@ fun FlipCard(
     cardColor: Color,
     digitColor: Color,
     hingeColor: Color,
+    fontFamily: FontFamily,
+    showFlipCrease: Boolean,
+    flipDurationMs: Int,
     cornerTextColor: Color,
     accentColor: Color,
     isFinished: Boolean,
+    onFlipStarted: () -> Unit,
     modifier: Modifier = Modifier,
     topLeftText: String = "",
     topRightText: String = "",
     bottomLeftText: String = "",
     bottomRightText: String = "",
+    animateBottomRight: Boolean = false,
     cornerRadius: Dp = 22.dp
 ) {
     var previousValue by remember { mutableStateOf(value) }
@@ -325,21 +440,24 @@ fun FlipCard(
         if (value != targetValue) {
             previousValue = targetValue
             targetValue = value
+            onFlipStarted()
             flipAnim.snapTo(0f)
             flipAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 460, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = flipDurationMs, easing = FlipEasing)
             )
             previousValue = targetValue
         }
     }
 
     val progress = flipAnim.value
+    val isTranslucent = cardColor.alpha < 0.99f
+    val showAnimatedFlap = previousValue != targetValue
     val cardShape = RoundedCornerShape(cornerRadius)
     val borderColor = if (isFinished) {
-        accentColor.copy(alpha = 0.8f)
+        accentColor.copy(alpha = 0.85f)
     } else {
-        digitColor.copy(alpha = 0.08f)
+        digitColor.copy(alpha = 0.09f)
     }
 
     BoxWithConstraints(
@@ -349,97 +467,121 @@ fun FlipCard(
     ) {
         val density = LocalDensity.current
         val minDimPx = with(density) { min(maxWidth.toPx(), maxHeight.toPx()) }
-        val digitSp = with(density) { (minDimPx * 0.62f).toSp() }
+        val digitSp = with(density) { (minDimPx * 0.60f).toSp() }
         val cornerSp = with(density) { (minDimPx * 0.065f).coerceIn(12.dp.toPx(), 20.dp.toPx()).toSp() }
         val cornerPadding = (min(maxWidth.value, maxHeight.value) * 0.06f).coerceIn(12f, 22f).dp
 
         val digitStyle = TextStyle(
             fontSize = digitSp,
             fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.SansSerif,
+            fontFamily = fontFamily,
             fontFeatureSettings = "tnum",
             textAlign = TextAlign.Center,
-            letterSpacing = (-2).sp
-        )
-
-        // 1. Static top half shows the target value
-        FlipHalfPanel(
-            text = targetValue,
-            cardColor = cardColor,
-            digitColor = digitColor,
-            textStyle = digitStyle,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    clip = true
-                    shape = TopHalfShape
-                }
-        )
-
-        // 2. Static bottom half shows the previous value until the bottom flap covers it
-        FlipHalfPanel(
-            text = previousValue,
-            cardColor = cardColor,
-            digitColor = digitColor,
-            textStyle = digitStyle,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    clip = true
-                    shape = BottomHalfShape
-                }
-        )
-
-        // 3. Animated top flap (0f -> 0.5f) folding down from 0 deg to -90 deg
-        if (progress < 0.5f) {
-            val phase = (progress / 0.5f).coerceIn(0f, 1f)
-            FlipHalfPanel(
-                text = previousValue,
-                cardColor = cardColor,
-                digitColor = digitColor,
-                textStyle = digitStyle,
-                shadeAlpha = phase * 0.25f,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        clip = true
-                        shape = TopHalfShape
-                        transformOrigin = TransformOrigin(0.5f, 0.5f)
-                        rotationX = -90f * phase
-                        cameraDistance = 14f * density.density
-                    }
+            letterSpacing = (-2).sp,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+            lineHeightStyle = LineHeightStyle(
+                alignment = LineHeightStyle.Alignment.Center,
+                trim = LineHeightStyle.Trim.Both
             )
-        }
+        )
 
-        // 4. Animated bottom flap (0.5f -> 1f) unfolding from 90 deg to 0 deg
-        if (progress >= 0.5f && progress < 1f) {
-            val phase = ((progress - 0.5f) / 0.5f).coerceIn(0f, 1f)
+        if (!showAnimatedFlap) {
+            // Resting state: draw a single crisp card so zero ghosting or double-vision is possible
             FlipHalfPanel(
                 text = targetValue,
                 cardColor = cardColor,
                 digitColor = digitColor,
                 textStyle = digitStyle,
-                shadeAlpha = (1f - phase) * 0.22f,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            val topPhase = (progress / 0.5f).coerceIn(0f, 1f)
+            val bottomPhase = ((progress - 0.5f) / 0.5f).coerceIn(0f, 1f)
+
+            // 1. Static top half shows targetValue; fade in cleanly if card is translucent
+            FlipHalfPanel(
+                text = targetValue,
+                cardColor = cardColor,
+                digitColor = digitColor,
+                textStyle = digitStyle,
+                textAlpha = if (isTranslucent) topPhase else 1f,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        clip = true
+                        shape = TopHalfShape
+                    }
+            )
+
+            // 2. Static bottom half shows previousValue; fade out cleanly if card is translucent
+            FlipHalfPanel(
+                text = previousValue,
+                cardColor = cardColor,
+                digitColor = digitColor,
+                textStyle = digitStyle,
+                textAlpha = if (isTranslucent) (1f - bottomPhase) else 1f,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
                         clip = true
                         shape = BottomHalfShape
-                        transformOrigin = TransformOrigin(0.5f, 0.5f)
-                        rotationX = 90f * (1f - phase)
-                        cameraDistance = 14f * density.density
                     }
             )
+
+            // 3. Animated top flap (0f -> 0.5f) folding down from 0 deg to -90 deg
+            if (progress < 0.5f) {
+                FlipHalfPanel(
+                    text = previousValue,
+                    cardColor = cardColor,
+                    digitColor = digitColor,
+                    textStyle = digitStyle,
+                    textAlpha = if (isTranslucent) (1f - topPhase) else 1f,
+                    shadeAlpha = topPhase * 0.28f,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            clip = true
+                            shape = TopHalfShape
+                            transformOrigin = TransformOrigin(0.5f, 0.5f)
+                            rotationX = -90f * topPhase
+                            cameraDistance = 16f * density.density
+                        }
+                )
+            }
+
+            // 4. Animated bottom flap (0.5f -> 1f) unfolding from 90 deg to 0 deg
+            // Stays mounted while previousValue != targetValue to prevent any 1-frame flash at progress == 1f
+            if (progress >= 0.5f) {
+                FlipHalfPanel(
+                    text = targetValue,
+                    cardColor = cardColor,
+                    digitColor = digitColor,
+                    textStyle = digitStyle,
+                    textAlpha = if (isTranslucent) bottomPhase else 1f,
+                    shadeAlpha = (1f - bottomPhase) * 0.24f,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            clip = true
+                            shape = BottomHalfShape
+                            transformOrigin = TransformOrigin(0.5f, 0.5f)
+                            rotationX = 90f * (1f - bottomPhase)
+                            cameraDistance = 16f * density.density
+                        }
+                )
+            }
         }
 
         // Classic center split hinge crease
-        Box(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .fillMaxWidth()
-                .height(2.5.dp)
-                .background(hingeColor.copy(alpha = 0.85f))
-        )
+        if (showFlipCrease) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .height(2.5.dp)
+                    .background(hingeColor.copy(alpha = 0.85f))
+            )
+        }
 
         // Corner metadata labels matching the desk flip-clock photo
         if (topLeftText.isNotEmpty()) {
@@ -476,16 +618,38 @@ fun FlipCard(
             )
         }
         if (bottomRightText.isNotEmpty()) {
-            Text(
-                text = bottomRightText,
-                color = cornerTextColor,
-                fontSize = cornerSp,
-                fontWeight = FontWeight.Bold,
-                style = TextStyle(fontFeatureSettings = "tnum"),
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = cornerPadding, bottom = cornerPadding * 0.75f)
-            )
+            ) {
+                if (animateBottomRight) {
+                    AnimatedContent(
+                        targetState = bottomRightText,
+                        transitionSpec = {
+                            (fadeIn(tween(180)) + slideInVertically { it / 3 })
+                                .togetherWith(fadeOut(tween(150)) + slideOutVertically { -it / 3 })
+                        },
+                        label = "cornerSecAnim"
+                    ) { sec ->
+                        Text(
+                            text = sec,
+                            color = cornerTextColor,
+                            fontSize = cornerSp,
+                            fontWeight = FontWeight.Bold,
+                            style = TextStyle(fontFeatureSettings = "tnum")
+                        )
+                    }
+                } else {
+                    Text(
+                        text = bottomRightText,
+                        color = cornerTextColor,
+                        fontSize = cornerSp,
+                        fontWeight = FontWeight.Bold,
+                        style = TextStyle(fontFeatureSettings = "tnum")
+                    )
+                }
+            }
         }
     }
 }
@@ -497,6 +661,7 @@ private fun FlipHalfPanel(
     digitColor: Color,
     textStyle: TextStyle,
     modifier: Modifier = Modifier,
+    textAlpha: Float = 1f,
     shadeAlpha: Float = 0f
 ) {
     Box(
@@ -505,7 +670,7 @@ private fun FlipHalfPanel(
     ) {
         Text(
             text = text,
-            color = digitColor,
+            color = digitColor.copy(alpha = digitColor.alpha * textAlpha),
             style = textStyle,
             maxLines = 1,
             softWrap = false

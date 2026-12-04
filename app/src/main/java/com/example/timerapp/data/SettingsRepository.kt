@@ -2,24 +2,41 @@ package com.example.timerapp.data
 
 import android.content.Context
 import android.net.Uri
+import com.example.timerapp.model.AmbientSoundType
 import com.example.timerapp.model.AppearanceSettings
 import com.example.timerapp.model.BackgroundStyleType
+import com.example.timerapp.model.DailyFocusDay
 import com.example.timerapp.model.DefaultPresets
+import com.example.timerapp.model.FlipFontStyle
 import com.example.timerapp.model.PomodoroPreset
 import com.example.timerapp.model.TimerFormatter
 import com.example.timerapp.model.TimerPreset
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 class SettingsRepository(private val context: Context) {
 
     private val prefs = context.getSharedPreferences("timer_app_prefs", Context.MODE_PRIVATE)
+    private val dayKeyFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    private val dayLabelFormat = SimpleDateFormat("EEE", Locale.getDefault())
 
     fun loadAppearance(): AppearanceSettings {
         val styleName = prefs.getString("style_type", BackgroundStyleType.SOLID.name)
         val styleType = runCatching { BackgroundStyleType.valueOf(styleName ?: "") }
             .getOrDefault(BackgroundStyleType.SOLID)
+
+        val fontName = prefs.getString("font_style", FlipFontStyle.MODERN_SANS.name)
+        val fontStyle = runCatching { FlipFontStyle.valueOf(fontName ?: "") }
+            .getOrDefault(FlipFontStyle.MODERN_SANS)
+
+        val ambientName = prefs.getString("ambient_sound", AmbientSoundType.NONE.name)
+        val ambientSound = runCatching { AmbientSoundType.valueOf(ambientName ?: "") }
+            .getOrDefault(AmbientSoundType.NONE)
 
         val imagePath = prefs.getString("custom_image_path", null)?.takeIf { File(it).exists() }
 
@@ -37,14 +54,23 @@ class SettingsRepository(private val context: Context) {
             customAccentColorHex = prefs.getLong("accent_color", 0xFFFF6B4A),
             customImagePath = imagePath,
             imageDimAlpha = prefs.getFloat("image_dim", 0.45f),
-            cardOpacity = prefs.getFloat("card_opacity", 0.92f),
+            cardOpacity = prefs.getFloat("card_opacity", 1.0f),
             animateBackground = prefs.getBoolean("animate_bg", true),
+            ambientOrbsEnabled = prefs.getBoolean("ambient_orbs", true),
+            showFlipCrease = prefs.getBoolean("show_crease", true),
+            fontStyle = fontStyle,
             use24HourClock = prefs.getBoolean("use_24h", false),
             showSeconds = prefs.getBoolean("show_seconds", true),
             keepScreenOn = prefs.getBoolean("keep_screen_on", true),
+            oledPixelShift = prefs.getBoolean("oled_shift", true),
             soundEnabled = prefs.getBoolean("sound_enabled", true),
             vibrationEnabled = prefs.getBoolean("vibration_enabled", true),
-            autoStartNextPhase = prefs.getBoolean("auto_start_next", false)
+            flipSoundEnabled = prefs.getBoolean("flip_sound", false),
+            hapticsEnabled = prefs.getBoolean("haptics_enabled", true),
+            autoStartNextPhase = prefs.getBoolean("auto_start_next", false),
+            ambientSound = ambientSound,
+            ambientVolume = prefs.getFloat("ambient_volume", 0.45f),
+            dailyGoalSessions = prefs.getInt("daily_goal", 4)
         )
     }
 
@@ -61,12 +87,21 @@ class SettingsRepository(private val context: Context) {
             .putFloat("image_dim", settings.imageDimAlpha)
             .putFloat("card_opacity", settings.cardOpacity)
             .putBoolean("animate_bg", settings.animateBackground)
+            .putBoolean("ambient_orbs", settings.ambientOrbsEnabled)
+            .putBoolean("show_crease", settings.showFlipCrease)
+            .putString("font_style", settings.fontStyle.name)
             .putBoolean("use_24h", settings.use24HourClock)
             .putBoolean("show_seconds", settings.showSeconds)
             .putBoolean("keep_screen_on", settings.keepScreenOn)
+            .putBoolean("oled_shift", settings.oledPixelShift)
             .putBoolean("sound_enabled", settings.soundEnabled)
             .putBoolean("vibration_enabled", settings.vibrationEnabled)
+            .putBoolean("flip_sound", settings.flipSoundEnabled)
+            .putBoolean("haptics_enabled", settings.hapticsEnabled)
             .putBoolean("auto_start_next", settings.autoStartNextPhase)
+            .putString("ambient_sound", settings.ambientSound.name)
+            .putFloat("ambient_volume", settings.ambientVolume)
+            .putInt("daily_goal", settings.dailyGoalSessions)
             .apply()
     }
 
@@ -91,6 +126,12 @@ class SettingsRepository(private val context: Context) {
         if (path != null) {
             runCatching { File(path).delete() }
         }
+    }
+
+    fun loadFocusTag(): String = prefs.getString("focus_tag", "Deep Work") ?: "Deep Work"
+
+    fun saveFocusTag(tag: String) {
+        prefs.edit().putString("focus_tag", tag).apply()
     }
 
     fun loadCustomTimerPresets(): List<TimerPreset> {
@@ -162,6 +203,76 @@ class SettingsRepository(private val context: Context) {
 
     fun saveCompletedPomodoros(count: Int) {
         prefs.edit().putInt("completed_pomodoros", count).apply()
+    }
+
+    fun recordFocusSession(minutes: Int) {
+        val map = loadFocusHistoryMap()
+        val key = dayKeyFormat.format(Date())
+        val existing = map.optJSONObject(key) ?: JSONObject()
+        val newMin = existing.optInt("minutes", 0) + minutes.coerceAtLeast(1)
+        val newSessions = existing.optInt("sessions", 0) + 1
+        map.put(key, JSONObject().put("minutes", newMin).put("sessions", newSessions))
+        prefs.edit().putString("focus_history_json", map.toString()).apply()
+    }
+
+    fun loadLast7DaysStats(): List<DailyFocusDay> {
+        val map = loadFocusHistoryMap()
+        val cal = Calendar.getInstance()
+        cal.add(Calendar.DAY_OF_YEAR, -6)
+        return List(7) {
+            val date = cal.time
+            val key = dayKeyFormat.format(date)
+            val label = dayLabelFormat.format(date)
+            val obj = map.optJSONObject(key)
+            val day = DailyFocusDay(
+                dateKey = key,
+                shortLabel = label,
+                focusMinutes = obj?.optInt("minutes", 0) ?: 0,
+                completedSessions = obj?.optInt("sessions", 0) ?: 0
+            )
+            cal.add(Calendar.DAY_OF_YEAR, 1)
+            day
+        }
+    }
+
+    fun loadTodayStats(): DailyFocusDay {
+        val map = loadFocusHistoryMap()
+        val today = Date()
+        val key = dayKeyFormat.format(today)
+        val obj = map.optJSONObject(key)
+        return DailyFocusDay(
+            dateKey = key,
+            shortLabel = dayLabelFormat.format(today),
+            focusMinutes = obj?.optInt("minutes", 0) ?: 0,
+            completedSessions = obj?.optInt("sessions", 0) ?: 0
+        )
+    }
+
+    fun calculateStreakDays(): Int {
+        val map = loadFocusHistoryMap()
+        val cal = Calendar.getInstance()
+        var streak = 0
+        // If today has 0 sessions, check starting from yesterday so active streaks don't break mid-day
+        val todayKey = dayKeyFormat.format(cal.time)
+        if ((map.optJSONObject(todayKey)?.optInt("sessions", 0) ?: 0) == 0) {
+            cal.add(Calendar.DAY_OF_YEAR, -1)
+        }
+        while (true) {
+            val key = dayKeyFormat.format(cal.time)
+            val sessions = map.optJSONObject(key)?.optInt("sessions", 0) ?: 0
+            if (sessions > 0) {
+                streak++
+                cal.add(Calendar.DAY_OF_YEAR, -1)
+            } else {
+                break
+            }
+        }
+        return streak
+    }
+
+    private fun loadFocusHistoryMap(): JSONObject {
+        val raw = prefs.getString("focus_history_json", null) ?: return JSONObject()
+        return runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
     }
 
     fun getAllPomodoroPresets(): List<PomodoroPreset> =
