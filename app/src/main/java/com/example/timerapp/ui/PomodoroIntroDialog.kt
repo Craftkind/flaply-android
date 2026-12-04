@@ -196,7 +196,7 @@ fun GestureTipsDialog(
                     fontWeight = FontWeight.Black
                 )
                 Text(
-                    text = "FlipTimer stays completely full-screen—everything works with smooth gestures:",
+                    text = "Tock stays completely full-screen—everything works with smooth gestures:",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

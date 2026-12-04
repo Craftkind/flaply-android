@@ -6,6 +6,8 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -126,6 +128,12 @@ fun TimerScreen(
     }
 
     val isRinging = state.ringingSource != null
+    var revealContent by remember { mutableStateOf(!state.showLaunchSplash) }
+    val contentScale by animateFloatAsState(
+        targetValue = if (revealContent) 1f else 0.94f,
+        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        label = "launchContentScale"
+    )
 
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedBackgroundLayer(
@@ -135,7 +143,12 @@ fun TimerScreen(
 
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = contentScale
+                    scaleY = contentScale
+                },
             beyondViewportPageCount = 1
         ) { pageIndex ->
             val pageOffset = ((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction)
@@ -302,6 +315,14 @@ fun TimerScreen(
                     performTapHaptic()
                     viewModel.dismissActiveAlert()
                 }
+            )
+        }
+
+        if (state.showLaunchSplash) {
+            TockSplashOverlay(
+                accentColor = state.appearance.accentColor,
+                onRevealContent = { revealContent = true },
+                onFinished = viewModel::onLaunchSplashFinished
             )
         }
     }

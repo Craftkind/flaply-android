@@ -44,7 +44,7 @@ class TimerOverlayService : Service() {
         ensureChannels()
         when (intent?.action) {
             ACTION_KEEP_ALIVE -> {
-                val title = intent.getStringExtra(EXTRA_TITLE) ?: "FlipTimer running"
+                val title = intent.getStringExtra(EXTRA_TITLE) ?: "Tock running"
                 val subtitle = intent.getStringExtra(EXTRA_SUBTITLE) ?: "Tap to return"
                 startAsForeground(buildRunningNotification(title, subtitle))
             }

@@ -82,7 +82,8 @@ data class TimerUiState(
     val systemSounds: List<SystemSoundItem> = emptyList(),
     val ringingSource: AlertSource? = null,
     val ringingAlarm: AlarmEntry? = null,
-    val controlsVisible: Boolean = true
+    val controlsVisible: Boolean = true,
+    val showLaunchSplash: Boolean = true
 ) {
     fun clockFlipDisplay(): FlipClockDisplay =
         TimerFormatter.formatClockDisplay(
@@ -325,6 +326,10 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onPageChanged(page: AppPage) {
         _uiState.update { it.copy(currentPage = page) }
+    }
+
+    fun onLaunchSplashFinished() {
+        _uiState.update { it.copy(showLaunchSplash = false) }
     }
 
     fun onDigitFlip() {
@@ -865,12 +870,12 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         when {
             pomoRunning -> TimerOverlayService.startKeepAlive(
                 context = getApplication(),
-                title = "FlipTimer • Pomodoro running",
+                title = "Tock • Pomodoro running",
                 subtitle = "Focus timer active in background"
             )
             timerRunning -> TimerOverlayService.startKeepAlive(
                 context = getApplication(),
-                title = "FlipTimer • Timer running",
+                title = "Tock • Timer running",
                 subtitle = "Countdown active in background"
             )
             else -> TimerOverlayService.stopAll(getApplication())
