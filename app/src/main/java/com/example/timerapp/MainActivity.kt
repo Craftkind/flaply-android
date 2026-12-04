@@ -13,6 +13,9 @@ import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.timerapp.model.RotationMode
 import com.example.timerapp.ui.TimerScreen
@@ -33,6 +36,21 @@ class MainActivity : ComponentActivity() {
             TimerAppTheme {
                 val vm: TimerViewModel = viewModel()
                 val state by vm.uiState.collectAsState()
+                val lifecycleOwner = LocalLifecycleOwner.current
+
+                DisposableEffect(lifecycleOwner) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        when (event) {
+                            Lifecycle.Event.ON_START -> vm.onAppForegroundChanged(true)
+                            Lifecycle.Event.ON_STOP -> vm.onAppForegroundChanged(false)
+                            else -> Unit
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose {
+                        lifecycleOwner.lifecycle.removeObserver(observer)
+                    }
+                }
 
                 LaunchedEffect(state.appearance.rotationMode) {
                     requestedOrientation = when (state.appearance.rotationMode) {

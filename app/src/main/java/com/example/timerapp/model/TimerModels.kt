@@ -190,7 +190,8 @@ data class AppearanceSettings(
     val ambientSound: AmbientSoundType = AmbientSoundType.NONE,
     val ambientVolume: Float = 0.45f,
     val dailyGoalSessions: Int = 4,
-    val hasSeenPomodoroIntro: Boolean = false
+    val hasSeenPomodoroIntro: Boolean = false,
+    val hasSeenOverlayPrompt: Boolean = false
 ) {
     val backgroundPrimary: Color get() = Color(customBgColorHex)
     val backgroundSecondary: Color get() = Color(customBgSecondaryHex)

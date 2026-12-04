@@ -1,5 +1,9 @@
 package com.example.timerapp.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -60,11 +64,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.timerapp.alarm.TimerOverlayService
 import com.example.timerapp.model.AlertSource
 import com.example.timerapp.model.AppPage
 import com.example.timerapp.model.PomodoroPreset
@@ -78,6 +84,7 @@ fun TimerScreen(
     viewModel: TimerViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
@@ -87,9 +94,16 @@ fun TimerScreen(
     )
 
     var showPomodoroIntro by remember { mutableStateOf(false) }
+    var showOverlayPrompt by remember { mutableStateOf(false) }
     var showPomodoroPresetsSheet by remember { mutableStateOf(false) }
     var showTimerPresetsSheet by remember { mutableStateOf(false) }
     var showAudioAndTagSheet by remember { mutableStateOf(false) }
+
+    fun maybePromptOverlayPermission() {
+        if (!state.appearance.hasSeenOverlayPrompt && !TimerOverlayService.canDrawOverlays(context)) {
+            showOverlayPrompt = true
+        }
+    }
 
     fun performTapHaptic() {
         if (state.appearance.hapticsEnabled) {
@@ -179,7 +193,10 @@ fun TimerScreen(
                                 when (state.pomodoro.runState) {
                                     TimerRunState.RUNNING -> viewModel.pausePomodoro()
                                     TimerRunState.FINISHED -> viewModel.dismissActiveAlert()
-                                    else -> viewModel.startOrResumePomodoro()
+                                    else -> {
+                                        viewModel.startOrResumePomodoro()
+                                        maybePromptOverlayPermission()
+                                    }
                                 }
                             },
                             onLongPressPresets = {
@@ -226,7 +243,10 @@ fun TimerScreen(
                                 when (state.timer.runState) {
                                     TimerRunState.RUNNING -> viewModel.pauseTimer()
                                     TimerRunState.FINISHED -> viewModel.dismissActiveAlert()
-                                    else -> viewModel.startOrResumeTimer()
+                                    else -> {
+                                        viewModel.startOrResumeTimer()
+                                        maybePromptOverlayPermission()
+                                    }
                                 }
                             },
                             onLongPressPresets = {
@@ -292,6 +312,33 @@ fun TimerScreen(
             onDismiss = {
                 viewModel.markPomodoroIntroSeen()
                 showPomodoroIntro = false
+            }
+        )
+    }
+
+    if (showOverlayPrompt) {
+        OverlayPermissionDialog(
+            accentColor = state.appearance.accentColor,
+            onAllow = {
+                viewModel.markOverlayPromptSeen()
+                showOverlayPrompt = false
+                val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                } else {
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                }
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(intent) }
+            },
+            onDismiss = {
+                viewModel.markOverlayPromptSeen()
+                showOverlayPrompt = false
             }
         )
     }

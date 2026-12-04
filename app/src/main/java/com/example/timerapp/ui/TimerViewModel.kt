@@ -7,6 +7,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.timerapp.alarm.AlarmHelper
 import com.example.timerapp.alarm.FocusAudioEngine
+import com.example.timerapp.alarm.OverlayAlertBridge
+import com.example.timerapp.alarm.TimerOverlayService
 import com.example.timerapp.data.SettingsRepository
 import com.example.timerapp.model.AlarmEntry
 import com.example.timerapp.model.AlertSource
@@ -162,9 +164,24 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     private var snoozedAlarm: Pair<Long, AlarmEntry>? = null
 
     init {
+        OverlayAlertBridge.activeAlarmHelper = alarmHelper
         startClockAndAlarmTicker()
         loadSystemSoundsAsync()
         syncAmbientAudio()
+        observeOverlayActions()
+    }
+
+    private fun observeOverlayActions() {
+        viewModelScope.launch {
+            OverlayAlertBridge.dismissEvents.collect {
+                dismissActiveAlert()
+            }
+        }
+        viewModelScope.launch {
+            OverlayAlertBridge.snoozeEvents.collect {
+                snoozeRingingAlarm(5)
+            }
+        }
     }
 
     private fun loadInitialState(): TimerUiState {
@@ -271,6 +288,38 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                 ringingSource = AlertSource.ALARM,
                 ringingAlarm = alarm
             )
+        }
+        TimerOverlayService.showAlertOverlay(
+            context = getApplication(),
+            title = alarm.label,
+            accentColorArgb = state.appearance.customAccentColorHex.toInt(),
+            allowSnooze = true
+        )
+    }
+
+    fun onAppForegroundChanged(visible: Boolean) {
+        OverlayAlertBridge.isAppVisible = visible
+        val state = _uiState.value
+        if (visible) {
+            TimerOverlayService.hideOverlayOnly(getApplication())
+        } else if (state.ringingSource != null) {
+            val title = when (state.ringingSource) {
+                AlertSource.ALARM -> state.ringingAlarm?.label ?: "Alarm!"
+                AlertSource.POMODORO -> "Session Complete!"
+                AlertSource.TIMER -> "Time's Up!"
+            }
+            TimerOverlayService.showAlertOverlay(
+                context = getApplication(),
+                title = title,
+                accentColorArgb = state.appearance.customAccentColorHex.toInt(),
+                allowSnooze = state.ringingSource == AlertSource.ALARM
+            )
+        }
+    }
+
+    fun markOverlayPromptSeen() {
+        if (!_uiState.value.appearance.hasSeenOverlayPrompt) {
+            updateAppearance { it.copy(hasSeenOverlayPrompt = true) }
         }
     }
 
@@ -380,6 +429,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         syncAmbientAudio()
+        syncForegroundService()
         launchPomodoroTicker()
     }
 
@@ -397,6 +447,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         syncAmbientAudio()
+        syncForegroundService()
     }
 
     fun resetPomodoro() {
@@ -416,6 +467,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         syncAmbientAudio()
+        syncForegroundService()
     }
 
     fun addOneMinutePomodoro() {
@@ -501,6 +553,12 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                     ringingSource = AlertSource.POMODORO
                 )
             }
+            TimerOverlayService.showAlertOverlay(
+                context = getApplication(),
+                title = "Pomodoro Complete!",
+                accentColorArgb = state.appearance.customAccentColorHex.toInt(),
+                allowSnooze = false
+            )
         }
     }
 
@@ -643,6 +701,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         syncAmbientAudio()
+        syncForegroundService()
         launchTimerTicker()
     }
 
@@ -660,6 +719,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         syncAmbientAudio()
+        syncForegroundService()
     }
 
     fun resetTimer() {
@@ -679,6 +739,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         syncAmbientAudio()
+        syncForegroundService()
     }
 
     fun addOneMinuteTimer() {
@@ -738,6 +799,12 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                 ringingSource = AlertSource.TIMER
             )
         }
+        TimerOverlayService.showAlertOverlay(
+            context = getApplication(),
+            title = "Time's Up!",
+            accentColorArgb = state.appearance.customAccentColorHex.toInt(),
+            allowSnooze = false
+        )
     }
 
     // --- Alarms ---
@@ -774,6 +841,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         snoozedAlarm = (System.currentTimeMillis() + minutes * 60_000L) to alarm
         _uiState.update { it.copy(ringingSource = null, ringingAlarm = null) }
         syncAmbientAudio()
+        syncForegroundService()
     }
 
     fun dismissActiveAlert() {
@@ -786,6 +854,27 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         }
         _uiState.update { it.copy(ringingSource = null, ringingAlarm = null) }
         syncAmbientAudio()
+        syncForegroundService()
+    }
+
+    private fun syncForegroundService() {
+        val state = _uiState.value
+        if (state.ringingSource != null) return
+        val pomoRunning = state.pomodoro.runState == TimerRunState.RUNNING
+        val timerRunning = state.timer.runState == TimerRunState.RUNNING
+        when {
+            pomoRunning -> TimerOverlayService.startKeepAlive(
+                context = getApplication(),
+                title = "FlipTimer • Pomodoro running",
+                subtitle = "Focus timer active in background"
+            )
+            timerRunning -> TimerOverlayService.startKeepAlive(
+                context = getApplication(),
+                title = "FlipTimer • Timer running",
+                subtitle = "Countdown active in background"
+            )
+            else -> TimerOverlayService.stopAll(getApplication())
+        }
     }
 
     // --- System Sounds & Appearance ---

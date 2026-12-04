@@ -81,7 +81,8 @@ class SettingsRepository(private val context: Context) {
             ambientSound = ambientSound,
             ambientVolume = prefs.getFloat("ambient_volume", 0.45f),
             dailyGoalSessions = prefs.getInt("daily_goal", 4),
-            hasSeenPomodoroIntro = prefs.getBoolean("seen_pomo_intro", false)
+            hasSeenPomodoroIntro = prefs.getBoolean("seen_pomo_intro", false),
+            hasSeenOverlayPrompt = prefs.getBoolean("seen_overlay_prompt", false)
         )
     }
 
@@ -117,6 +118,7 @@ class SettingsRepository(private val context: Context) {
             .putFloat("ambient_volume", settings.ambientVolume)
             .putInt("daily_goal", settings.dailyGoalSessions)
             .putBoolean("seen_pomo_intro", settings.hasSeenPomodoroIntro)
+            .putBoolean("seen_overlay_prompt", settings.hasSeenOverlayPrompt)
             .apply()
     }
 
