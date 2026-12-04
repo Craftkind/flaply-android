@@ -1,0 +1,194 @@
+package com.example.timerapp.model
+
+import androidx.compose.ui.graphics.Color
+
+enum class AppMode(val label: String) {
+    CLOCK("Clock"),
+    POMODORO("Pomodoro"),
+    TIMER("Timer")
+}
+
+enum class PomodoroPhase(val label: String) {
+    FOCUS("FOCUS"),
+    SHORT_BREAK("SHORT BREAK"),
+    LONG_BREAK("LONG BREAK")
+}
+
+enum class TimerRunState {
+    IDLE,
+    RUNNING,
+    PAUSED,
+    FINISHED
+}
+
+data class PomodoroPreset(
+    val id: String,
+    val name: String,
+    val focusMinutes: Int,
+    val shortBreakMinutes: Int,
+    val longBreakMinutes: Int,
+    val cyclesBeforeLongBreak: Int = 4,
+    val isCustom: Boolean = false
+)
+
+data class TimerPreset(
+    val id: String,
+    val label: String,
+    val durationSeconds: Int,
+    val isCustom: Boolean = false
+)
+
+enum class BackgroundStyleType {
+    SOLID,
+    GRADIENT,
+    CUSTOM_IMAGE
+}
+
+data class BackgroundThemePreset(
+    val id: String,
+    val name: String,
+    val styleType: BackgroundStyleType,
+    val primaryColorHex: Long,
+    val secondaryColorHex: Long,
+    val cardColorHex: Long,
+    val digitColorHex: Long,
+    val accentColorHex: Long
+)
+
+data class AppearanceSettings(
+    val selectedThemeId: String = "amoled_flip",
+    val styleType: BackgroundStyleType = BackgroundStyleType.SOLID,
+    val customBgColorHex: Long = 0xFF000000,
+    val customBgSecondaryHex: Long = 0xFF141824,
+    val customCardColorHex: Long = 0xFF141414,
+    val customDigitColorHex: Long = 0xFFF5F5F7,
+    val customAccentColorHex: Long = 0xFFFF6B4A,
+    val customImagePath: String? = null,
+    val imageDimAlpha: Float = 0.45f,
+    val cardOpacity: Float = 0.92f,
+    val animateBackground: Boolean = true,
+    val use24HourClock: Boolean = false,
+    val showSeconds: Boolean = true,
+    val keepScreenOn: Boolean = true,
+    val soundEnabled: Boolean = true,
+    val vibrationEnabled: Boolean = true,
+    val autoStartNextPhase: Boolean = false
+) {
+    val backgroundPrimary: Color get() = Color(customBgColorHex)
+    val backgroundSecondary: Color get() = Color(customBgSecondaryHex)
+    val cardColor: Color get() = Color(customCardColorHex)
+    val digitColor: Color get() = Color(customDigitColorHex)
+    val accentColor: Color get() = Color(customAccentColorHex)
+}
+
+object DefaultPresets {
+    val pomodoroPresets = listOf(
+        PomodoroPreset(
+            id = "classic",
+            name = "Classic 25/5",
+            focusMinutes = 25,
+            shortBreakMinutes = 5,
+            longBreakMinutes = 15,
+            cyclesBeforeLongBreak = 4
+        ),
+        PomodoroPreset(
+            id = "deep_work",
+            name = "Deep 50/10",
+            focusMinutes = 50,
+            shortBreakMinutes = 10,
+            longBreakMinutes = 20,
+            cyclesBeforeLongBreak = 3
+        ),
+        PomodoroPreset(
+            id = "sprint",
+            name = "Sprint 15/3",
+            focusMinutes = 15,
+            shortBreakMinutes = 3,
+            longBreakMinutes = 10,
+            cyclesBeforeLongBreak = 4
+        ),
+        PomodoroPreset(
+            id = "ultra",
+            name = "Ultra 90/20",
+            focusMinutes = 90,
+            shortBreakMinutes = 20,
+            longBreakMinutes = 30,
+            cyclesBeforeLongBreak = 2
+        )
+    )
+
+    val timerPresets = listOf(
+        TimerPreset("1m", "1 min", 60),
+        TimerPreset("3m", "3 min", 3 * 60),
+        TimerPreset("5m", "5 min", 5 * 60),
+        TimerPreset("10m", "10 min", 10 * 60),
+        TimerPreset("15m", "15 min", 15 * 60),
+        TimerPreset("25m", "25 min", 25 * 60),
+        TimerPreset("30m", "30 min", 30 * 60),
+        TimerPreset("45m", "45 min", 45 * 60),
+        TimerPreset("60m", "60 min", 60 * 60)
+    )
+
+    val backgroundThemes = listOf(
+        BackgroundThemePreset(
+            id = "amoled_flip",
+            name = "AMOLED Flip",
+            styleType = BackgroundStyleType.SOLID,
+            primaryColorHex = 0xFF000000,
+            secondaryColorHex = 0xFF0A0A0A,
+            cardColorHex = 0xFF141414,
+            digitColorHex = 0xFFF5F5F7,
+            accentColorHex = 0xFFFF6B4A
+        ),
+        BackgroundThemePreset(
+            id = "slate_desk",
+            name = "Matte Slate",
+            styleType = BackgroundStyleType.SOLID,
+            primaryColorHex = 0xFF11141B,
+            secondaryColorHex = 0xFF1A1F2B,
+            cardColorHex = 0xFF1E2430,
+            digitColorHex = 0xFFEFF3FA,
+            accentColorHex = 0xFF56CCF2
+        ),
+        BackgroundThemePreset(
+            id = "warm_espresso",
+            name = "Espresso",
+            styleType = BackgroundStyleType.GRADIENT,
+            primaryColorHex = 0xFF19110E,
+            secondaryColorHex = 0xFF2D1D16,
+            cardColorHex = 0xFF251914,
+            digitColorHex = 0xFFF9EFE6,
+            accentColorHex = 0xFFF2994A
+        ),
+        BackgroundThemePreset(
+            id = "aurora_night",
+            name = "Aurora Night",
+            styleType = BackgroundStyleType.GRADIENT,
+            primaryColorHex = 0xFF0B132B,
+            secondaryColorHex = 0xFF1C2541,
+            cardColorHex = 0xFF162038,
+            digitColorHex = 0xFFEAF4FF,
+            accentColorHex = 0xFF5CE1E6
+        ),
+        BackgroundThemePreset(
+            id = "sunset_dusk",
+            name = "Sunset Dusk",
+            styleType = BackgroundStyleType.GRADIENT,
+            primaryColorHex = 0xFF240B36,
+            secondaryColorHex = 0xFF6B1D4A,
+            cardColorHex = 0xFF2E1437,
+            digitColorHex = 0xFFFFF3F0,
+            accentColorHex = 0xFFFF8A65
+        ),
+        BackgroundThemePreset(
+            id = "forest_moss",
+            name = "Forest Calm",
+            styleType = BackgroundStyleType.GRADIENT,
+            primaryColorHex = 0xFF0C1B15,
+            secondaryColorHex = 0xFF1B3B2B,
+            cardColorHex = 0xFF142A20,
+            digitColorHex = 0xFFEBF7EF,
+            accentColorHex = 0xFF6FCF97
+        )
+    )
+}
