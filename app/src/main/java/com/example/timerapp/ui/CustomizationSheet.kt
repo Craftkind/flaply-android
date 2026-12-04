@@ -57,7 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.timerapp.model.AppMode
+import com.example.timerapp.model.AppPage
 import com.example.timerapp.model.AppearanceSettings
 import com.example.timerapp.model.BackgroundStyleType
 import com.example.timerapp.model.BackgroundThemePreset
@@ -70,7 +70,7 @@ import com.example.timerapp.model.TimerPreset
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PresetsBottomSheet(
-    mode: AppMode,
+    mode: AppPage,
     pomodoroPresets: List<PomodoroPreset>,
     selectedPomodoro: PomodoroPreset,
     timerPresets: List<TimerPreset>,
@@ -97,7 +97,7 @@ fun PresetsBottomSheet(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            if (mode == AppMode.POMODORO) {
+            if (mode == AppPage.POMODORO) {
                 Text(
                     text = "Pomodoro Presets",
                     style = MaterialTheme.typography.titleLarge,

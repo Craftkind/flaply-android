@@ -1,23 +1,19 @@
 package com.example.timerapp.ui
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -34,32 +30,37 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Snooze
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,15 +68,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.timerapp.model.AmbientSoundType
-import com.example.timerapp.model.AppMode
+import com.example.timerapp.model.AlertSource
+import com.example.timerapp.model.AppPage
+import com.example.timerapp.model.PomodoroPreset
+import com.example.timerapp.model.TimerFormatter
+import com.example.timerapp.model.TimerPreset
 import com.example.timerapp.model.TimerRunState
+import kotlinx.coroutines.launch
+import kotlin.math.absoluteValue
 
 @Composable
 fun TimerScreen(
@@ -83,11 +88,17 @@ fun TimerScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
 
-    var showPresetsSheet by remember { mutableStateOf(false) }
-    var showCustomizeSheet by remember { mutableStateOf(false) }
-    var showStatsSheet by remember { mutableStateOf(false) }
-    var showAudioSheet by remember { mutableStateOf(false) }
+    val pagerState = rememberPagerState(
+        initialPage = AppPage.CLOCK.index,
+        pageCount = { AppPage.entries.size }
+    )
+
+    var showPomodoroIntro by remember { mutableStateOf(false) }
+    var showPomodoroPresetsSheet by remember { mutableStateOf(false) }
+    var showTimerPresetsSheet by remember { mutableStateOf(false) }
+    var showAudioAndTagSheet by remember { mutableStateOf(false) }
 
     fun performHaptic() {
         if (state.appearance.hapticsEnabled) {
@@ -95,291 +106,257 @@ fun TimerScreen(
         }
     }
 
-    val isFinished = state.runState == TimerRunState.FINISHED
-    val display = remember(
-        state.mode,
-        state.clockEpochMs,
-        state.remainingSeconds,
-        state.runState,
-        state.pomodoroPhase,
-        state.pomodoroCycleIndex,
-        state.todayFocus,
-        state.focusTag,
-        state.selectedPomodoroPreset,
-        state.selectedTimerPreset,
-        state.appearance.use24HourClock,
-        state.appearance.showSeconds,
-        state.appearance.dailyGoalSessions
-    ) {
-        state.toFlipDisplay()
-    }
-
-    var dragAccumulator by remember { mutableFloatStateOf(0f) }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = { dragAccumulator = 0f },
-                    onDragEnd = {
-                        if (dragAccumulator < -90f) {
-                            performHaptic()
-                            viewModel.cycleMode(forward = true)
-                        } else if (dragAccumulator > 90f) {
-                            performHaptic()
-                            viewModel.cycleMode(forward = false)
-                        }
-                        dragAccumulator = 0f
-                    },
-                    onHorizontalDrag = { _, dragAmount ->
-                        dragAccumulator += dragAmount
-                    }
-                )
-            }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) {
-                viewModel.toggleControlsVisibility()
-            }
-    ) {
-        AnimatedBackgroundLayer(
-            appearance = state.appearance,
-            isFinished = isFinished
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .safeDrawingPadding()
-                .padding(horizontal = 18.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            // Top bar: Mode Switcher + Soundscape, Stats, Presets, Theme buttons
-            AnimatedVisibility(
-                visible = state.controlsVisible || isFinished,
-                enter = fadeIn(tween(260)) + slideInVertically { -it / 2 },
-                exit = fadeOut(tween(220)) + slideOutVertically { -it / 2 }
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ModePillSwitcher(
-                        selectedMode = state.mode,
-                        accentColor = state.appearance.accentColor,
-                        cardColor = state.appearance.cardColor,
-                        textColor = state.appearance.digitColor,
-                        onSelectMode = {
-                            performHaptic()
-                            viewModel.selectMode(it)
-                        }
-                    )
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val audioActive = state.appearance.ambientSound != AmbientSoundType.NONE
-                        IconButton(
-                            onClick = {
-                                performHaptic()
-                                showAudioSheet = true
-                            },
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (audioActive) state.appearance.accentColor
-                                    else state.appearance.cardColor.copy(alpha = 0.85f)
-                                )
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MusicNote,
-                                contentDescription = "Soundscapes & Task",
-                                tint = if (audioActive) Color.Black else state.appearance.digitColor
-                            )
-                        }
-
-                        IconButton(
-                            onClick = {
-                                performHaptic()
-                                showStatsSheet = true
-                            },
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(state.appearance.cardColor.copy(alpha = 0.85f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.BarChart,
-                                contentDescription = "Focus Stats",
-                                tint = state.appearance.digitColor
-                            )
-                        }
-
-                        if (state.mode != AppMode.CLOCK) {
-                            IconButton(
-                                onClick = {
-                                    performHaptic()
-                                    showPresetsSheet = true
-                                },
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(state.appearance.cardColor.copy(alpha = 0.85f))
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Tune,
-                                    contentDescription = "Presets",
-                                    tint = state.appearance.digitColor
-                                )
-                            }
-                        }
-
-                        IconButton(
-                            onClick = {
-                                performHaptic()
-                                showCustomizeSheet = true
-                            },
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(state.appearance.cardColor.copy(alpha = 0.85f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Palette,
-                                contentDescription = "Customize background",
-                                tint = state.appearance.digitColor
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Center Flip-Clock Board with smooth transition between modes
-            AnimatedContent(
-                targetState = state.mode,
-                transitionSpec = {
-                    (fadeIn(tween(320)) + scaleIn(initialScale = 0.95f, animationSpec = tween(320)))
-                        .togetherWith(
-                            fadeOut(tween(220)) + scaleOut(targetScale = 0.95f, animationSpec = tween(220))
-                        )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(vertical = 8.dp),
-                label = "modeBoardTransition"
-            ) { mode ->
-                FlipClockBoard(
-                    display = display,
-                    appearance = state.appearance,
-                    progress = if (mode == AppMode.CLOCK) null else state.progress,
-                    isFinished = isFinished,
-                    isFastTicking = mode != AppMode.CLOCK && state.totalDurationSeconds < 3600L,
-                    onDigitFlip = viewModel::onDigitFlip
-                )
-            }
-
-            // Quick presets strip + Bottom Action Controls
-            AnimatedVisibility(
-                visible = state.mode != AppMode.CLOCK && (state.controlsVisible || isFinished),
-                enter = fadeIn(tween(260)) + slideInVertically { it / 2 },
-                exit = fadeOut(tween(220)) + slideOutVertically { it / 2 }
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (state.runState == TimerRunState.IDLE) {
-                        QuickPresetStrip(
-                            mode = state.mode,
-                            state = state,
-                            onSelectPomodoro = {
-                                performHaptic()
-                                viewModel.selectPomodoroPreset(it)
-                            },
-                            onSelectTimer = {
-                                performHaptic()
-                                viewModel.selectTimerPreset(it)
-                            },
-                            onOpenCustom = {
-                                performHaptic()
-                                showPresetsSheet = true
-                            }
-                        )
-                    }
-
-                    TimerControlBar(
-                        mode = state.mode,
-                        runState = state.runState,
-                        accentColor = state.appearance.accentColor,
-                        cardColor = state.appearance.cardColor,
-                        textColor = state.appearance.digitColor,
-                        onStartOrResume = {
-                            performHaptic()
-                            viewModel.startOrResume()
-                        },
-                        onPause = {
-                            performHaptic()
-                            viewModel.pause()
-                        },
-                        onReset = {
-                            performHaptic()
-                            viewModel.reset()
-                        },
-                        onAddOneMinute = {
-                            performHaptic()
-                            viewModel.addOneMinute()
-                        },
-                        onSkipPhase = {
-                            performHaptic()
-                            viewModel.skipPomodoroPhase()
-                        },
-                        onDismissAlarm = {
-                            performHaptic()
-                            viewModel.dismissAlarm()
-                        },
-                        onOpenPresets = {
-                            performHaptic()
-                            showPresetsSheet = true
-                        }
-                    )
-                }
-            }
+    LaunchedEffect(pagerState.currentPage) {
+        val page = AppPage.entries[pagerState.currentPage]
+        viewModel.onPageChanged(page)
+        if (page == AppPage.POMODORO && !state.appearance.hasSeenPomodoroIntro) {
+            showPomodoroIntro = true
         }
     }
 
-    if (showPresetsSheet && state.mode != AppMode.CLOCK) {
+    val isRinging = state.ringingSource != null
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        AnimatedBackgroundLayer(
+            appearance = state.appearance,
+            isFinished = isRinging
+        )
+
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+            beyondViewportPageCount = 1
+        ) { pageIndex ->
+            val pageOffset = ((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction)
+                .absoluteValue.coerceIn(0f, 1f)
+            val pageScale = 1f - (0.05f * pageOffset)
+            val pageAlpha = 1f - (0.35f * pageOffset)
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = pageScale
+                        scaleY = pageScale
+                        alpha = pageAlpha
+                    }
+            ) {
+                when (AppPage.entries[pageIndex]) {
+                    AppPage.SETTINGS -> {
+                        FullScreenSettingsPage(
+                            state = state,
+                            onApplyTheme = viewModel::applyThemePreset,
+                            onPickImage = viewModel::setCustomBackgroundImage,
+                            onClearImage = viewModel::clearCustomBackgroundImage,
+                            onUpdateAppearance = viewModel::updateAppearance,
+                            onSelectAmbientSound = viewModel::updateAmbientSound,
+                            onAmbientVolumeChange = viewModel::updateAmbientVolume,
+                            onPreviewSound = viewModel::previewSystemSound,
+                            onStopSoundPreview = viewModel::stopSoundPreview,
+                            onSelectAlertSound = viewModel::setAlertSound,
+                            onBackToClock = {
+                                scope.launch { pagerState.animateScrollToPage(AppPage.CLOCK.index) }
+                            }
+                        )
+                    }
+
+                    AppPage.CLOCK -> {
+                        FullScreenClockPage(
+                            state = state,
+                            onDigitFlip = viewModel::onDigitFlip,
+                            onToggleControls = viewModel::toggleControlsVisibility,
+                            onJumpToPage = { target ->
+                                performHaptic()
+                                scope.launch { pagerState.animateScrollToPage(target.index) }
+                            }
+                        )
+                    }
+
+                    AppPage.POMODORO -> {
+                        FullScreenPomodoroPage(
+                            state = state,
+                            onDigitFlip = viewModel::onDigitFlip,
+                            onToggleControls = viewModel::toggleControlsVisibility,
+                            onSelectPreset = {
+                                performHaptic()
+                                viewModel.selectPomodoroPreset(it)
+                            },
+                            onStartOrResume = {
+                                performHaptic()
+                                viewModel.startOrResumePomodoro()
+                            },
+                            onPause = {
+                                performHaptic()
+                                viewModel.pausePomodoro()
+                            },
+                            onReset = {
+                                performHaptic()
+                                viewModel.resetPomodoro()
+                            },
+                            onAddOneMinute = {
+                                performHaptic()
+                                viewModel.addOneMinutePomodoro()
+                            },
+                            onSkipPhase = {
+                                performHaptic()
+                                viewModel.skipPomodoroPhase()
+                            },
+                            onOpenPresets = {
+                                performHaptic()
+                                showPomodoroPresetsSheet = true
+                            },
+                            onOpenTagAndSound = {
+                                performHaptic()
+                                showAudioAndTagSheet = true
+                            },
+                            onOpenHelp = {
+                                performHaptic()
+                                showPomodoroIntro = true
+                            }
+                        )
+                    }
+
+                    AppPage.TIMER -> {
+                        FullScreenTimerPage(
+                            state = state,
+                            onDigitFlip = viewModel::onDigitFlip,
+                            onToggleControls = viewModel::toggleControlsVisibility,
+                            onSelectPreset = {
+                                performHaptic()
+                                viewModel.selectTimerPreset(it)
+                            },
+                            onStartOrResume = {
+                                performHaptic()
+                                viewModel.startOrResumeTimer()
+                            },
+                            onPause = {
+                                performHaptic()
+                                viewModel.pauseTimer()
+                            },
+                            onReset = {
+                                performHaptic()
+                                viewModel.resetTimer()
+                            },
+                            onAddOneMinute = {
+                                performHaptic()
+                                viewModel.addOneMinuteTimer()
+                            },
+                            onOpenCustom = {
+                                performHaptic()
+                                showTimerPresetsSheet = true
+                            }
+                        )
+                    }
+
+                    AppPage.ALARM -> {
+                        FullScreenAlarmPage(
+                            state = state,
+                            onSaveAlarm = viewModel::saveAlarm,
+                            onToggleAlarm = viewModel::toggleAlarm,
+                            onDeleteAlarm = viewModel::deleteAlarm,
+                            onPreviewSound = viewModel::previewSystemSound,
+                            onStopSoundPreview = viewModel::stopSoundPreview
+                        )
+                    }
+                }
+            }
+        }
+
+        // Subtle top page indicator dots (Settings · Clock · Pomodoro · Timer · Alarm)
+        val showDots = state.currentPage != AppPage.CLOCK || state.controlsVisible || pagerState.isScrollInProgress
+        AnimatedVisibility(
+            visible = showDots && !isRinging,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(220)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .safeDrawingPadding()
+                .padding(top = 8.dp)
+        ) {
+            PageDotsIndicator(
+                currentPageIndex = pagerState.currentPage,
+                accentColor = state.appearance.accentColor,
+                dotInactiveColor = state.appearance.digitColor.copy(alpha = 0.25f),
+                onTapPage = { idx ->
+                    performHaptic()
+                    scope.launch { pagerState.animateScrollToPage(idx) }
+                }
+            )
+        }
+
+        // Global Ringing Alert Overlay (works across all pages!)
+        AnimatedVisibility(
+            visible = isRinging,
+            enter = fadeIn(tween(220)) + slideInVertically { -it / 2 },
+            exit = fadeOut(tween(200)) + slideOutVertically { -it / 2 },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .safeDrawingPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            ActiveAlertBanner(
+                source = state.ringingSource,
+                alarmLabel = state.ringingAlarm?.label,
+                accentColor = state.appearance.accentColor,
+                cardColor = state.appearance.cardColor,
+                textColor = state.appearance.digitColor,
+                onSnooze = {
+                    performHaptic()
+                    viewModel.snoozeRingingAlarm(5)
+                },
+                onDismiss = {
+                    performHaptic()
+                    viewModel.dismissActiveAlert()
+                }
+            )
+        }
+    }
+
+    if (showPomodoroIntro) {
+        PomodoroIntroDialog(
+            accentColor = state.appearance.accentColor,
+            onDismiss = {
+                viewModel.markPomodoroIntroSeen()
+                showPomodoroIntro = false
+            }
+        )
+    }
+
+    if (showPomodoroPresetsSheet) {
         PresetsBottomSheet(
-            mode = state.mode,
-            pomodoroPresets = state.pomodoroPresets,
-            selectedPomodoro = state.selectedPomodoroPreset,
-            timerPresets = state.timerPresets,
-            selectedTimer = state.selectedTimerPreset,
+            mode = AppPage.POMODORO,
+            pomodoroPresets = state.pomodoro.presets,
+            selectedPomodoro = state.pomodoro.selectedPreset,
+            timerPresets = state.timer.presets,
+            selectedTimer = state.timer.selectedPreset,
             onSelectPomodoro = viewModel::selectPomodoroPreset,
             onAddPomodoro = viewModel::addCustomPomodoroPreset,
             onDeletePomodoro = viewModel::deleteCustomPomodoroPreset,
             onSelectTimer = viewModel::selectTimerPreset,
             onSetCustomTimer = viewModel::setCustomTimerDuration,
             onDeleteTimer = viewModel::deleteCustomTimerPreset,
-            onDismiss = { showPresetsSheet = false }
+            onDismiss = { showPomodoroPresetsSheet = false }
         )
     }
 
-    if (showCustomizeSheet) {
-        CustomizationBottomSheet(
-            appearance = state.appearance,
-            onApplyTheme = viewModel::applyThemePreset,
-            onPickImage = viewModel::setCustomBackgroundImage,
-            onClearImage = viewModel::clearCustomBackgroundImage,
-            onUpdateAppearance = viewModel::updateAppearance,
-            onDismiss = { showCustomizeSheet = false }
+    if (showTimerPresetsSheet) {
+        PresetsBottomSheet(
+            mode = AppPage.TIMER,
+            pomodoroPresets = state.pomodoro.presets,
+            selectedPomodoro = state.pomodoro.selectedPreset,
+            timerPresets = state.timer.presets,
+            selectedTimer = state.timer.selectedPreset,
+            onSelectPomodoro = viewModel::selectPomodoroPreset,
+            onAddPomodoro = viewModel::addCustomPomodoroPreset,
+            onDeletePomodoro = viewModel::deleteCustomPomodoroPreset,
+            onSelectTimer = viewModel::selectTimerPreset,
+            onSetCustomTimer = viewModel::setCustomTimerDuration,
+            onDeleteTimer = viewModel::deleteCustomTimerPreset,
+            onDismiss = { showTimerPresetsSheet = false }
         )
     }
 
-    if (showAudioSheet) {
+    if (showAudioAndTagSheet) {
         FocusAudioAndTagSheet(
             currentTag = state.focusTag,
             currentSound = state.appearance.ambientSound,
@@ -388,71 +365,581 @@ fun TimerScreen(
             onSelectTag = viewModel::setFocusTag,
             onSelectSound = viewModel::updateAmbientSound,
             onVolumeChange = viewModel::updateAmbientVolume,
-            onDismiss = { showAudioSheet = false }
-        )
-    }
-
-    if (showStatsSheet) {
-        FocusStatsBottomSheet(
-            today = state.todayFocus,
-            last7Days = state.last7DaysFocus,
-            streakDays = state.streakDays,
-            dailyGoalSessions = state.appearance.dailyGoalSessions,
-            totalCompleted = state.completedPomodoros,
-            accentColor = state.appearance.accentColor,
-            onChangeGoal = { goal ->
-                viewModel.updateAppearance { it.copy(dailyGoalSessions = goal) }
-            },
-            onDismiss = { showStatsSheet = false }
+            onDismiss = { showAudioAndTagSheet = false }
         )
     }
 }
 
 @Composable
-private fun QuickPresetStrip(
-    mode: AppMode,
+private fun FullScreenClockPage(
     state: TimerUiState,
-    onSelectPomodoro: (com.example.timerapp.model.PomodoroPreset) -> Unit,
-    onSelectTimer: (com.example.timerapp.model.TimerPreset) -> Unit,
-    onOpenCustom: () -> Unit
+    onDigitFlip: () -> Unit,
+    onToggleControls: () -> Unit,
+    onJumpToPage: (AppPage) -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+    val display = remember(
+        state.clockEpochMs,
+        state.appearance.use24HourClock,
+        state.appearance.showSeconds
     ) {
-        if (mode == AppMode.POMODORO) {
-            state.pomodoroPresets.forEach { preset ->
-                QuickChip(
-                    label = preset.name,
-                    selected = preset.id == state.selectedPomodoroPreset.id,
-                    accentColor = state.appearance.accentColor,
-                    cardColor = state.appearance.cardColor,
-                    textColor = state.appearance.digitColor,
-                    onClick = { onSelectPomodoro(preset) }
-                )
+        state.clockFlipDisplay()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onToggleControls
+            )
+            .safeDrawingPadding()
+            .padding(horizontal = 18.dp, vertical = 14.dp)
+    ) {
+        FlipClockBoard(
+            display = display,
+            appearance = state.appearance,
+            progress = null,
+            isFinished = false,
+            isFastTicking = false,
+            onDigitFlip = onDigitFlip,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = 18.dp)
+        )
+
+        // Show tiny unobtrusive live badge if Pomodoro or Timer is running in background!
+        val pomoRunning = state.pomodoro.runState == TimerRunState.RUNNING
+        val timerRunning = state.timer.runState == TimerRunState.RUNNING
+        if (pomoRunning || timerRunning) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (pomoRunning) {
+                    val (l, r, _) = TimerFormatter.splitCountdown(state.pomodoro.remainingSeconds)
+                    RunningBackgroundPill(
+                        label = "POMO $l:$r",
+                        accentColor = state.appearance.accentColor,
+                        cardColor = state.appearance.cardColor,
+                        textColor = state.appearance.digitColor,
+                        onClick = { onJumpToPage(AppPage.POMODORO) }
+                    )
+                }
+                if (timerRunning) {
+                    val (l, r, _) = TimerFormatter.splitCountdown(state.timer.remainingSeconds)
+                    RunningBackgroundPill(
+                        label = "TIMER $l:$r",
+                        accentColor = state.appearance.accentColor,
+                        cardColor = state.appearance.cardColor,
+                        textColor = state.appearance.digitColor,
+                        onClick = { onJumpToPage(AppPage.TIMER) }
+                    )
+                }
             }
-        } else {
-            state.timerPresets.forEach { preset ->
-                QuickChip(
-                    label = preset.label,
-                    selected = preset.id == state.selectedTimerPreset.id,
+        }
+    }
+}
+
+@Composable
+private fun FullScreenPomodoroPage(
+    state: TimerUiState,
+    onDigitFlip: () -> Unit,
+    onToggleControls: () -> Unit,
+    onSelectPreset: (PomodoroPreset) -> Unit,
+    onStartOrResume: () -> Unit,
+    onPause: () -> Unit,
+    onReset: () -> Unit,
+    onAddOneMinute: () -> Unit,
+    onSkipPhase: () -> Unit,
+    onOpenPresets: () -> Unit,
+    onOpenTagAndSound: () -> Unit,
+    onOpenHelp: () -> Unit
+) {
+    val display = remember(
+        state.pomodoro,
+        state.todayFocus,
+        state.focusTag,
+        state.appearance.dailyGoalSessions
+    ) {
+        state.pomodoroFlipDisplay()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onToggleControls
+            )
+            .safeDrawingPadding()
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        AnimatedVisibility(
+            visible = state.controlsVisible || state.pomodoro.runState == TimerRunState.FINISHED,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(200))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(state.appearance.cardColor.copy(alpha = 0.85f))
+                        .clickable(onClick = onOpenTagAndSound)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Rounded.Tag,
+                        contentDescription = null,
+                        tint = state.appearance.accentColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = state.focusTag,
+                        color = state.appearance.digitColor,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    IconButton(
+                        onClick = onOpenHelp,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(state.appearance.cardColor.copy(alpha = 0.85f))
+                    ) {
+                        Icon(
+                            Icons.Rounded.Info,
+                            contentDescription = "How Pomodoro works",
+                            tint = state.appearance.digitColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onOpenPresets,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(state.appearance.cardColor.copy(alpha = 0.85f))
+                    ) {
+                        Icon(
+                            Icons.Rounded.Tune,
+                            contentDescription = "Pomodoro presets",
+                            tint = state.appearance.digitColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        FlipClockBoard(
+            display = display,
+            appearance = state.appearance,
+            progress = state.pomodoro.progress,
+            isFinished = state.pomodoro.runState == TimerRunState.FINISHED,
+            isFastTicking = state.pomodoro.totalSeconds < 3600L,
+            onDigitFlip = onDigitFlip,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(vertical = 8.dp)
+        )
+
+        AnimatedVisibility(
+            visible = state.controlsVisible || state.pomodoro.runState == TimerRunState.FINISHED,
+            enter = fadeIn(tween(240)) + slideInVertically { it / 2 },
+            exit = fadeOut(tween(200)) + slideOutVertically { it / 2 }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (state.pomodoro.runState == TimerRunState.IDLE) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                    ) {
+                        state.pomodoro.presets.forEach { preset ->
+                            QuickChip(
+                                label = preset.name,
+                                selected = preset.id == state.pomodoro.selectedPreset.id,
+                                accentColor = state.appearance.accentColor,
+                                cardColor = state.appearance.cardColor,
+                                textColor = state.appearance.digitColor,
+                                onClick = { onSelectPreset(preset) }
+                            )
+                        }
+                        QuickChip(
+                            label = "+ Custom",
+                            selected = false,
+                            accentColor = state.appearance.accentColor,
+                            cardColor = state.appearance.cardColor,
+                            textColor = state.appearance.digitColor,
+                            onClick = onOpenPresets
+                        )
+                    }
+                }
+
+                CountdownButtonsRow(
+                    runState = state.pomodoro.runState,
                     accentColor = state.appearance.accentColor,
                     cardColor = state.appearance.cardColor,
                     textColor = state.appearance.digitColor,
-                    onClick = { onSelectTimer(preset) }
+                    onStartOrResume = onStartOrResume,
+                    onPause = onPause,
+                    onReset = onReset,
+                    onAddOneMinute = onAddOneMinute,
+                    extraAction = {
+                        FilledTonalButton(
+                            onClick = onSkipPhase,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = state.appearance.cardColor.copy(alpha = 0.85f),
+                                contentColor = state.appearance.digitColor
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Icon(Icons.Rounded.SkipNext, contentDescription = "Skip phase")
+                        }
+                    }
                 )
             }
         }
-        QuickChip(
-            label = "+ Custom",
-            selected = false,
-            accentColor = state.appearance.accentColor,
-            cardColor = state.appearance.cardColor,
-            textColor = state.appearance.digitColor,
-            onClick = onOpenCustom
+    }
+}
+
+@Composable
+private fun FullScreenTimerPage(
+    state: TimerUiState,
+    onDigitFlip: () -> Unit,
+    onToggleControls: () -> Unit,
+    onSelectPreset: (TimerPreset) -> Unit,
+    onStartOrResume: () -> Unit,
+    onPause: () -> Unit,
+    onReset: () -> Unit,
+    onAddOneMinute: () -> Unit,
+    onOpenCustom: () -> Unit
+) {
+    val display = remember(
+        state.timer,
+        state.clockEpochMs,
+        state.appearance.use24HourClock
+    ) {
+        state.timerFlipDisplay()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onToggleControls
+            )
+            .safeDrawingPadding()
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Spacer(Modifier.height(20.dp))
+
+        FlipClockBoard(
+            display = display,
+            appearance = state.appearance,
+            progress = state.timer.progress,
+            isFinished = state.timer.runState == TimerRunState.FINISHED,
+            isFastTicking = state.timer.totalSeconds < 3600L,
+            onDigitFlip = onDigitFlip,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(vertical = 8.dp)
         )
+
+        AnimatedVisibility(
+            visible = state.controlsVisible || state.timer.runState == TimerRunState.FINISHED,
+            enter = fadeIn(tween(240)) + slideInVertically { it / 2 },
+            exit = fadeOut(tween(200)) + slideOutVertically { it / 2 }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (state.timer.runState == TimerRunState.IDLE) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                    ) {
+                        state.timer.presets.forEach { preset ->
+                            QuickChip(
+                                label = preset.label,
+                                selected = preset.id == state.timer.selectedPreset.id,
+                                accentColor = state.appearance.accentColor,
+                                cardColor = state.appearance.cardColor,
+                                textColor = state.appearance.digitColor,
+                                onClick = { onSelectPreset(preset) }
+                            )
+                        }
+                        QuickChip(
+                            label = "+ Custom",
+                            selected = false,
+                            accentColor = state.appearance.accentColor,
+                            cardColor = state.appearance.cardColor,
+                            textColor = state.appearance.digitColor,
+                            onClick = onOpenCustom
+                        )
+                    }
+                }
+
+                CountdownButtonsRow(
+                    runState = state.timer.runState,
+                    accentColor = state.appearance.accentColor,
+                    cardColor = state.appearance.cardColor,
+                    textColor = state.appearance.digitColor,
+                    onStartOrResume = onStartOrResume,
+                    onPause = onPause,
+                    onReset = onReset,
+                    onAddOneMinute = onAddOneMinute,
+                    extraAction = {
+                        FilledTonalButton(
+                            onClick = onOpenCustom,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = state.appearance.cardColor.copy(alpha = 0.85f),
+                                contentColor = state.appearance.digitColor
+                            ),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Text("Custom", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CountdownButtonsRow(
+    runState: TimerRunState,
+    accentColor: Color,
+    cardColor: Color,
+    textColor: Color,
+    onStartOrResume: () -> Unit,
+    onPause: () -> Unit,
+    onReset: () -> Unit,
+    onAddOneMinute: () -> Unit,
+    extraAction: @Composable () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        FilledTonalButton(
+            onClick = onReset,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = cardColor.copy(alpha = 0.85f),
+                contentColor = textColor
+            ),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Icon(Icons.Rounded.Refresh, contentDescription = "Reset")
+        }
+
+        Spacer(Modifier.width(10.dp))
+
+        val isRunning = runState == TimerRunState.RUNNING
+        SpringActionButton(
+            onClick = if (isRunning) onPause else onStartOrResume,
+            containerColor = accentColor,
+            contentColor = Color.Black
+        ) {
+            Icon(
+                imageVector = if (isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = if (isRunning) "Pause" else "Start"
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = when (runState) {
+                    TimerRunState.RUNNING -> "Pause"
+                    TimerRunState.PAUSED -> "Resume"
+                    else -> "Start"
+                },
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Spacer(Modifier.width(10.dp))
+
+        FilledTonalButton(
+            onClick = onAddOneMinute,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = cardColor.copy(alpha = 0.85f),
+                contentColor = textColor
+            ),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text("1m", fontWeight = FontWeight.SemiBold)
+        }
+
+        Spacer(Modifier.width(8.dp))
+        extraAction()
+    }
+}
+
+@Composable
+private fun PageDotsIndicator(
+    currentPageIndex: Int,
+    accentColor: Color,
+    dotInactiveColor: Color,
+    onTapPage: (Int) -> Unit
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AppPage.entries.forEach { page ->
+            val selected = page.index == currentPageIndex
+            val width by animateDpAsState(
+                targetValue = if (selected) 20.dp else 7.dp,
+                animationSpec = tween(220),
+                label = "dotWidth"
+            )
+            val color by animateColorAsState(
+                targetValue = if (selected) accentColor else dotInactiveColor,
+                animationSpec = tween(220),
+                label = "dotColor"
+            )
+            Box(
+                modifier = Modifier
+                    .height(7.dp)
+                    .width(width)
+                    .clip(CircleShape)
+                    .background(color)
+                    .clickable { onTapPage(page.index) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun RunningBackgroundPill(
+    label: String,
+    accentColor: Color,
+    cardColor: Color,
+    textColor: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(cardColor.copy(alpha = 0.86f))
+            .border(1.dp, accentColor.copy(alpha = 0.5f), RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(accentColor)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            color = textColor,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
+private fun ActiveAlertBanner(
+    source: AlertSource?,
+    alarmLabel: String?,
+    accentColor: Color,
+    cardColor: Color,
+    textColor: Color,
+    onSnooze: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        tonalElevation = 10.dp,
+        color = cardColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.5.dp, accentColor, RoundedCornerShape(20.dp))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = accentColor)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = when (source) {
+                        AlertSource.ALARM -> alarmLabel ?: "Alarm"
+                        AlertSource.POMODORO -> "Pomodoro Complete!"
+                        AlertSource.TIMER -> "Timer Complete!"
+                        null -> ""
+                    },
+                    color = textColor,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (source == AlertSource.ALARM) {
+                    FilledTonalButton(onClick = onSnooze) {
+                        Icon(Icons.Rounded.Snooze, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("5m")
+                    }
+                }
+                Button(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accentColor,
+                        contentColor = Color.Black
+                    )
+                ) {
+                    Icon(Icons.Rounded.NotificationsOff, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Stop", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }
 
@@ -493,172 +980,6 @@ private fun QuickChip(
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
         )
-    }
-}
-
-@Composable
-private fun ModePillSwitcher(
-    selectedMode: AppMode,
-    accentColor: Color,
-    cardColor: Color,
-    textColor: Color,
-    onSelectMode: (AppMode) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(cardColor.copy(alpha = 0.85f))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        AppMode.entries.forEach { mode ->
-            val selected = mode == selectedMode
-            val bg by animateColorAsState(
-                targetValue = if (selected) accentColor else Color.Transparent,
-                animationSpec = tween(240),
-                label = "modeBg"
-            )
-            val fg by animateColorAsState(
-                targetValue = if (selected) Color.Black else textColor.copy(alpha = 0.78f),
-                animationSpec = tween(240),
-                label = "modeFg"
-            )
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(bg)
-                    .clickable { onSelectMode(mode) }
-                    .padding(horizontal = 13.dp, vertical = 7.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = mode.label,
-                    color = fg,
-                    fontSize = 13.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TimerControlBar(
-    mode: AppMode,
-    runState: TimerRunState,
-    accentColor: Color,
-    cardColor: Color,
-    textColor: Color,
-    onStartOrResume: () -> Unit,
-    onPause: () -> Unit,
-    onReset: () -> Unit,
-    onAddOneMinute: () -> Unit,
-    onSkipPhase: () -> Unit,
-    onDismissAlarm: () -> Unit,
-    onOpenPresets: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (runState == TimerRunState.FINISHED) {
-            SpringActionButton(
-                onClick = onDismissAlarm,
-                containerColor = accentColor,
-                contentColor = Color.Black
-            ) {
-                Icon(Icons.Rounded.NotificationsOff, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Stop Alarm", fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.width(12.dp))
-            FilledTonalButton(
-                onClick = onReset,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = cardColor.copy(alpha = 0.85f),
-                    contentColor = textColor
-                )
-            ) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Reset")
-                Spacer(Modifier.width(6.dp))
-                Text("Reset")
-            }
-        } else {
-            FilledTonalButton(
-                onClick = onReset,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = cardColor.copy(alpha = 0.85f),
-                    contentColor = textColor
-                ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-            ) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Reset")
-            }
-
-            Spacer(Modifier.width(10.dp))
-
-            val isRunning = runState == TimerRunState.RUNNING
-            SpringActionButton(
-                onClick = if (isRunning) onPause else onStartOrResume,
-                containerColor = accentColor,
-                contentColor = Color.Black
-            ) {
-                Icon(
-                    imageVector = if (isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (isRunning) "Pause" else "Start"
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = when (runState) {
-                        TimerRunState.RUNNING -> "Pause"
-                        TimerRunState.PAUSED -> "Resume"
-                        else -> "Start"
-                    },
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Spacer(Modifier.width(10.dp))
-
-            FilledTonalButton(
-                onClick = onAddOneMinute,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = cardColor.copy(alpha = 0.85f),
-                    contentColor = textColor
-                ),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("1m", fontWeight = FontWeight.SemiBold)
-            }
-
-            Spacer(Modifier.width(8.dp))
-
-            if (mode == AppMode.POMODORO) {
-                FilledTonalButton(
-                    onClick = onSkipPhase,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = cardColor.copy(alpha = 0.85f),
-                        contentColor = textColor
-                    ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                ) {
-                    Icon(Icons.Rounded.SkipNext, contentDescription = "Skip phase")
-                }
-            } else {
-                FilledTonalButton(
-                    onClick = onOpenPresets,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = cardColor.copy(alpha = 0.85f),
-                        contentColor = textColor
-                    ),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-                ) {
-                    Text("Custom", fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
     }
 }
 

@@ -2,15 +2,16 @@ package com.example.timerapp.data
 
 import android.content.Context
 import android.net.Uri
+import com.example.timerapp.model.AlarmEntry
 import com.example.timerapp.model.AmbientSoundType
 import com.example.timerapp.model.AppearanceSettings
 import com.example.timerapp.model.BackgroundStyleType
 import com.example.timerapp.model.DailyFocusDay
-import com.example.timerapp.model.DefaultPresets
 import com.example.timerapp.model.FlipFontStyle
 import com.example.timerapp.model.PomodoroPreset
 import com.example.timerapp.model.TimerFormatter
 import com.example.timerapp.model.TimerPreset
+import com.example.timerapp.model.DefaultPresets
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -68,9 +69,13 @@ class SettingsRepository(private val context: Context) {
             flipSoundEnabled = prefs.getBoolean("flip_sound", false),
             hapticsEnabled = prefs.getBoolean("haptics_enabled", true),
             autoStartNextPhase = prefs.getBoolean("auto_start_next", false),
+            alertSoundUri = prefs.getString("alert_sound_uri", null),
+            alertSoundTitle = prefs.getString("alert_sound_title", "Default System Alarm")
+                ?: "Default System Alarm",
             ambientSound = ambientSound,
             ambientVolume = prefs.getFloat("ambient_volume", 0.45f),
-            dailyGoalSessions = prefs.getInt("daily_goal", 4)
+            dailyGoalSessions = prefs.getInt("daily_goal", 4),
+            hasSeenPomodoroIntro = prefs.getBoolean("seen_pomo_intro", false)
         )
     }
 
@@ -99,9 +104,12 @@ class SettingsRepository(private val context: Context) {
             .putBoolean("flip_sound", settings.flipSoundEnabled)
             .putBoolean("haptics_enabled", settings.hapticsEnabled)
             .putBoolean("auto_start_next", settings.autoStartNextPhase)
+            .putString("alert_sound_uri", settings.alertSoundUri)
+            .putString("alert_sound_title", settings.alertSoundTitle)
             .putString("ambient_sound", settings.ambientSound.name)
             .putFloat("ambient_volume", settings.ambientVolume)
             .putInt("daily_goal", settings.dailyGoalSessions)
+            .putBoolean("seen_pomo_intro", settings.hasSeenPomodoroIntro)
             .apply()
     }
 
@@ -126,6 +134,72 @@ class SettingsRepository(private val context: Context) {
         if (path != null) {
             runCatching { File(path).delete() }
         }
+    }
+
+    fun loadAlarms(): List<AlarmEntry> {
+        val raw = prefs.getString("alarms_json", null)
+        if (raw == null) {
+            return listOf(
+                AlarmEntry(
+                    id = "default_wake",
+                    hour = 7,
+                    minute = 0,
+                    label = "Morning Wake",
+                    enabled = false,
+                    repeatDays = setOf(
+                        Calendar.MONDAY,
+                        Calendar.TUESDAY,
+                        Calendar.WEDNESDAY,
+                        Calendar.THURSDAY,
+                        Calendar.FRIDAY
+                    )
+                )
+            )
+        }
+        return runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { idx ->
+                val obj = arr.getJSONObject(idx)
+                val daysArr = obj.optJSONArray("repeatDays") ?: JSONArray()
+                val days = buildSet {
+                    for (i in 0 until daysArr.length()) {
+                        add(daysArr.getInt(i))
+                    }
+                }
+                AlarmEntry(
+                    id = obj.getString("id"),
+                    hour = obj.getInt("hour"),
+                    minute = obj.getInt("minute"),
+                    label = obj.optString("label", "Alarm"),
+                    enabled = obj.optBoolean("enabled", true),
+                    repeatDays = days,
+                    soundUri = obj.optString("soundUri", "").takeIf { it.isNotEmpty() },
+                    soundTitle = obj.optString("soundTitle", "Default System Alarm"),
+                    vibrate = obj.optBoolean("vibrate", true)
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveAlarms(alarms: List<AlarmEntry>) {
+        val arr = JSONArray()
+        alarms.forEach { alarm ->
+            val daysArr = JSONArray()
+            alarm.repeatDays.forEach { daysArr.put(it) }
+            arr.put(
+                JSONObject()
+                    .put("id", alarm.id)
+                    .put("hour", alarm.hour)
+                    .put("minute", alarm.minute)
+                    .put("label", alarm.label)
+                    .put("enabled", alarm.enabled)
+                    .put("repeatDays", daysArr)
+                    .put("soundUri", alarm.soundUri ?: "")
+                    .put("soundTitle", alarm.soundTitle)
+                    .put("vibrate", alarm.vibrate)
+            )
+        }
+        prefs.edit().putString("alarms_json", arr.toString()).apply()
     }
 
     fun loadFocusTag(): String = prefs.getString("focus_tag", "Deep Work") ?: "Deep Work"
@@ -252,7 +326,6 @@ class SettingsRepository(private val context: Context) {
         val map = loadFocusHistoryMap()
         val cal = Calendar.getInstance()
         var streak = 0
-        // If today has 0 sessions, check starting from yesterday so active streaks don't break mid-day
         val todayKey = dayKeyFormat.format(cal.time)
         if ((map.optJSONObject(todayKey)?.optInt("sessions", 0) ?: 0) == 0) {
             cal.add(Calendar.DAY_OF_YEAR, -1)

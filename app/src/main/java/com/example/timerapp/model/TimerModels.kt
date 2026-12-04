@@ -2,11 +2,14 @@ package com.example.timerapp.model
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import java.util.Calendar
 
-enum class AppMode(val label: String) {
-    CLOCK("Clock"),
-    POMODORO("Pomodoro"),
-    TIMER("Timer")
+enum class AppPage(val index: Int, val label: String) {
+    SETTINGS(0, "Settings"),
+    CLOCK(1, "Clock"),
+    POMODORO(2, "Pomodoro"),
+    TIMER(3, "Timer"),
+    ALARM(4, "Alarm")
 }
 
 enum class PomodoroPhase(val label: String) {
@@ -22,6 +25,12 @@ enum class TimerRunState {
     FINISHED
 }
 
+enum class AlertSource {
+    POMODORO,
+    TIMER,
+    ALARM
+}
+
 enum class AmbientSoundType(val label: String) {
     NONE("Off"),
     RAIN("Soft Rain"),
@@ -34,6 +43,74 @@ enum class FlipFontStyle(val label: String, val fontFamily: FontFamily) {
     MODERN_SANS("Modern", FontFamily.SansSerif),
     CLASSIC_SERIF("Classic", FontFamily.Serif),
     TECH_MONO("Mono", FontFamily.Monospace)
+}
+
+enum class SoundCategory(val label: String) {
+    ALARM("Alarms"),
+    NOTIFICATION("Notifications"),
+    RINGTONE("Ringtones")
+}
+
+data class SystemSoundItem(
+    val title: String,
+    val uriString: String,
+    val category: SoundCategory
+)
+
+data class AlarmEntry(
+    val id: String,
+    val hour: Int,
+    val minute: Int,
+    val label: String = "Alarm",
+    val enabled: Boolean = true,
+    val repeatDays: Set<Int> = emptySet(),
+    val soundUri: String? = null,
+    val soundTitle: String = "Default System Alarm",
+    val vibrate: Boolean = true
+) {
+    fun formattedTime(use24Hour: Boolean): Pair<String, String> {
+        return if (use24Hour) {
+            val hh = hour.toString().padStart(2, '0')
+            val mm = minute.toString().padStart(2, '0')
+            "$hh:$mm" to "24H"
+        } else {
+            val h12 = when {
+                hour == 0 -> 12
+                hour > 12 -> hour - 12
+                else -> hour
+            }
+            val amPm = if (hour < 12) "AM" else "PM"
+            val hh = h12.toString().padStart(2, '0')
+            val mm = minute.toString().padStart(2, '0')
+            "$hh:$mm" to amPm
+        }
+    }
+
+    fun repeatSummary(): String {
+        if (repeatDays.isEmpty()) return "Once"
+        if (repeatDays.size == 7) return "Every day"
+        val weekdays = setOf(
+            Calendar.MONDAY,
+            Calendar.TUESDAY,
+            Calendar.WEDNESDAY,
+            Calendar.THURSDAY,
+            Calendar.FRIDAY
+        )
+        if (repeatDays == weekdays) return "Weekdays"
+        val weekend = setOf(Calendar.SATURDAY, Calendar.SUNDAY)
+        if (repeatDays == weekend) return "Weekends"
+
+        val ordered = listOf(
+            Calendar.SUNDAY to "Sun",
+            Calendar.MONDAY to "Mon",
+            Calendar.TUESDAY to "Tue",
+            Calendar.WEDNESDAY to "Wed",
+            Calendar.THURSDAY to "Thu",
+            Calendar.FRIDAY to "Fri",
+            Calendar.SATURDAY to "Sat"
+        )
+        return ordered.filter { it.first in repeatDays }.joinToString(" ") { it.second }
+    }
 }
 
 data class PomodoroPreset(
@@ -101,9 +178,12 @@ data class AppearanceSettings(
     val flipSoundEnabled: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val autoStartNextPhase: Boolean = false,
+    val alertSoundUri: String? = null,
+    val alertSoundTitle: String = "Default System Alarm",
     val ambientSound: AmbientSoundType = AmbientSoundType.NONE,
     val ambientVolume: Float = 0.45f,
-    val dailyGoalSessions: Int = 4
+    val dailyGoalSessions: Int = 4,
+    val hasSeenPomodoroIntro: Boolean = false
 ) {
     val backgroundPrimary: Color get() = Color(customBgColorHex)
     val backgroundSecondary: Color get() = Color(customBgSecondaryHex)
