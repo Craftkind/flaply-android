@@ -39,10 +39,12 @@ enum class AmbientSoundType(val label: String) {
     FOCUS_PAD("Ambient Drone")
 }
 
-enum class FlipFontStyle(val label: String, val fontFamily: FontFamily) {
-    MODERN_SANS("Modern", FontFamily.SansSerif),
-    CLASSIC_SERIF("Classic", FontFamily.Serif),
-    TECH_MONO("Mono", FontFamily.Monospace)
+enum class FlipFontStyle(val label: String) {
+    OUTFIT("Outfit"),
+    PLUS_JAKARTA("Jakarta"),
+    SPACE_GROTESK("Space"),
+    INSTRUMENT_SERIF("Editorial"),
+    JETBRAINS_MONO("Mono")
 }
 
 enum class ClockVisualStyle(val label: String) {
@@ -174,6 +176,20 @@ data class BackgroundThemePreset(
     val accentColorHex: Long
 )
 
+data class CustomThemeEntry(
+    val id: String,
+    val name: String,
+    val styleType: BackgroundStyleType,
+    val primaryColorHex: Long,
+    val secondaryColorHex: Long,
+    val cardColorHex: Long,
+    val digitColorHex: Long,
+    val accentColorHex: Long,
+    val imagePath: String? = null,
+    val imageDimAlpha: Float = 0.40f,
+    val cardOpacity: Float = 0.90f
+)
+
 data class DailyFocusDay(
     val dateKey: String,
     val shortLabel: String,
@@ -197,7 +213,7 @@ data class AppearanceSettings(
     val ambientOrbsEnabled: Boolean = true,
     val showFlipCrease: Boolean = true,
     val visualStyle: ClockVisualStyle = ClockVisualStyle.SPLIT_FLAP,
-    val fontStyle: FlipFontStyle = FlipFontStyle.MODERN_SANS,
+    val fontStyle: FlipFontStyle = FlipFontStyle.OUTFIT,
     val rotationMode: RotationMode = RotationMode.AUTO,
     val use24HourClock: Boolean = false,
     val showSeconds: Boolean = true,

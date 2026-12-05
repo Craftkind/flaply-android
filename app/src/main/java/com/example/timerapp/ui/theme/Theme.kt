@@ -8,70 +8,115 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.example.timerapp.R
 import com.example.timerapp.model.AppearanceSettings
+import com.example.timerapp.model.FlipFontStyle
+
+val OutfitFontFamily = FontFamily(
+    Font(R.font.outfit_semibold, FontWeight.SemiBold),
+    Font(R.font.outfit_extrabold, FontWeight.Bold),
+    Font(R.font.outfit_extrabold, FontWeight.ExtraBold),
+    Font(R.font.outfit_extrabold, FontWeight.Black)
+)
+
+val PlusJakartaFontFamily = FontFamily(
+    Font(R.font.plus_jakarta_medium, FontWeight.Normal),
+    Font(R.font.plus_jakarta_medium, FontWeight.Medium),
+    Font(R.font.plus_jakarta_bold, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_bold, FontWeight.Bold),
+    Font(R.font.plus_jakarta_bold, FontWeight.ExtraBold),
+    Font(R.font.plus_jakarta_bold, FontWeight.Black)
+)
+
+val SpaceGroteskFontFamily = FontFamily(
+    Font(R.font.space_grotesk_bold, FontWeight.SemiBold),
+    Font(R.font.space_grotesk_bold, FontWeight.Bold),
+    Font(R.font.space_grotesk_bold, FontWeight.Black)
+)
+
+val InstrumentSerifFontFamily = FontFamily(
+    Font(R.font.instrument_serif_regular, FontWeight.Normal),
+    Font(R.font.instrument_serif_regular, FontWeight.Bold),
+    Font(R.font.instrument_serif_regular, FontWeight.Black)
+)
+
+val JetBrainsMonoFontFamily = FontFamily(
+    Font(R.font.jetbrains_mono_bold, FontWeight.Medium),
+    Font(R.font.jetbrains_mono_bold, FontWeight.Bold),
+    Font(R.font.jetbrains_mono_bold, FontWeight.Black)
+)
+
+fun FlipFontStyle.toFontFamily(): FontFamily = when (this) {
+    FlipFontStyle.OUTFIT -> OutfitFontFamily
+    FlipFontStyle.PLUS_JAKARTA -> PlusJakartaFontFamily
+    FlipFontStyle.SPACE_GROTESK -> SpaceGroteskFontFamily
+    FlipFontStyle.INSTRUMENT_SERIF -> InstrumentSerifFontFamily
+    FlipFontStyle.JETBRAINS_MONO -> JetBrainsMonoFontFamily
+}
 
 private val AppTypography = Typography(
     headlineLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = OutfitFontFamily,
         fontWeight = FontWeight.Black,
         fontSize = 30.sp,
         lineHeight = 34.sp,
         letterSpacing = (-0.8).sp
     ),
     headlineSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = OutfitFontFamily,
         fontWeight = FontWeight.ExtraBold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
         letterSpacing = (-0.4).sp
     ),
     titleLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = OutfitFontFamily,
         fontWeight = FontWeight.ExtraBold,
         fontSize = 20.sp,
         lineHeight = 26.sp,
         letterSpacing = (-0.3).sp
     ),
     titleMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = PlusJakartaFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 16.sp,
         lineHeight = 22.sp,
         letterSpacing = (-0.1).sp
     ),
     bodyLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = PlusJakartaFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 15.sp,
         lineHeight = 21.sp,
         letterSpacing = 0.1.sp
     ),
     bodyMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = PlusJakartaFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp,
         letterSpacing = 0.15.sp
     ),
     bodySmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = PlusJakartaFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         letterSpacing = 0.2.sp
     ),
     labelMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = PlusJakartaFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         letterSpacing = 0.4.sp
     ),
     labelSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = PlusJakartaFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 11.sp,
         lineHeight = 14.sp,

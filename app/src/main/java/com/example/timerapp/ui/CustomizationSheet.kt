@@ -1,15 +1,10 @@
 package com.example.timerapp.ui
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,25 +21,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DragHandle
-import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,22 +43,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.timerapp.model.AppPage
-import com.example.timerapp.model.AppearanceSettings
-import com.example.timerapp.model.BackgroundStyleType
-import com.example.timerapp.model.BackgroundThemePreset
-import com.example.timerapp.model.DefaultPresets
-import com.example.timerapp.model.FlipFontStyle
 import com.example.timerapp.model.PomodoroPreset
 import com.example.timerapp.model.TimerFormatter
 import com.example.timerapp.model.TimerPreset
@@ -97,6 +80,7 @@ fun PresetsBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = LocalHapticFeedback.current
+    val onAccent = if (accentColor.luminance() > 0.45f) Color.Black else Color.White
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -117,105 +101,134 @@ fun PresetsBottomSheet(
                     fontWeight = FontWeight.Bold
                 )
 
+                // Sleek 2-column bento grid with hold-to-drag reordering
                 var draggedId by remember { mutableStateOf<String?>(null) }
-                var dragOffsetY by remember { mutableFloatStateOf(0f) }
+                var dragX by remember { mutableFloatStateOf(0f) }
+                var dragY by remember { mutableFloatStateOf(0f) }
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pomodoroPresets.forEachIndexed { index, preset ->
-                        val selected = preset.id == selectedPomodoro.id
-                        val isDragging = draggedId == preset.id
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pomodoroPresets.chunked(2).forEach { rowItems ->
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .zIndex(if (isDragging) 1f else 0f)
-                                .graphicsLayer {
-                                    translationY = if (isDragging) dragOffsetY else 0f
-                                    scaleX = if (isDragging) 1.02f else 1f
-                                    scaleY = if (isDragging) 1.02f else 1f
-                                }
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (selected) accentColor.copy(alpha = 0.22f)
-                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                )
-                                .border(
-                                    width = if (isDragging) 1.5.dp else 0.dp,
-                                    color = if (isDragging) accentColor else Color.Transparent,
-                                    shape = RoundedCornerShape(14.dp)
-                                )
-                                .clickable {
-                                    onSelectPomodoro(preset)
-                                    onDismiss()
-                                }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                Icons.Rounded.DragHandle,
-                                contentDescription = "Drag to reorder",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .padding(end = 10.dp)
-                                    .pointerInput(preset.id, pomodoroPresets) {
-                                        val rowHeightPx = 156f
-                                        detectDragGestures(
-                                            onDragStart = {
-                                                draggedId = preset.id
-                                                dragOffsetY = 0f
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            },
-                                            onDragEnd = {
-                                                draggedId = null
-                                                dragOffsetY = 0f
-                                            },
-                                            onDragCancel = {
-                                                draggedId = null
-                                                dragOffsetY = 0f
-                                            },
-                                            onDrag = { change, dragAmount ->
-                                                change.consume()
-                                                dragOffsetY += dragAmount.y
-                                                val currentIdx = pomodoroPresets.indexOfFirst { it.id == preset.id }
-                                                if (currentIdx >= 0) {
-                                                    if (dragOffsetY > rowHeightPx && currentIdx < pomodoroPresets.lastIndex) {
-                                                        val mutable = pomodoroPresets.toMutableList()
-                                                        val item = mutable.removeAt(currentIdx)
-                                                        mutable.add(currentIdx + 1, item)
-                                                        dragOffsetY -= rowHeightPx
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        onReorderPomodoro(mutable.map { it.id })
-                                                    } else if (dragOffsetY < -rowHeightPx && currentIdx > 0) {
-                                                        val mutable = pomodoroPresets.toMutableList()
-                                                        val item = mutable.removeAt(currentIdx)
-                                                        mutable.add(currentIdx - 1, item)
-                                                        dragOffsetY += rowHeightPx
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        onReorderPomodoro(mutable.map { it.id })
+                            rowItems.forEach { preset ->
+                                val selected = preset.id == selectedPomodoro.id
+                                val isDragging = draggedId == preset.id
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .zIndex(if (isDragging) 2f else 0f)
+                                        .graphicsLayer {
+                                            translationX = if (isDragging) dragX else 0f
+                                            translationY = if (isDragging) dragY else 0f
+                                            scaleX = if (isDragging) 1.04f else 1f
+                                            scaleY = if (isDragging) 1.04f else 1f
+                                        }
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(
+                                            if (selected) accentColor.copy(alpha = 0.18f)
+                                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+                                        )
+                                        .border(
+                                            width = if (selected || isDragging) 1.5.dp else 1.dp,
+                                            color = if (selected || isDragging) accentColor
+                                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+                                            shape = RoundedCornerShape(18.dp)
+                                        )
+                                        .pointerInput(preset.id, pomodoroPresets) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = {
+                                                    draggedId = preset.id
+                                                    dragX = 0f
+                                                    dragY = 0f
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                },
+                                                onDragEnd = {
+                                                    draggedId = null
+                                                    dragX = 0f
+                                                    dragY = 0f
+                                                },
+                                                onDragCancel = {
+                                                    draggedId = null
+                                                    dragX = 0f
+                                                    dragY = 0f
+                                                },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    dragX += dragAmount.x
+                                                    dragY += dragAmount.y
+                                                    val idx = pomodoroPresets.indexOfFirst { it.id == preset.id }
+                                                    if (idx >= 0) {
+                                                        val delta = when {
+                                                            dragX > 160f -> 1
+                                                            dragX < -160f -> -1
+                                                            dragY > 140f -> 2
+                                                            dragY < -140f -> -2
+                                                            else -> 0
+                                                        }
+                                                        val target = (idx + delta).coerceIn(0, pomodoroPresets.lastIndex)
+                                                        if (delta != 0 && target != idx) {
+                                                            val mutable = pomodoroPresets.toMutableList()
+                                                            val moved = mutable.removeAt(idx)
+                                                            mutable.add(target, moved)
+                                                            if (delta == 1 || delta == -1) dragX -= delta * 160f
+                                                            if (delta == 2 || delta == -2) dragY -= (delta / 2) * 140f
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            onReorderPomodoro(mutable.map { it.id })
+                                                        }
                                                     }
                                                 }
+                                            )
+                                        }
+                                        .clickable {
+                                            onSelectPomodoro(preset)
+                                            onDismiss()
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = preset.name,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 14.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            if (preset.isCustom) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(20.dp)
+                                                        .clip(CircleShape)
+                                                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
+                                                        .clickable { onDeletePomodoro(preset.id) },
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.Close,
+                                                        contentDescription = "Delete",
+                                                        modifier = Modifier.size(12.dp)
+                                                    )
+                                                }
                                             }
+                                        }
+                                        Text(
+                                            text = "${preset.focusMinutes}m / ${preset.shortBreakMinutes}m • ${preset.cyclesBeforeLongBreak}x",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                     }
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = preset.name,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp
-                                )
-                                Text(
-                                    text = "Focus ${preset.focusMinutes}m • Short ${preset.shortBreakMinutes}m • Long ${preset.longBreakMinutes}m (${preset.cyclesBeforeLongBreak}x)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            if (preset.isCustom) {
-                                IconButton(onClick = { onDeletePomodoro(preset.id) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete preset")
                                 }
                             }
-                            if (selected) {
-                                Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = accentColor)
+                            if (rowItems.size == 1) {
+                                Spacer(Modifier.weight(1f))
                             }
                         }
                     }
@@ -225,6 +238,7 @@ fun PresetsBottomSheet(
 
                 CustomPomodoroCreator(
                     accentColor = accentColor,
+                    onAccent = onAccent,
                     onCreate = { name, focus, shortB, longB, cycles ->
                         onAddPomodoro(name, focus, shortB, longB, cycles)
                         onDismiss()
@@ -237,105 +251,136 @@ fun PresetsBottomSheet(
                     fontWeight = FontWeight.Bold
                 )
 
+                // Sleek 3-column bento pill grid with hold-to-drag reordering
                 var draggedTimerId by remember { mutableStateOf<String?>(null) }
-                var dragTimerOffsetY by remember { mutableFloatStateOf(0f) }
+                var dragX by remember { mutableFloatStateOf(0f) }
+                var dragY by remember { mutableFloatStateOf(0f) }
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    timerPresets.forEach { preset ->
-                        val selected = preset.id == selectedTimer.id
-                        val isDragging = draggedTimerId == preset.id
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    timerPresets.chunked(3).forEach { rowItems ->
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .zIndex(if (isDragging) 1f else 0f)
-                                .graphicsLayer {
-                                    translationY = if (isDragging) dragTimerOffsetY else 0f
-                                    scaleX = if (isDragging) 1.02f else 1f
-                                    scaleY = if (isDragging) 1.02f else 1f
-                                }
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (selected) accentColor.copy(alpha = 0.22f)
-                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                )
-                                .border(
-                                    width = if (isDragging) 1.5.dp else 0.dp,
-                                    color = if (isDragging) accentColor else Color.Transparent,
-                                    shape = RoundedCornerShape(14.dp)
-                                )
-                                .clickable {
-                                    onSelectTimer(preset)
-                                    onDismiss()
-                                }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
-                            Icon(
-                                Icons.Rounded.DragHandle,
-                                contentDescription = "Drag to reorder",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .padding(end = 10.dp)
-                                    .pointerInput(preset.id, timerPresets) {
-                                        val rowHeightPx = 128f
-                                        detectDragGestures(
-                                            onDragStart = {
-                                                draggedTimerId = preset.id
-                                                dragTimerOffsetY = 0f
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            },
-                                            onDragEnd = {
-                                                draggedTimerId = null
-                                                dragTimerOffsetY = 0f
-                                            },
-                                            onDragCancel = {
-                                                draggedTimerId = null
-                                                dragTimerOffsetY = 0f
-                                            },
-                                            onDrag = { change, dragAmount ->
-                                                change.consume()
-                                                dragTimerOffsetY += dragAmount.y
-                                                val currentIdx = timerPresets.indexOfFirst { it.id == preset.id }
-                                                if (currentIdx >= 0) {
-                                                    if (dragTimerOffsetY > rowHeightPx && currentIdx < timerPresets.lastIndex) {
-                                                        val mutable = timerPresets.toMutableList()
-                                                        val item = mutable.removeAt(currentIdx)
-                                                        mutable.add(currentIdx + 1, item)
-                                                        dragTimerOffsetY -= rowHeightPx
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        onReorderTimer(mutable.map { it.id })
-                                                    } else if (dragTimerOffsetY < -rowHeightPx && currentIdx > 0) {
-                                                        val mutable = timerPresets.toMutableList()
-                                                        val item = mutable.removeAt(currentIdx)
-                                                        mutable.add(currentIdx - 1, item)
-                                                        dragTimerOffsetY += rowHeightPx
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        onReorderTimer(mutable.map { it.id })
+                            rowItems.forEach { preset ->
+                                val selected = preset.id == selectedTimer.id
+                                val isDragging = draggedTimerId == preset.id
+                                val readable = TimerFormatter.formatDurationReadable(preset.durationSeconds)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .zIndex(if (isDragging) 2f else 0f)
+                                        .graphicsLayer {
+                                            translationX = if (isDragging) dragX else 0f
+                                            translationY = if (isDragging) dragY else 0f
+                                            scaleX = if (isDragging) 1.05f else 1f
+                                            scaleY = if (isDragging) 1.05f else 1f
+                                        }
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(
+                                            if (selected) accentColor.copy(alpha = 0.18f)
+                                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+                                        )
+                                        .border(
+                                            width = if (selected || isDragging) 1.5.dp else 1.dp,
+                                            color = if (selected || isDragging) accentColor
+                                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+                                            shape = RoundedCornerShape(16.dp)
+                                        )
+                                        .pointerInput(preset.id, timerPresets) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = {
+                                                    draggedTimerId = preset.id
+                                                    dragX = 0f
+                                                    dragY = 0f
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                },
+                                                onDragEnd = {
+                                                    draggedTimerId = null
+                                                    dragX = 0f
+                                                    dragY = 0f
+                                                },
+                                                onDragCancel = {
+                                                    draggedTimerId = null
+                                                    dragX = 0f
+                                                    dragY = 0f
+                                                },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    dragX += dragAmount.x
+                                                    dragY += dragAmount.y
+                                                    val idx = timerPresets.indexOfFirst { it.id == preset.id }
+                                                    if (idx >= 0) {
+                                                        val delta = when {
+                                                            dragX > 125f -> 1
+                                                            dragX < -125f -> -1
+                                                            dragY > 110f -> 3
+                                                            dragY < -110f -> -3
+                                                            else -> 0
+                                                        }
+                                                        val target = (idx + delta).coerceIn(0, timerPresets.lastIndex)
+                                                        if (delta != 0 && target != idx) {
+                                                            val mutable = timerPresets.toMutableList()
+                                                            val moved = mutable.removeAt(idx)
+                                                            mutable.add(target, moved)
+                                                            if (delta == 1 || delta == -1) dragX -= delta * 125f
+                                                            if (delta == 3 || delta == -3) dragY -= (delta / 3) * 110f
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            onReorderTimer(mutable.map { it.id })
+                                                        }
                                                     }
                                                 }
-                                            }
+                                            )
+                                        }
+                                        .clickable {
+                                            onSelectTimer(preset)
+                                            onDismiss()
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = preset.label,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
+                                        if (!preset.label.equals(readable, ignoreCase = true)) {
+                                            Text(
+                                                text = readable,
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
-                            )
-                            Text(
-                                text = preset.label,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = TimerFormatter.formatDurationReadable(preset.durationSeconds),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(end = 6.dp)
-                            )
-                            if (preset.isCustom) {
-                                IconButton(onClick = { onDeleteTimer(preset.id) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete")
+                                    if (preset.isCustom) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .size(18.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
+                                                .clickable { onDeleteTimer(preset.id) },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Close,
+                                                contentDescription = "Delete",
+                                                modifier = Modifier.size(11.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                            if (selected) {
-                                Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = accentColor)
+                            repeat(3 - rowItems.size) {
+                                Spacer(Modifier.weight(1f))
                             }
                         }
                     }
@@ -345,6 +390,7 @@ fun PresetsBottomSheet(
 
                 CustomTimerCreator(
                     accentColor = accentColor,
+                    onAccent = onAccent,
                     onApply = { h, m, s, saveName ->
                         onSetCustomTimer(h, m, s, saveName)
                         onDismiss()
@@ -360,6 +406,7 @@ fun PresetsBottomSheet(
 @Composable
 private fun CustomPomodoroCreator(
     accentColor: Color,
+    onAccent: Color,
     onCreate: (String, Int, Int, Int, Int) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
@@ -427,7 +474,7 @@ private fun CustomPomodoroCreator(
             onClick = { onCreate(name, focus, shortBreak, longBreak, cycles) },
             colors = ButtonDefaults.buttonColors(
                 containerColor = accentColor,
-                contentColor = Color.Black
+                contentColor = onAccent
             ),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -441,6 +488,7 @@ private fun CustomPomodoroCreator(
 @Composable
 private fun CustomTimerCreator(
     accentColor: Color,
+    onAccent: Color,
     onApply: (Int, Int, Int, String?) -> Unit
 ) {
     var hours by remember { mutableIntStateOf(0) }
@@ -494,283 +542,11 @@ private fun CustomTimerCreator(
             enabled = total > 0,
             colors = ButtonDefaults.buttonColors(
                 containerColor = accentColor,
-                contentColor = Color.Black
+                contentColor = onAccent
             ),
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(if (saveAsPreset) "Save & Set Timer" else "Set Timer", fontWeight = FontWeight.Bold)
         }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun CustomizationBottomSheet(
-    appearance: AppearanceSettings,
-    onApplyTheme: (BackgroundThemePreset) -> Unit,
-    onPickImage: (Uri) -> Unit,
-    onClearImage: () -> Unit,
-    onUpdateAppearance: ((AppearanceSettings) -> AppearanceSettings) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val photoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            onPickImage(uri)
-        }
-    }
-
-    val customColorChoices = listOf(
-        0xFF000000L, 0xFF10131A, 0xFF1E1B2E, 0xFF28161C,
-        0xFF0E2924, 0xFF162742, 0xFF312214, 0xFFF2EFE9
-    )
-    val accentChoices = listOf(
-        0xFFFF6B4AL, 0xFF56CCF2, 0xFF6FCF97, 0xFFF2C94C,
-        0xFFBB6BD9, 0xFFFF85A1, 0xFFFFFFFF
-    )
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .animateContentSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Text(
-                text = "Customize Style & Desk Mode",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-
-            Text("Themes", fontWeight = FontWeight.SemiBold)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                DefaultPresets.backgroundThemes.forEach { theme ->
-                    val selected = appearance.selectedThemeId == theme.id
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onApplyTheme(theme) }
-                            .padding(4.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(
-                                            Color(theme.primaryColorHex),
-                                            Color(theme.secondaryColorHex)
-                                        )
-                                    )
-                                )
-                                .border(
-                                    width = if (selected) 2.5.dp else 1.dp,
-                                    color = if (selected) Color(theme.accentColorHex) else Color.Gray.copy(alpha = 0.4f),
-                                    shape = RoundedCornerShape(12.dp)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "06",
-                                color = Color(theme.digitColorHex),
-                                fontWeight = FontWeight.Black,
-                                fontSize = 18.sp
-                            )
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(theme.name, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
-
-            Text("Digit Typography", fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlipFontStyle.entries.forEach { style ->
-                    FilterChip(
-                        selected = appearance.fontStyle == style,
-                        onClick = { onUpdateAppearance { it.copy(fontStyle = style) } },
-                        label = { Text(style.label) }
-                    )
-                }
-            }
-
-            // Custom Photo Background
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        photoPicker.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Rounded.Image, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Choose Photo")
-                }
-                if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE) {
-                    TextButton(onClick = onClearImage) {
-                        Text("Remove")
-                    }
-                }
-            }
-
-            if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE) {
-                Text("Photo Dimness: ${(appearance.imageDimAlpha * 100).toInt()}%")
-                Slider(
-                    value = appearance.imageDimAlpha,
-                    onValueChange = { v -> onUpdateAppearance { it.copy(imageDimAlpha = v) } },
-                    valueRange = 0.05f..0.85f
-                )
-            }
-
-            Text("Card Opacity: ${(appearance.cardOpacity * 100).toInt()}%")
-            Slider(
-                value = appearance.cardOpacity,
-                onValueChange = { v -> onUpdateAppearance { it.copy(cardOpacity = v) } },
-                valueRange = 0.35f..1.0f
-            )
-
-            Text("Custom Solid Background", fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                customColorChoices.forEach { hex ->
-                    val selected = appearance.styleType == BackgroundStyleType.SOLID &&
-                        appearance.customBgColorHex == hex
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(Color(hex))
-                            .border(
-                                width = if (selected) 2.5.dp else 1.dp,
-                                color = if (selected) appearance.accentColor else Color.Gray.copy(alpha = 0.5f),
-                                shape = CircleShape
-                            )
-                            .clickable {
-                                val isLight = hex == 0xFFF2EFE9L
-                                onUpdateAppearance {
-                                    it.copy(
-                                        selectedThemeId = "custom_solid",
-                                        styleType = BackgroundStyleType.SOLID,
-                                        customBgColorHex = hex,
-                                        customBgSecondaryHex = hex,
-                                        customCardColorHex = if (isLight) 0xFFFFFFFF else 0xFF141414,
-                                        customDigitColorHex = if (isLight) 0xFF18181B else 0xFFF5F5F7
-                                    )
-                                }
-                            }
-                    )
-                }
-            }
-
-            Text("Accent Color", fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                accentChoices.forEach { hex ->
-                    val selected = appearance.customAccentColorHex == hex
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(Color(hex))
-                            .border(
-                                width = if (selected) 2.5.dp else 1.dp,
-                                color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Gray.copy(alpha = 0.4f),
-                                shape = CircleShape
-                            )
-                            .clickable {
-                                onUpdateAppearance { it.copy(customAccentColorHex = hex) }
-                            }
-                    )
-                }
-            }
-
-            HorizontalDivider()
-
-            SettingToggleRow(
-                label = "Animate gradient & ambient glow",
-                checked = appearance.animateBackground
-            ) { v -> onUpdateAppearance { it.copy(animateBackground = v, ambientOrbsEnabled = v) } }
-
-            SettingToggleRow(
-                label = "Show flip-card center crease",
-                checked = appearance.showFlipCrease
-            ) { v -> onUpdateAppearance { it.copy(showFlipCrease = v) } }
-
-            SettingToggleRow(
-                label = "Mechanical flip click sound",
-                checked = appearance.flipSoundEnabled
-            ) { v -> onUpdateAppearance { it.copy(flipSoundEnabled = v) } }
-
-            SettingToggleRow(
-                label = "24-hour clock format",
-                checked = appearance.use24HourClock
-            ) { v -> onUpdateAppearance { it.copy(use24HourClock = v) } }
-
-            SettingToggleRow(
-                label = "Show seconds in clock mode",
-                checked = appearance.showSeconds
-            ) { v -> onUpdateAppearance { it.copy(showSeconds = v) } }
-
-            SettingToggleRow(
-                label = "Keep screen awake (desk mode)",
-                checked = appearance.keepScreenOn
-            ) { v -> onUpdateAppearance { it.copy(keepScreenOn = v) } }
-
-            SettingToggleRow(
-                label = "OLED burn-in pixel shift",
-                checked = appearance.oledPixelShift
-            ) { v -> onUpdateAppearance { it.copy(oledPixelShift = v) } }
-
-            SettingToggleRow(
-                label = "Alarm sound & vibration",
-                checked = appearance.soundEnabled && appearance.vibrationEnabled
-            ) { v -> onUpdateAppearance { it.copy(soundEnabled = v, vibrationEnabled = v) } }
-
-            SettingToggleRow(
-                label = "Haptic feedback on taps",
-                checked = appearance.hapticsEnabled
-            ) { v -> onUpdateAppearance { it.copy(hapticsEnabled = v) } }
-
-            SettingToggleRow(
-                label = "Auto-start next Pomodoro phase",
-                checked = appearance.autoStartNextPhase
-            ) { v -> onUpdateAppearance { it.copy(autoStartNextPhase = v) } }
-
-            Spacer(Modifier.height(24.dp))
-        }
-    }
-}
-
-@Composable
-private fun SettingToggleRow(
-    label: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(label, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

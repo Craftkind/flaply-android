@@ -11,6 +11,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -33,21 +34,25 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +73,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.PlatformTextStyle
@@ -88,9 +92,15 @@ import com.example.timerapp.model.BackgroundStyleType
 import com.example.timerapp.model.ClockVisualStyle
 import com.example.timerapp.model.DefaultPresets
 import com.example.timerapp.model.FlipClockDisplay
+import com.example.timerapp.ui.theme.JetBrainsMonoFontFamily
+import com.example.timerapp.ui.theme.toFontFamily
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -104,6 +114,7 @@ private val BottomHalfShape = GenericShape { size, _ ->
 }
 
 private val FlipEasing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+private val AirDropEasing = CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f)
 
 @Composable
 fun AnimatedBackgroundLayer(
@@ -113,47 +124,24 @@ fun AnimatedBackgroundLayer(
 ) {
     val primary by animateColorAsState(
         targetValue = appearance.backgroundPrimary,
-        animationSpec = tween(550),
+        animationSpec = tween(500),
         label = "bgPrimary"
     )
     val secondary by animateColorAsState(
         targetValue = appearance.backgroundSecondary,
-        animationSpec = tween(550),
+        animationSpec = tween(500),
         label = "bgSecondary"
     )
     val accent by animateColorAsState(
         targetValue = appearance.accentColor,
-        animationSpec = tween(550),
+        animationSpec = tween(500),
         label = "bgAccent"
-    )
-
-    val infiniteTransition = rememberInfiniteTransition(label = "bgPulse")
-    val shift by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 16000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "gradientOrbit"
-    )
-
-    val finishPulse by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 0.28f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 650, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "finishPulse"
     )
 
     val bitmap by produceState<ImageBitmap?>(initialValue = null, appearance.customImagePath) {
         value = withContext(Dispatchers.IO) {
             val path = appearance.customImagePath ?: return@withContext null
-            runCatching {
-                BitmapFactory.decodeFile(path)?.asImageBitmap()
-            }.getOrNull()
+            decodeDownsampledBitmap(path, maxEdgePx = 1280)?.asImageBitmap()
         }
     }
 
@@ -162,9 +150,8 @@ fun AnimatedBackgroundLayer(
             appearance.styleType == BackgroundStyleType.WALLPAPER -> {
                 val wp = DefaultPresets.minimalistWallpapers.firstOrNull { it.id == appearance.wallpaperId }
                     ?: DefaultPresets.minimalistWallpapers.first()
-                val resId = wallpaperDrawableId(wp.drawableName)
                 Image(
-                    painter = painterResource(id = resId),
+                    painter = painterResource(id = wallpaperDrawableId(wp.drawableName)),
                     contentDescription = wp.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -189,18 +176,27 @@ fun AnimatedBackgroundLayer(
                 )
             }
             appearance.styleType == BackgroundStyleType.GRADIENT -> {
-                val angle = if (appearance.animateBackground) shift else 0.7f
+                val shift = if (appearance.animateBackground) {
+                    val infiniteTransition = rememberInfiniteTransition(label = "bgOrbit")
+                    val animatedShift by infiniteTransition.animateFloat(
+                        initialValue = 0f,
+                        targetValue = (2.0 * Math.PI).toFloat(),
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 16000, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart
+                        ),
+                        label = "gradientOrbit"
+                    )
+                    animatedShift
+                } else {
+                    0.7f
+                }
+
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val dx = cos(angle) * 0.25f
-                    val dy = sin(angle) * 0.2f
-                    val start = Offset(
-                        x = size.width * (0.25f + dx),
-                        y = size.height * (0.1f + dy)
-                    )
-                    val end = Offset(
-                        x = size.width * (0.75f - dx),
-                        y = size.height * (0.9f - dy)
-                    )
+                    val dx = cos(shift) * 0.25f
+                    val dy = sin(shift) * 0.2f
+                    val start = Offset(size.width * (0.25f + dx), size.height * (0.1f + dy))
+                    val end = Offset(size.width * (0.75f - dx), size.height * (0.9f - dy))
                     drawRect(
                         brush = Brush.linearGradient(
                             colors = listOf(primary, secondary, primary.copy(alpha = 0.96f)),
@@ -210,12 +206,12 @@ fun AnimatedBackgroundLayer(
                     )
                     if (appearance.ambientOrbsEnabled && appearance.animateBackground) {
                         val orb1Center = Offset(
-                            x = size.width * (0.3f + 0.18f * cos(angle)),
-                            y = size.height * (0.35f + 0.14f * sin(angle))
+                            x = size.width * (0.3f + 0.18f * cos(shift)),
+                            y = size.height * (0.35f + 0.14f * sin(shift))
                         )
                         val orb2Center = Offset(
-                            x = size.width * (0.72f - 0.16f * sin(angle)),
-                            y = size.height * (0.68f - 0.14f * cos(angle))
+                            x = size.width * (0.72f - 0.16f * sin(shift)),
+                            y = size.height * (0.68f - 0.14f * cos(shift))
                         )
                         val radius = size.maxDimension * 0.48f
                         drawCircle(
@@ -249,6 +245,16 @@ fun AnimatedBackgroundLayer(
         }
 
         if (isFinished) {
+            val finishTransition = rememberInfiniteTransition(label = "finishPulse")
+            val finishPulse by finishTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 0.26f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "finishAlpha"
+            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -257,6 +263,19 @@ fun AnimatedBackgroundLayer(
         }
     }
 }
+
+private fun decodeDownsampledBitmap(path: String, maxEdgePx: Int): android.graphics.Bitmap? =
+    runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        val maxSide = max(bounds.outWidth, bounds.outHeight)
+        var sample = 1
+        while (maxSide / sample > maxEdgePx) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        BitmapFactory.decodeFile(path, opts)
+    }.getOrNull()
 
 @Composable
 fun wallpaperDrawableId(drawableName: String): Int = when (drawableName) {
@@ -285,43 +304,53 @@ fun FlipClockBoard(
 ) {
     val cardColor by animateColorAsState(
         targetValue = appearance.cardColor.copy(alpha = appearance.cardOpacity),
-        animationSpec = tween(400),
+        animationSpec = tween(350),
         label = "cardColor"
     )
     val digitColor by animateColorAsState(
         targetValue = appearance.digitColor,
-        animationSpec = tween(400),
+        animationSpec = tween(350),
         label = "digitColor"
     )
     val accentColor by animateColorAsState(
         targetValue = appearance.accentColor,
-        animationSpec = tween(400),
+        animationSpec = tween(350),
         label = "accentColor"
     )
 
-    val shiftTransition = rememberInfiniteTransition(label = "oledShift")
-    val shiftPhase by shiftTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 60000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "oledPhase"
-    )
+    // Lightweight periodic OLED shift (zero continuous 60/120fps layout churn)
+    var shiftStep by remember { mutableIntStateOf(0) }
+    LaunchedEffect(appearance.oledPixelShift) {
+        if (!appearance.oledPixelShift) {
+            shiftStep = 0
+            return@LaunchedEffect
+        }
+        while (isActive) {
+            delay(45_000L)
+            shiftStep = (shiftStep + 1) % 4
+        }
+    }
     val density = LocalDensity.current
-    val shiftOffset = if (appearance.oledPixelShift) {
-        val maxShiftPx = with(density) { 2.dp.toPx() }
-        IntOffset(
-            x = (cos(shiftPhase) * maxShiftPx).roundToInt(),
-            y = (sin(shiftPhase) * maxShiftPx).roundToInt()
-        )
+    val shiftTarget = if (appearance.oledPixelShift) {
+        val px = with(density) { 2.dp.roundToPx() }
+        when (shiftStep) {
+            1 -> IntOffset(px, 0)
+            2 -> IntOffset(px, px)
+            3 -> IntOffset(0, px)
+            else -> IntOffset.Zero
+        }
     } else {
         IntOffset.Zero
     }
+    val shiftOffset by animateIntOffsetAsState(
+        targetValue = shiftTarget,
+        animationSpec = tween(800, easing = FastOutSlowInEasing),
+        label = "oledStepShift"
+    )
 
-    val leftFlipMs = 380
-    val rightFlipMs = if (isFastTicking) 260 else 380
+    val leftFlipMs = 360
+    val rightFlipMs = if (isFastTicking) 250 else 360
+    val resolvedFontFamily = appearance.fontStyle.toFontFamily()
 
     BoxWithConstraints(
         modifier = modifier
@@ -342,12 +371,12 @@ fun FlipClockBoard(
                     cardColor = cardColor,
                     digitColor = digitColor,
                     hingeColor = appearance.backgroundPrimary,
-                    fontFamily = appearance.fontStyle.fontFamily,
+                    fontFamily = resolvedFontFamily,
                     visualStyle = appearance.visualStyle,
                     showFlipCrease = appearance.showFlipCrease,
                     flipDurationMs = leftFlipMs,
                     topLeftText = display.topLeftText,
-                    topRightText = if (isLandscape) "" else display.topRightText,
+                    topRightText = "",
                     bottomLeftText = display.bottomLeftText,
                     bottomCenterHint = leftBottomCenterHint,
                     cornerTextColor = digitColor.copy(alpha = 0.85f),
@@ -364,7 +393,7 @@ fun FlipClockBoard(
                     cardColor = cardColor,
                     digitColor = digitColor,
                     hingeColor = appearance.backgroundPrimary,
-                    fontFamily = appearance.fontStyle.fontFamily,
+                    fontFamily = resolvedFontFamily,
                     visualStyle = appearance.visualStyle,
                     showFlipCrease = appearance.showFlipCrease,
                     flipDurationMs = rightFlipMs,
@@ -395,7 +424,7 @@ fun FlipClockBoard(
                     cardColor = cardColor,
                     digitColor = digitColor,
                     hingeColor = appearance.backgroundPrimary,
-                    fontFamily = appearance.fontStyle.fontFamily,
+                    fontFamily = resolvedFontFamily,
                     visualStyle = appearance.visualStyle,
                     showFlipCrease = appearance.showFlipCrease,
                     flipDurationMs = leftFlipMs,
@@ -417,7 +446,7 @@ fun FlipClockBoard(
                     cardColor = cardColor,
                     digitColor = digitColor,
                     hingeColor = appearance.backgroundPrimary,
-                    fontFamily = appearance.fontStyle.fontFamily,
+                    fontFamily = resolvedFontFamily,
                     visualStyle = appearance.visualStyle,
                     showFlipCrease = appearance.showFlipCrease,
                     flipDurationMs = rightFlipMs,
@@ -467,15 +496,46 @@ fun FlipCard(
     onLongPressCard: (() -> Unit)? = null,
     cornerRadius: Dp = 22.dp
 ) {
+    val scope = rememberCoroutineScope()
     var previousValue by remember { mutableStateOf(value) }
     var targetValue by remember { mutableStateOf(value) }
     val flipAnim = remember { Animatable(1f) }
+    val eInkRefresh = remember { Animatable(0f) }
+
+    // Apple AirDrop-style expanding glow wave + elastic scale swell
+    val airDropWave = remember { Animatable(0f) }
+    val airDropScale = remember { Animatable(1f) }
+
+    fun fireAirDropPulse() {
+        scope.launch {
+            airDropWave.snapTo(0.01f)
+            airDropWave.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 680, easing = AirDropEasing)
+            )
+            airDropWave.snapTo(0f)
+        }
+        scope.launch {
+            airDropScale.snapTo(1f)
+            airDropScale.animateTo(1.032f, tween(130, easing = FastOutSlowInEasing))
+            airDropScale.animateTo(
+                1f,
+                spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)
+            )
+        }
+    }
 
     LaunchedEffect(value) {
         if (value != targetValue) {
             previousValue = targetValue
             targetValue = value
             onFlipStarted()
+            if (visualStyle == ClockVisualStyle.E_INK) {
+                launch {
+                    eInkRefresh.snapTo(0.32f)
+                    eInkRefresh.animateTo(0f, tween(140))
+                }
+            }
             flipAnim.snapTo(0f)
             flipAnim.animateTo(
                 targetValue = 1f,
@@ -488,39 +548,45 @@ fun FlipCard(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed && (onTapCard != null || onLongPressCard != null)) 0.955f else 1f,
+        targetValue = if (pressed && (onTapCard != null || onLongPressCard != null)) 0.962f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
         ),
         label = "cardSpringScale"
     )
+    // Anticipatory AirDrop hold glow that swells while long-pressing
+    val holdGlow by animateFloatAsState(
+        targetValue = if (pressed && onLongPressCard != null) 1f else 0f,
+        animationSpec = tween(durationMillis = if (pressed) 420 else 200, easing = FastOutSlowInEasing),
+        label = "holdAirDropAura"
+    )
 
     val animatedRing by animateFloatAsState(
         targetValue = ringProgress ?: 0f,
-        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         label = "wrappedProgress"
     )
 
     val effCardColor = when (visualStyle) {
         ClockVisualStyle.SPLIT_FLAP -> cardColor
-        ClockVisualStyle.FROSTED_GLASS -> cardColor.copy(alpha = (cardColor.alpha * 0.44f).coerceIn(0.20f, 0.52f))
+        ClockVisualStyle.FROSTED_GLASS -> cardColor.copy(alpha = (cardColor.alpha * 0.42f).coerceIn(0.18f, 0.48f))
         ClockVisualStyle.BRUTALIST -> cardColor
-        ClockVisualStyle.E_INK -> Color(0xFFF3F0E8)
-        ClockVisualStyle.NIXIE_GLOW -> Color(0xFF0C0908)
+        ClockVisualStyle.E_INK -> Color(0xFFF2EFE7)
+        ClockVisualStyle.NIXIE_GLOW -> Color(0xFF0A0706)
         ClockVisualStyle.AIRY_MINIMAL -> Color.Transparent
     }
     val effDigitColor = when (visualStyle) {
-        ClockVisualStyle.E_INK -> Color(0xFF18181B)
+        ClockVisualStyle.E_INK -> Color(0xFF17171A)
         ClockVisualStyle.NIXIE_GLOW -> Color(0xFFFF8638)
         else -> digitColor
     }
     val effCornerTextColor = when (visualStyle) {
-        ClockVisualStyle.E_INK -> Color(0xFF18181B).copy(alpha = 0.78f)
-        ClockVisualStyle.NIXIE_GLOW -> Color(0xFFFFA05C).copy(alpha = 0.85f)
+        ClockVisualStyle.E_INK -> Color(0xFF17171A).copy(alpha = 0.78f)
+        ClockVisualStyle.NIXIE_GLOW -> Color(0xFFFFA566).copy(alpha = 0.86f)
         else -> cornerTextColor
     }
-    val effFontFamily = if (visualStyle == ClockVisualStyle.BRUTALIST) FontFamily.Monospace else fontFamily
+    val effFontFamily = if (visualStyle == ClockVisualStyle.BRUTALIST) JetBrainsMonoFontFamily else fontFamily
     val effCornerRadius = when (visualStyle) {
         ClockVisualStyle.BRUTALIST -> 4.dp
         ClockVisualStyle.E_INK -> 14.dp
@@ -533,16 +599,18 @@ fun FlipCard(
         ClockVisualStyle.BRUTALIST -> true
         else -> false
     }
-    val digitShadow = when (visualStyle) {
-        ClockVisualStyle.NIXIE_GLOW -> Shadow(
-            color = Color(0xFFFF5E14).copy(alpha = 0.78f),
-            blurRadius = 30f
-        )
-        ClockVisualStyle.AIRY_MINIMAL -> Shadow(
-            color = Color.Black.copy(alpha = 0.42f),
-            blurRadius = 18f
-        )
-        else -> null
+    val digitShadow = remember(visualStyle) {
+        when (visualStyle) {
+            ClockVisualStyle.NIXIE_GLOW -> Shadow(
+                color = Color(0xFFFF550D).copy(alpha = 0.88f),
+                blurRadius = 36f
+            )
+            ClockVisualStyle.AIRY_MINIMAL -> Shadow(
+                color = Color.Black.copy(alpha = 0.45f),
+                blurRadius = 22f
+            )
+            else -> null
+        }
     }
 
     val progress = flipAnim.value
@@ -554,25 +622,27 @@ fun FlipCard(
         ringProgress != null -> Modifier
         isFinished -> Modifier.border(1.5.dp, accentColor.copy(alpha = 0.9f), cardShape)
         visualStyle == ClockVisualStyle.FROSTED_GLASS -> Modifier.border(
-            width = 1.2.dp,
+            width = 1.4.dp,
             brush = Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.06f))
+                listOf(Color.White.copy(alpha = 0.38f), Color.White.copy(alpha = 0.06f))
             ),
             shape = cardShape
         )
         visualStyle == ClockVisualStyle.BRUTALIST -> Modifier.border(
             width = 2.dp,
-            color = effDigitColor.copy(alpha = 0.78f),
+            color = effDigitColor.copy(alpha = 0.82f),
             shape = cardShape
         )
         visualStyle == ClockVisualStyle.E_INK -> Modifier.border(
             width = 1.2.dp,
-            color = Color(0xFF18181B).copy(alpha = 0.22f),
+            color = Color(0xFF17171A).copy(alpha = 0.24f),
             shape = cardShape
         )
         visualStyle == ClockVisualStyle.NIXIE_GLOW -> Modifier.border(
-            width = 1.2.dp,
-            color = Color(0xFFFF8638).copy(alpha = 0.30f),
+            width = 1.4.dp,
+            brush = Brush.verticalGradient(
+                listOf(Color(0xFFFF964F).copy(alpha = 0.42f), Color(0xFF5A2C16).copy(alpha = 0.35f))
+            ),
             shape = cardShape
         )
         visualStyle == ClockVisualStyle.AIRY_MINIMAL -> Modifier
@@ -587,8 +657,18 @@ fun FlipCard(
         Modifier.combinedClickable(
             interactionSource = interactionSource,
             indication = null,
-            onClick = { onTapCard?.invoke() },
-            onLongClick = { onLongPressCard?.invoke() }
+            onClick = {
+                if (onTapCard != null) {
+                    fireAirDropPulse()
+                    onTapCard()
+                }
+            },
+            onLongClick = {
+                if (onLongPressCard != null) {
+                    fireAirDropPulse()
+                    onLongPressCard()
+                }
+            }
         )
     } else {
         Modifier
@@ -597,8 +677,9 @@ fun FlipCard(
     BoxWithConstraints(
         modifier = modifier
             .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
+                val s = pressScale * airDropScale.value
+                scaleX = s
+                scaleY = s
             }
             .clip(cardShape)
             .then(borderModifier)
@@ -611,43 +692,24 @@ fun FlipCard(
         val hintSp = with(density) { (minDimPx * 0.048f).coerceIn(10.dp.toPx(), 13.dp.toPx()).toSp() }
         val cornerPadding = (min(maxWidth.value, maxHeight.value) * 0.06f).coerceIn(12f, 22f).dp
 
-        val digitStyle = TextStyle(
-            fontSize = digitSp,
-            fontWeight = FontWeight.Black,
-            fontFamily = effFontFamily,
-            fontFeatureSettings = "tnum",
-            textAlign = TextAlign.Center,
-            letterSpacing = (-2).sp,
-            shadow = digitShadow,
-            platformStyle = PlatformTextStyle(includeFontPadding = false),
-            lineHeightStyle = LineHeightStyle(
-                alignment = LineHeightStyle.Alignment.Center,
-                trim = LineHeightStyle.Trim.Both
-            )
-        )
-
-        if (visualStyle == ClockVisualStyle.NIXIE_GLOW) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(Color(0xFFFF6A1A).copy(alpha = 0.14f), Color.Transparent)
-                        )
-                    )
-            )
-        } else if (visualStyle == ClockVisualStyle.FROSTED_GLASS) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.White.copy(alpha = 0.08f), Color.Transparent)
-                        )
-                    )
+        val digitStyle = remember(digitSp, effFontFamily, digitShadow) {
+            TextStyle(
+                fontSize = digitSp,
+                fontWeight = FontWeight.Black,
+                fontFamily = effFontFamily,
+                fontFeatureSettings = "tnum",
+                textAlign = TextAlign.Center,
+                letterSpacing = (-2).sp,
+                shadow = digitShadow,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.Both
+                )
             )
         }
 
+        // Base flip / static digits
         if (!showAnimatedFlap || visualStyle == ClockVisualStyle.AIRY_MINIMAL || visualStyle == ClockVisualStyle.E_INK) {
             FlipHalfPanel(
                 text = targetValue,
@@ -729,6 +791,140 @@ fun FlipCard(
             }
         }
 
+        // Studio style decorative overlays
+        when (visualStyle) {
+            ClockVisualStyle.SPLIT_FLAP -> {
+                // Subtle top/bottom dual-flap lighting split
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.5f)
+                        .align(Alignment.TopCenter)
+                        .background(Color.White.copy(alpha = 0.025f))
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.5f)
+                        .align(Alignment.BottomCenter)
+                        .background(Color.Black.copy(alpha = 0.06f))
+                )
+                if (effShowCrease) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(start = 4.dp)
+                            .size(width = 4.dp, height = 14.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(effDigitColor.copy(alpha = 0.16f))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 4.dp)
+                            .size(width = 4.dp, height = 14.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(effDigitColor.copy(alpha = 0.16f))
+                    )
+                }
+            }
+            ClockVisualStyle.FROSTED_GLASS -> {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.14f),
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.04f)
+                            ),
+                            start = Offset.Zero,
+                            end = Offset(size.width, size.height)
+                        )
+                    )
+                }
+            }
+            ClockVisualStyle.BRUTALIST -> {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val m = 12.dp.toPx()
+                    val t = 8.dp.toPx()
+                    val c = effDigitColor.copy(alpha = 0.45f)
+                    val s = 1.5.dp.toPx()
+                    // Corner index crosshairs
+                    drawLine(c, Offset(m, m), Offset(m + t, m), s)
+                    drawLine(c, Offset(m, m), Offset(m, m + t), s)
+                    drawLine(c, Offset(size.width - m, m), Offset(size.width - m - t, m), s)
+                    drawLine(c, Offset(size.width - m, m), Offset(size.width - m, m + t), s)
+                    drawLine(c, Offset(m, size.height - m), Offset(m + t, size.height - m), s)
+                    drawLine(c, Offset(m, size.height - m), Offset(m, size.height - m - t), s)
+                    drawLine(c, Offset(size.width - m, size.height - m), Offset(size.width - m - t, size.height - m), s)
+                    drawLine(c, Offset(size.width - m, size.height - m), Offset(size.width - m, size.height - m - t), s)
+                }
+            }
+            ClockVisualStyle.E_INK -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(8.dp)
+                        .border(0.75.dp, Color(0xFF17171A).copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                )
+                if (eInkRefresh.value > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFF17171A).copy(alpha = eInkRefresh.value))
+                    )
+                }
+            }
+            ClockVisualStyle.NIXIE_GLOW -> {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    // Warm cathode core glow
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFFFF6E1A).copy(alpha = 0.20f),
+                                Color(0xFF3A1204).copy(alpha = 0.08f),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.5f, size.height * 0.5f),
+                            radius = size.maxDimension * 0.56f
+                        )
+                    )
+                    // Subtle wire-mesh anode grid
+                    val step = 14.dp.toPx()
+                    val meshColor = Color(0xFFFF8638).copy(alpha = 0.045f)
+                    var x = step
+                    while (x < size.width) {
+                        drawLine(meshColor, Offset(x, 0f), Offset(x, size.height), 0.7f)
+                        x += step
+                    }
+                    var y = step
+                    while (y < size.height) {
+                        drawLine(meshColor, Offset(0f, y), Offset(size.width, y), 0.7f)
+                        y += step
+                    }
+                    // Glass tube specular reflection on left edge
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.09f), Color.Transparent),
+                            startX = size.width * 0.05f,
+                            endX = size.width * 0.16f
+                        )
+                    )
+                }
+            }
+            ClockVisualStyle.AIRY_MINIMAL -> {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color.Black.copy(alpha = 0.24f), Color.Transparent),
+                            center = Offset(size.width * 0.5f, size.height * 0.5f),
+                            radius = size.minDimension * 0.55f
+                        )
+                    )
+                }
+            }
+        }
+
         if (effShowCrease) {
             Box(
                 modifier = Modifier
@@ -736,10 +932,64 @@ fun FlipCard(
                     .fillMaxWidth()
                     .height(if (visualStyle == ClockVisualStyle.BRUTALIST) 1.5.dp else 2.5.dp)
                     .background(
-                        if (visualStyle == ClockVisualStyle.BRUTALIST) effDigitColor.copy(alpha = 0.24f)
+                        if (visualStyle == ClockVisualStyle.BRUTALIST) effDigitColor.copy(alpha = 0.26f)
                         else hingeColor.copy(alpha = 0.85f)
                     )
             )
+        }
+
+        // Apple AirDrop-style expanding glow wave + hold aura
+        val wave = airDropWave.value
+        if (wave > 0.005f || holdGlow > 0.005f) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                if (holdGlow > 0.005f) {
+                    val holdRadius = size.maxDimension * (0.28f + 0.36f * holdGlow)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.14f * holdGlow),
+                                accentColor.copy(alpha = 0.28f * holdGlow),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.5f, size.height * 0.5f),
+                            radius = holdRadius
+                        ),
+                        center = Offset(size.width * 0.5f, size.height * 0.5f),
+                        radius = holdRadius
+                    )
+                    drawRoundRect(
+                        color = accentColor.copy(alpha = 0.45f * holdGlow),
+                        cornerRadius = CornerRadius(effCornerRadius.toPx(), effCornerRadius.toPx()),
+                        style = Stroke(width = (2.5f * holdGlow).dp.toPx())
+                    )
+                }
+                if (wave > 0.005f) {
+                    val fade = (1f - wave).coerceIn(0f, 1f)
+                    val bloomRadius = size.maxDimension * (0.16f + 0.85f * wave)
+                    val origin = Offset(size.width * 0.5f, size.height * 0.22f)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.36f * fade),
+                                accentColor.copy(alpha = 0.44f * fade),
+                                accentColor.copy(alpha = 0.12f * fade),
+                                Color.Transparent
+                            ),
+                            center = origin,
+                            radius = bloomRadius
+                        ),
+                        center = origin,
+                        radius = bloomRadius
+                    )
+                    // Luminous expanding shockwave ring
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.52f * fade * fade),
+                        radius = bloomRadius * 0.72f,
+                        center = origin,
+                        style = Stroke(width = (4.dp.toPx() * fade).coerceAtLeast(1f))
+                    )
+                }
+            }
         }
 
         // Wrapped progress ring right around the seconds box border!
@@ -815,7 +1065,7 @@ fun FlipCard(
                         modifier = Modifier.weight(1f)
                     )
                 } else {
-                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.weight(1f))
                 }
                 if (topRightText.isNotEmpty()) {
                     Text(
@@ -862,7 +1112,7 @@ fun FlipCard(
                         modifier = Modifier.weight(1f)
                     )
                 } else if (bottomLeftText.isEmpty()) {
-                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.weight(1f))
                 }
                 if (bottomRightText.isNotEmpty()) {
                     if (animateBottomRight) {

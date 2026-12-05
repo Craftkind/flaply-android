@@ -1,5 +1,6 @@
 package com.example.timerapp.ui
 
+import android.graphics.BitmapFactory
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -8,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,7 +36,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
@@ -46,6 +50,9 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -53,6 +60,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -63,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,15 +79,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -90,15 +102,23 @@ import com.example.timerapp.model.AppearanceSettings
 import com.example.timerapp.model.BackgroundStyleType
 import com.example.timerapp.model.BackgroundThemePreset
 import com.example.timerapp.model.ClockVisualStyle
+import com.example.timerapp.model.CustomThemeEntry
 import com.example.timerapp.model.DefaultPresets
 import com.example.timerapp.model.FlipFontStyle
 import com.example.timerapp.model.RotationMode
+import com.example.timerapp.ui.theme.JetBrainsMonoFontFamily
+import com.example.timerapp.ui.theme.toFontFamily
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FullScreenSettingsPage(
     state: TimerUiState,
     onApplyTheme: (BackgroundThemePreset) -> Unit,
+    onApplyCustomTheme: (CustomThemeEntry) -> Unit,
+    onSaveCustomTheme: (String) -> Unit,
+    onDeleteCustomTheme: (String) -> Unit,
     onPickImage: (Uri) -> Unit,
     onClearImage: () -> Unit,
     onUpdateAppearance: ((AppearanceSettings) -> AppearanceSettings) -> Unit,
@@ -118,6 +138,7 @@ fun FullScreenSettingsPage(
 
     var showSoundPicker by remember { mutableStateOf(false) }
     var showGestureTips by remember { mutableStateOf(false) }
+    var showSaveThemeDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var hasOverlayPermission by remember {
@@ -258,6 +279,19 @@ fun FullScreenSettingsPage(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // User-saved custom themes appear first
+                state.customThemes.forEach { customTheme ->
+                    val selected = appearance.selectedThemeId == customTheme.id
+                    CustomThemeSwatchTile(
+                        theme = customTheme,
+                        selected = selected,
+                        textColor = textColor,
+                        accent = accent,
+                        onSelect = { onApplyCustomTheme(customTheme) },
+                        onDelete = { onDeleteCustomTheme(customTheme.id) }
+                    )
+                }
+
                 DefaultPresets.backgroundThemes.forEach { theme ->
                     val selected = appearance.selectedThemeId == theme.id
                     Column(
@@ -306,7 +340,7 @@ fun FullScreenSettingsPage(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedButton(
@@ -319,8 +353,24 @@ fun FullScreenSettingsPage(
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Custom Photo", fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Custom Photo", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+                if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE ||
+                    appearance.selectedThemeId == "custom_solid"
+                ) {
+                    Button(
+                        onClick = { showSaveThemeDialog = true },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accent.copy(alpha = 0.18f),
+                            contentColor = accent
+                        ),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Save Theme", fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
                 }
                 if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE) {
                     TextButton(onClick = onClearImage) {
@@ -418,12 +468,23 @@ fun FullScreenSettingsPage(
             }
 
             Text("Typography", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 FlipFontStyle.entries.forEach { style ->
                     FilterChip(
                         selected = appearance.fontStyle == style,
                         onClick = { onUpdateAppearance { it.copy(fontStyle = style) } },
-                        label = { Text(style.label) },
+                        label = {
+                            Text(
+                                text = style.label,
+                                fontFamily = style.toFontFamily(),
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
                         colors = chipColors,
                         border = chipBorder
                     )
@@ -736,6 +797,153 @@ fun FullScreenSettingsPage(
             onDismiss = { showGestureTips = false }
         )
     }
+
+    if (showSaveThemeDialog) {
+        SaveCustomThemeDialog(
+            accentColor = accent,
+            onAccent = onAccent,
+            onSave = { name ->
+                onSaveCustomTheme(name)
+                showSaveThemeDialog = false
+            },
+            onDismiss = { showSaveThemeDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun CustomThemeSwatchTile(
+    theme: CustomThemeEntry,
+    selected: Boolean,
+    textColor: Color,
+    accent: Color,
+    onSelect: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val thumb by produceState<ImageBitmap?>(initialValue = null, theme.imagePath) {
+        value = withContext(Dispatchers.IO) {
+            val path = theme.imagePath ?: return@withContext null
+            runCatching {
+                val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
+                BitmapFactory.decodeFile(path, opts)?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onSelect)
+            .padding(2.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(54.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(theme.primaryColorHex), Color(theme.secondaryColorHex))
+                    )
+                )
+                .border(
+                    width = if (selected) 2.5.dp else 1.dp,
+                    color = if (selected) Color(theme.accentColorHex) else textColor.copy(alpha = 0.22f),
+                    shape = RoundedCornerShape(14.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (thumb != null) {
+                Image(
+                    bitmap = thumb!!,
+                    contentDescription = theme.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.28f))
+                )
+            }
+            Text(
+                text = "06",
+                color = Color(theme.digitColorHex),
+                fontWeight = FontWeight.Black,
+                fontSize = 17.sp
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(3.dp)
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.6f))
+                    .clickable(onClick = onDelete),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Rounded.Close,
+                    contentDescription = "Delete theme",
+                    tint = Color.White,
+                    modifier = Modifier.size(10.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = theme.name,
+            color = if (selected) accent else textColor.copy(alpha = 0.85f),
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(58.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun SaveCustomThemeDialog(
+    accentColor: Color,
+    onAccent: Color,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var themeName by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text("Save Custom Theme", fontWeight = FontWeight.Bold)
+        },
+        text = {
+            OutlinedTextField(
+                value = themeName,
+                onValueChange = { themeName = it },
+                label = { Text("Theme name") },
+                placeholder = { Text("e.g., Night Desk") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(themeName) },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = accentColor,
+                    contentColor = onAccent
+                )
+            ) {
+                Text("Save", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @Composable
@@ -797,9 +1005,11 @@ private fun VisualStyleOptionTile(
                 style = TextStyle(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Black,
-                    fontFamily = if (style == ClockVisualStyle.BRUTALIST) FontFamily.Monospace else FontFamily.SansSerif,
+                    fontFamily = if (style == ClockVisualStyle.BRUTALIST) JetBrainsMonoFontFamily else style.let {
+                        com.example.timerapp.ui.theme.OutfitFontFamily
+                    },
                     shadow = if (style == ClockVisualStyle.NIXIE_GLOW) {
-                        Shadow(color = Color(0xFFFF5E14).copy(alpha = 0.8f), blurRadius = 14f)
+                        Shadow(color = Color(0xFFFF5E14).copy(alpha = 0.85f), blurRadius = 16f)
                     } else null
                 )
             )

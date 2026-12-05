@@ -7,6 +7,7 @@ import com.example.timerapp.model.AmbientSoundType
 import com.example.timerapp.model.AppearanceSettings
 import com.example.timerapp.model.BackgroundStyleType
 import com.example.timerapp.model.ClockVisualStyle
+import com.example.timerapp.model.CustomThemeEntry
 import com.example.timerapp.model.DailyFocusDay
 import com.example.timerapp.model.FlipFontStyle
 import com.example.timerapp.model.PomodoroPreset
@@ -33,9 +34,14 @@ class SettingsRepository(private val context: Context) {
         val styleType = runCatching { BackgroundStyleType.valueOf(styleName ?: "") }
             .getOrDefault(BackgroundStyleType.SOLID)
 
-        val fontName = prefs.getString("font_style", FlipFontStyle.MODERN_SANS.name)
-        val fontStyle = runCatching { FlipFontStyle.valueOf(fontName ?: "") }
-            .getOrDefault(FlipFontStyle.MODERN_SANS)
+        val fontName = prefs.getString("font_style", FlipFontStyle.OUTFIT.name)
+        val fontStyle = when (fontName) {
+            "MODERN_SANS" -> FlipFontStyle.OUTFIT
+            "CLASSIC_SERIF" -> FlipFontStyle.INSTRUMENT_SERIF
+            "TECH_MONO" -> FlipFontStyle.JETBRAINS_MONO
+            else -> runCatching { FlipFontStyle.valueOf(fontName ?: "") }
+                .getOrDefault(FlipFontStyle.OUTFIT)
+        }
 
         val visualName = prefs.getString("visual_style", ClockVisualStyle.SPLIT_FLAP.name)
         val visualStyle = runCatching { ClockVisualStyle.valueOf(visualName ?: "") }
@@ -383,6 +389,85 @@ class SettingsRepository(private val context: Context) {
 
     fun saveTimerPresetOrder(ids: List<String>) {
         saveOrderList("timer_preset_order", ids)
+    }
+
+    fun loadLastPomodoroPresetId(): String? = prefs.getString("last_pomo_preset_id", null)
+
+    fun saveLastPomodoroPresetId(id: String) {
+        prefs.edit().putString("last_pomo_preset_id", id).apply()
+    }
+
+    fun loadLastTimerPresetId(): String? = prefs.getString("last_timer_preset_id", null)
+
+    fun saveLastTimerPresetId(id: String) {
+        prefs.edit().putString("last_timer_preset_id", id).apply()
+    }
+
+    fun loadCustomThemes(): List<CustomThemeEntry> {
+        val raw = prefs.getString("custom_themes_json", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { idx ->
+                val obj = arr.getJSONObject(idx)
+                val styleName = obj.optString("styleType", BackgroundStyleType.SOLID.name)
+                val styleType = runCatching { BackgroundStyleType.valueOf(styleName) }
+                    .getOrDefault(BackgroundStyleType.SOLID)
+                val imgPath = obj.optString("imagePath", "").takeIf { it.isNotEmpty() && File(it).exists() }
+                CustomThemeEntry(
+                    id = obj.getString("id"),
+                    name = obj.getString("name"),
+                    styleType = if (styleType == BackgroundStyleType.CUSTOM_IMAGE && imgPath == null) {
+                        BackgroundStyleType.SOLID
+                    } else styleType,
+                    primaryColorHex = obj.getLong("primaryColorHex"),
+                    secondaryColorHex = obj.getLong("secondaryColorHex"),
+                    cardColorHex = obj.getLong("cardColorHex"),
+                    digitColorHex = obj.getLong("digitColorHex"),
+                    accentColorHex = obj.getLong("accentColorHex"),
+                    imagePath = imgPath,
+                    imageDimAlpha = obj.optDouble("imageDimAlpha", 0.40).toFloat(),
+                    cardOpacity = obj.optDouble("cardOpacity", 0.90).toFloat()
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveCustomThemes(themes: List<CustomThemeEntry>) {
+        val arr = JSONArray()
+        themes.forEach { t ->
+            arr.put(
+                JSONObject()
+                    .put("id", t.id)
+                    .put("name", t.name)
+                    .put("styleType", t.styleType.name)
+                    .put("primaryColorHex", t.primaryColorHex)
+                    .put("secondaryColorHex", t.secondaryColorHex)
+                    .put("cardColorHex", t.cardColorHex)
+                    .put("digitColorHex", t.digitColorHex)
+                    .put("accentColorHex", t.accentColorHex)
+                    .put("imagePath", t.imagePath ?: "")
+                    .put("imageDimAlpha", t.imageDimAlpha.toDouble())
+                    .put("cardOpacity", t.cardOpacity.toDouble())
+            )
+        }
+        prefs.edit().putString("custom_themes_json", arr.toString()).apply()
+    }
+
+    fun duplicateImageForTheme(sourcePath: String?, themeId: String): String? {
+        if (sourcePath.isNullOrBlank()) return null
+        val src = File(sourcePath)
+        if (!src.exists()) return null
+        return runCatching {
+            val dest = File(context.filesDir, "saved_theme_${themeId}.jpg")
+            src.copyTo(dest, overwrite = true)
+            dest.absolutePath
+        }.getOrNull()
+    }
+
+    fun deleteThemeImage(path: String?) {
+        if (!path.isNullOrBlank() && path.contains("saved_theme_")) {
+            runCatching { File(path).delete() }
+        }
     }
 
     fun prependToPomodoroOrder(id: String) {

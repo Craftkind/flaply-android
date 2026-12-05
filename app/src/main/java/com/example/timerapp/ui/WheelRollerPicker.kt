@@ -1,6 +1,7 @@
 package com.example.timerapp.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
@@ -48,7 +50,7 @@ fun WheelRollerPicker(
     accentColor: Color,
     modifier: Modifier = Modifier,
     itemHeight: Dp = 40.dp,
-    width: Dp = 78.dp,
+    width: Dp = 80.dp,
     padTwoDigits: Boolean = true,
     suffix: String = "",
     onValueChange: (Int) -> Unit
@@ -59,6 +61,13 @@ fun WheelRollerPicker(
     val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.55f
+    val trackBg = if (isLightSurface) Color(0xFFE7E2D8) else Color(0xFF0D0D11)
+    val trackBorder = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+    val lensBg = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isLightSurface) 0.08f else 0.07f)
+    val selectedFg = MaterialTheme.colorScheme.onSurface
+    val unselectedFg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.36f)
 
     val centerIndex by remember {
         derivedStateOf {
@@ -109,17 +118,19 @@ fun WheelRollerPicker(
                 .width(width)
                 .height(itemHeight * 3)
                 .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)),
+                .background(trackBg)
+                .border(1.dp, trackBorder, RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center
         ) {
-            // Highlight band for center selected slot
+            // Clean neutral center lens with subtle accent hairline
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 6.dp)
                     .height(itemHeight)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(accentColor.copy(alpha = 0.16f))
+                    .background(lensBg)
+                    .border(1.2.dp, accentColor.copy(alpha = 0.72f), RoundedCornerShape(12.dp))
             )
 
             LazyColumn(
@@ -151,11 +162,11 @@ fun WheelRollerPicker(
                     ) {
                         Text(
                             text = display,
-                            color = if (isCenter) accentColor else MaterialTheme.colorScheme.onSurface,
+                            color = if (isCenter) selectedFg else unselectedFg,
                             fontSize = if (isCenter) 22.sp else 16.sp,
                             fontWeight = if (isCenter) FontWeight.Black else FontWeight.Medium,
                             style = TextStyle(fontFeatureSettings = "tnum"),
-                            modifier = Modifier.alpha(if (isCenter) 1f else 0.42f)
+                            modifier = Modifier.alpha(if (isCenter) 1f else 0.72f)
                         )
                     }
                 }

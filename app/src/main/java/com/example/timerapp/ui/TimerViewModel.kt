@@ -19,6 +19,7 @@ import com.example.timerapp.model.AppPage
 import com.example.timerapp.model.AppearanceSettings
 import com.example.timerapp.model.BackgroundStyleType
 import com.example.timerapp.model.BackgroundThemePreset
+import com.example.timerapp.model.CustomThemeEntry
 import com.example.timerapp.model.DailyFocusDay
 import com.example.timerapp.model.DefaultPresets
 import com.example.timerapp.model.FlipClockDisplay
@@ -82,6 +83,7 @@ data class TimerUiState(
     val last7DaysFocus: List<DailyFocusDay> = emptyList(),
     val streakDays: Int = 0,
     val appearance: AppearanceSettings = AppearanceSettings(),
+    val customThemes: List<CustomThemeEntry> = emptyList(),
     val systemSounds: List<SystemSoundItem> = emptyList(),
     val ringingSource: AlertSource? = null,
     val ringingAlarm: AlarmEntry? = null,
@@ -201,9 +203,12 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     private fun loadInitialState(): TimerUiState {
         val appearance = repo.loadAppearance()
         val pomoPresets = repo.getAllPomodoroPresets()
-        val defaultPomo = pomoPresets.first()
+        val lastPomoId = repo.loadLastPomodoroPresetId()
+        val defaultPomo = pomoPresets.firstOrNull { it.id == lastPomoId } ?: pomoPresets.first()
         val timerPresets = repo.getAllTimerPresets()
-        val defaultTimer = timerPresets.getOrElse(4) { timerPresets.first() }
+        val lastTimerId = repo.loadLastTimerPresetId()
+        val defaultTimer = timerPresets.firstOrNull { it.id == lastTimerId }
+            ?: timerPresets.getOrElse(4) { timerPresets.first() }
         return TimerUiState(
             currentPage = AppPage.CLOCK,
             pomodoro = PomodoroSessionState(
@@ -224,7 +229,8 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             todayFocus = repo.loadTodayStats(),
             last7DaysFocus = repo.loadLast7DaysStats(),
             streakDays = repo.calculateStreakDays(),
-            appearance = appearance
+            appearance = appearance,
+            customThemes = repo.loadCustomThemes()
         )
     }
 
@@ -311,6 +317,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         if (_uiState.value.ringingSource == AlertSource.POMODORO) {
             alarmHelper.stopAll()
         }
+        repo.saveLastPomodoroPresetId(preset.id)
         val dur = preset.focusMinutes * 60L
         _uiState.update {
             it.copy(
@@ -574,6 +581,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         if (_uiState.value.ringingSource == AlertSource.TIMER) {
             alarmHelper.stopAll()
         }
+        repo.saveLastTimerPresetId(preset.id)
         val dur = preset.durationSeconds.toLong()
         _uiState.update {
             it.copy(
@@ -613,6 +621,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             val list = listOf(customPreset) + _uiState.value.timer.presets
             repo.saveCustomTimerPresets(list)
             repo.prependToTimerOrder(customPreset.id)
+            repo.saveLastTimerPresetId(customPreset.id)
             repo.getAllTimerPresets()
         } else {
             _uiState.value.timer.presets
@@ -893,6 +902,65 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                 customDigitColorHex = preset.digitColorHex,
                 customAccentColorHex = preset.accentColorHex
             )
+        }
+    }
+
+    fun saveCurrentAsCustomTheme(name: String) {
+        val cleanName = name.trim().ifEmpty { "My Theme" }
+        val current = _uiState.value.appearance
+        val themeId = "user_theme_${System.currentTimeMillis()}"
+        viewModelScope.launch {
+            val copiedImg = withContext(Dispatchers.IO) {
+                if (current.styleType == BackgroundStyleType.CUSTOM_IMAGE) {
+                    repo.duplicateImageForTheme(current.customImagePath, themeId)
+                } else null
+            }
+            val newTheme = CustomThemeEntry(
+                id = themeId,
+                name = cleanName,
+                styleType = if (copiedImg != null) BackgroundStyleType.CUSTOM_IMAGE else current.styleType,
+                primaryColorHex = current.customBgColorHex,
+                secondaryColorHex = current.customBgSecondaryHex,
+                cardColorHex = current.customCardColorHex,
+                digitColorHex = current.customDigitColorHex,
+                accentColorHex = current.customAccentColorHex,
+                imagePath = copiedImg,
+                imageDimAlpha = current.imageDimAlpha,
+                cardOpacity = current.cardOpacity
+            )
+            val updatedList = listOf(newTheme) + _uiState.value.customThemes
+            repo.saveCustomThemes(updatedList)
+            _uiState.update { it.copy(customThemes = updatedList) }
+            updateAppearance { it.copy(selectedThemeId = themeId) }
+        }
+    }
+
+    fun applyCustomTheme(theme: CustomThemeEntry) {
+        updateAppearance {
+            it.copy(
+                selectedThemeId = theme.id,
+                styleType = theme.styleType,
+                wallpaperId = null,
+                customBgColorHex = theme.primaryColorHex,
+                customBgSecondaryHex = theme.secondaryColorHex,
+                customCardColorHex = theme.cardColorHex,
+                customDigitColorHex = theme.digitColorHex,
+                customAccentColorHex = theme.accentColorHex,
+                customImagePath = theme.imagePath,
+                imageDimAlpha = theme.imageDimAlpha,
+                cardOpacity = theme.cardOpacity
+            )
+        }
+    }
+
+    fun deleteCustomTheme(themeId: String) {
+        val target = _uiState.value.customThemes.firstOrNull { it.id == themeId }
+        repo.deleteThemeImage(target?.imagePath)
+        val updated = _uiState.value.customThemes.filterNot { it.id == themeId }
+        repo.saveCustomThemes(updated)
+        _uiState.update { it.copy(customThemes = updated) }
+        if (_uiState.value.appearance.selectedThemeId == themeId) {
+            applyThemePreset(DefaultPresets.backgroundThemes.first())
         }
     }
 
