@@ -139,8 +139,20 @@ data class TimerPreset(
 enum class BackgroundStyleType {
     SOLID,
     GRADIENT,
+    WALLPAPER,
     CUSTOM_IMAGE
 }
+
+data class WallpaperPreset(
+    val id: String,
+    val name: String,
+    val drawableName: String,
+    val primaryColorHex: Long,
+    val secondaryColorHex: Long,
+    val cardColorHex: Long,
+    val digitColorHex: Long,
+    val accentColorHex: Long
+)
 
 data class BackgroundThemePreset(
     val id: String,
@@ -168,8 +180,9 @@ data class AppearanceSettings(
     val customCardColorHex: Long = 0xFF141414,
     val customDigitColorHex: Long = 0xFFF5F5F7,
     val customAccentColorHex: Long = 0xFFFF6B4A,
+    val wallpaperId: String? = null,
     val customImagePath: String? = null,
-    val imageDimAlpha: Float = 0.45f,
+    val imageDimAlpha: Float = 0.40f,
     val cardOpacity: Float = 1.0f,
     val animateBackground: Boolean = true,
     val ambientOrbsEnabled: Boolean = true,
@@ -327,6 +340,59 @@ object DefaultPresets {
             cardColorHex = 0xFFFFFFFF,
             digitColorHex = 0xFF18181B,
             accentColorHex = 0xFFE05A3A
+        )
+    )
+
+    val minimalistWallpapers = listOf(
+        WallpaperPreset(
+            id = "wall_terracotta",
+            name = "Terracotta",
+            drawableName = "wall_terracotta_arch",
+            primaryColorHex = 0xFF16100F,
+            secondaryColorHex = 0xFF221714,
+            cardColorHex = 0xFF1E1412,
+            digitColorHex = 0xFFFFF4EE,
+            accentColorHex = 0xFFFF6B4A
+        ),
+        WallpaperPreset(
+            id = "wall_midnight",
+            name = "Horizon",
+            drawableName = "wall_midnight_horizon",
+            primaryColorHex = 0xFF070B18,
+            secondaryColorHex = 0xFF0D1834,
+            cardColorHex = 0xFF10192E,
+            digitColorHex = 0xFFEBF6FF,
+            accentColorHex = 0xFF56CCF2
+        ),
+        WallpaperPreset(
+            id = "wall_moss",
+            name = "Zen Moss",
+            drawableName = "wall_moss_waves",
+            primaryColorHex = 0xFF0B1612,
+            secondaryColorHex = 0xFF132A20,
+            cardColorHex = 0xFF12231B,
+            digitColorHex = 0xFFECF8F0,
+            accentColorHex = 0xFF6FCF97
+        ),
+        WallpaperPreset(
+            id = "wall_eclipse",
+            name = "Eclipse",
+            drawableName = "wall_solar_eclipse",
+            primaryColorHex = 0xFF100A18,
+            secondaryColorHex = 0xFF1D1028,
+            cardColorHex = 0xFF191124,
+            digitColorHex = 0xFFFFF7E8,
+            accentColorHex = 0xFFF2C94C
+        ),
+        WallpaperPreset(
+            id = "wall_monolith",
+            name = "Monolith",
+            drawableName = "wall_monolith_mono",
+            primaryColorHex = 0xFF0A0A0C,
+            secondaryColorHex = 0xFF14151A,
+            cardColorHex = 0xFF16171C,
+            digitColorHex = 0xFFF5F6FA,
+            accentColorHex = 0xFFD9DEE9
         )
     )
 }

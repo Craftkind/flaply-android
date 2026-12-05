@@ -1,11 +1,13 @@
 package com.example.timerapp.ui
 
 import android.app.Application
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.timerapp.alarm.AlarmHelper
+import com.example.timerapp.alarm.AlarmScheduler
 import com.example.timerapp.alarm.FocusAudioEngine
 import com.example.timerapp.alarm.OverlayAlertBridge
 import com.example.timerapp.alarm.TimerOverlayService
@@ -26,6 +28,7 @@ import com.example.timerapp.model.SystemSoundItem
 import com.example.timerapp.model.TimerFormatter
 import com.example.timerapp.model.TimerPreset
 import com.example.timerapp.model.TimerRunState
+import com.example.timerapp.model.WallpaperPreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -161,12 +164,10 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     private var timerJob: Job? = null
     private var timerEndElapsedMs: Long = 0L
 
-    private var lastCheckedMinuteKey: String = ""
-    private var snoozedAlarm: Pair<Long, AlarmEntry>? = null
-
     init {
         OverlayAlertBridge.activeAlarmHelper = alarmHelper
-        startClockAndAlarmTicker()
+        AlarmScheduler.syncAllAlarms(getApplication(), _uiState.value.alarms)
+        startClockTicker()
         loadSystemSoundsAsync()
         syncAmbientAudio()
         observeOverlayActions()
@@ -181,6 +182,18 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             OverlayAlertBridge.snoozeEvents.collect {
                 snoozeRingingAlarm(5)
+            }
+        }
+        viewModelScope.launch {
+            OverlayAlertBridge.alarmTriggeredEvents.collect { alarm ->
+                audioEngine.stopAmbient()
+                _uiState.update {
+                    it.copy(
+                        alarms = repo.loadAlarms(),
+                        ringingSource = AlertSource.ALARM,
+                        ringingAlarm = alarm
+                    )
+                }
             }
         }
     }
@@ -224,78 +237,15 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun startClockAndAlarmTicker() {
+    private fun startClockTicker() {
         viewModelScope.launch {
             while (isActive) {
                 val now = System.currentTimeMillis()
                 _uiState.update { it.copy(clockEpochMs = now) }
-                checkScheduledAlarms(now)
                 val millisToNextSecond = 1000L - (now % 1000L)
                 delay(millisToNextSecond.coerceIn(50L, 1000L))
             }
         }
-    }
-
-    private fun checkScheduledAlarms(nowMs: Long) {
-        // Check snoozed alarm first
-        snoozedAlarm?.let { (triggerAt, alarm) ->
-            if (nowMs >= triggerAt) {
-                snoozedAlarm = null
-                fireAlarm(alarm)
-                return
-            }
-        }
-
-        val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
-        val minuteKey = "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.DAY_OF_YEAR)}-${cal.get(Calendar.HOUR_OF_DAY)}-${cal.get(Calendar.MINUTE)}"
-        if (minuteKey == lastCheckedMinuteKey) return
-
-        val hour = cal.get(Calendar.HOUR_OF_DAY)
-        val minute = cal.get(Calendar.MINUTE)
-        val dayOfWeek = cal.get(Calendar.DAY_OF_WEEK)
-
-        val matchingAlarm = _uiState.value.alarms.firstOrNull { alarm ->
-            alarm.enabled &&
-                alarm.hour == hour &&
-                alarm.minute == minute &&
-                (alarm.repeatDays.isEmpty() || dayOfWeek in alarm.repeatDays)
-        }
-
-        if (matchingAlarm != null) {
-            lastCheckedMinuteKey = minuteKey
-            if (matchingAlarm.repeatDays.isEmpty()) {
-                // One-time alarm automatically toggles off after firing
-                val updated = _uiState.value.alarms.map {
-                    if (it.id == matchingAlarm.id) it.copy(enabled = false) else it
-                }
-                repo.saveAlarms(updated)
-                _uiState.update { it.copy(alarms = updated) }
-            }
-            fireAlarm(matchingAlarm)
-        }
-    }
-
-    private fun fireAlarm(alarm: AlarmEntry) {
-        audioEngine.stopAmbient()
-        val state = _uiState.value
-        val soundUri = alarm.soundUri ?: state.appearance.alertSoundUri
-        alarmHelper.triggerAlert(
-            playSound = true,
-            vibrate = alarm.vibrate,
-            soundUriString = soundUri
-        )
-        _uiState.update {
-            it.copy(
-                ringingSource = AlertSource.ALARM,
-                ringingAlarm = alarm
-            )
-        }
-        TimerOverlayService.showAlertOverlay(
-            context = getApplication(),
-            title = alarm.label,
-            accentColorArgb = state.appearance.customAccentColorHex.toInt(),
-            allowSnooze = true
-        )
     }
 
     fun onAppForegroundChanged(visible: Boolean) {
@@ -395,16 +345,25 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             cyclesBeforeLongBreak = cycles.coerceIn(1, 10),
             isCustom = true
         )
-        val updated = _uiState.value.pomodoro.presets + preset
+        val updated = listOf(preset) + _uiState.value.pomodoro.presets
         repo.saveCustomPomodoroPresets(updated)
-        _uiState.update { it.copy(pomodoro = it.pomodoro.copy(presets = updated)) }
+        repo.prependToPomodoroOrder(preset.id)
+        val ordered = repo.getAllPomodoroPresets()
+        _uiState.update { it.copy(pomodoro = it.pomodoro.copy(presets = ordered)) }
         selectPomodoroPreset(preset)
+    }
+
+    fun reorderPomodoroPresets(ids: List<String>) {
+        repo.savePomodoroPresetOrder(ids)
+        val ordered = repo.getAllPomodoroPresets()
+        _uiState.update { it.copy(pomodoro = it.pomodoro.copy(presets = ordered)) }
     }
 
     fun deleteCustomPomodoroPreset(presetId: String) {
         val current = _uiState.value.pomodoro
         val updated = current.presets.filterNot { it.id == presetId && it.isCustom }
         repo.saveCustomPomodoroPresets(updated)
+        repo.savePomodoroPresetOrder(updated.map { it.id })
         _uiState.update { it.copy(pomodoro = it.pomodoro.copy(presets = updated)) }
         if (current.selectedPreset.id == presetId) {
             selectPomodoroPreset(updated.first())
@@ -651,9 +610,10 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         )
 
         val updatedPresets = if (saveAsPresetName != null) {
-            val list = _uiState.value.timer.presets + customPreset
+            val list = listOf(customPreset) + _uiState.value.timer.presets
             repo.saveCustomTimerPresets(list)
-            list
+            repo.prependToTimerOrder(customPreset.id)
+            repo.getAllTimerPresets()
         } else {
             _uiState.value.timer.presets
         }
@@ -673,10 +633,17 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         syncAmbientAudio()
     }
 
+    fun reorderTimerPresets(ids: List<String>) {
+        repo.saveTimerPresetOrder(ids)
+        val ordered = repo.getAllTimerPresets()
+        _uiState.update { it.copy(timer = it.timer.copy(presets = ordered)) }
+    }
+
     fun deleteCustomTimerPreset(presetId: String) {
         val current = _uiState.value.timer
         val updated = current.presets.filterNot { it.id == presetId && it.isCustom }
         repo.saveCustomTimerPresets(updated)
+        repo.saveTimerPresetOrder(updated.map { it.id })
         _uiState.update { it.copy(timer = it.timer.copy(presets = updated)) }
         if (current.selectedPreset.id == presetId) {
             selectTimerPreset(updated.first())
@@ -823,6 +790,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             current + alarm
         }).sortedWith(compareBy({ it.hour }, { it.minute }))
         repo.saveAlarms(updated)
+        AlarmScheduler.syncAllAlarms(getApplication(), updated)
         _uiState.update { it.copy(alarms = updated) }
     }
 
@@ -831,19 +799,30 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             if (it.id == id) it.copy(enabled = enabled) else it
         }
         repo.saveAlarms(updated)
+        AlarmScheduler.syncAllAlarms(getApplication(), updated)
         _uiState.update { it.copy(alarms = updated) }
     }
 
     fun deleteAlarm(id: String) {
         val updated = _uiState.value.alarms.filterNot { it.id == id }
         repo.saveAlarms(updated)
+        AlarmScheduler.cancelAlarm(getApplication(), id)
         _uiState.update { it.copy(alarms = updated) }
     }
 
     fun snoozeRingingAlarm(minutes: Int = 5) {
-        val alarm = _uiState.value.ringingAlarm ?: return
+        val alarm = _uiState.value.ringingAlarm
         alarmHelper.stopAll()
-        snoozedAlarm = (System.currentTimeMillis() + minutes * 60_000L) to alarm
+        if (alarm != null) {
+            AlarmScheduler.scheduleSnooze(
+                context = getApplication(),
+                alarmId = alarm.id,
+                label = alarm.label,
+                soundUri = alarm.soundUri ?: _uiState.value.appearance.alertSoundUri,
+                vibrate = alarm.vibrate,
+                minutes = minutes
+            )
+        }
         _uiState.update { it.copy(ringingSource = null, ringingAlarm = null) }
         syncAmbientAudio()
         syncForegroundService()
@@ -907,6 +886,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 selectedThemeId = preset.id,
                 styleType = preset.styleType,
+                wallpaperId = null,
                 customBgColorHex = preset.primaryColorHex,
                 customBgSecondaryHex = preset.secondaryColorHex,
                 customCardColorHex = preset.cardColorHex,
@@ -916,17 +896,51 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun applyWallpaperPreset(wallpaper: WallpaperPreset) {
+        updateAppearance {
+            it.copy(
+                selectedThemeId = wallpaper.id,
+                styleType = BackgroundStyleType.WALLPAPER,
+                wallpaperId = wallpaper.id,
+                customBgColorHex = wallpaper.primaryColorHex,
+                customBgSecondaryHex = wallpaper.secondaryColorHex,
+                customCardColorHex = wallpaper.cardColorHex,
+                customDigitColorHex = wallpaper.digitColorHex,
+                customAccentColorHex = wallpaper.accentColorHex,
+                cardOpacity = it.cardOpacity.coerceAtMost(0.88f)
+            )
+        }
+    }
+
     fun setCustomBackgroundImage(uri: Uri) {
         viewModelScope.launch {
-            val savedPath = withContext(Dispatchers.IO) {
-                repo.copyBackgroundImage(uri)
+            val result = withContext(Dispatchers.IO) {
+                val savedPath = repo.copyBackgroundImage(uri) ?: return@withContext null
+                val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+                val bmp = BitmapFactory.decodeFile(savedPath, opts)
+                val palette = bmp?.let {
+                    try {
+                        BackgroundColorExtractor.extractPalette(it)
+                    } finally {
+                        it.recycle()
+                    }
+                }
+                savedPath to palette
             }
-            if (savedPath != null) {
-                updateAppearance {
-                    it.copy(
+            if (result != null) {
+                val (savedPath, palette) = result
+                updateAppearance { current ->
+                    current.copy(
                         selectedThemeId = "custom_photo",
                         styleType = BackgroundStyleType.CUSTOM_IMAGE,
-                        customImagePath = savedPath
+                        wallpaperId = null,
+                        customImagePath = savedPath,
+                        customBgColorHex = palette?.primaryBgHex ?: current.customBgColorHex,
+                        customBgSecondaryHex = palette?.secondaryBgHex ?: current.customBgSecondaryHex,
+                        customCardColorHex = palette?.cardColorHex ?: current.customCardColorHex,
+                        customDigitColorHex = palette?.digitColorHex ?: current.customDigitColorHex,
+                        customAccentColorHex = palette?.accentColorHex ?: current.customAccentColorHex,
+                        cardOpacity = current.cardOpacity.coerceAtMost(0.88f)
                     )
                 }
             }

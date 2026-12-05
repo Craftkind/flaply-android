@@ -203,7 +203,9 @@ fun GestureTipsDialog(
                 Text("• Swipe from left on Clock → Settings", style = MaterialTheme.typography.bodyMedium)
                 Text("• Swipe right-to-left → Pomodoro → Timer → Alarms", style = MaterialTheme.typography.bodyMedium)
                 Text("• Tap the seconds box → Start or Pause", style = MaterialTheme.typography.bodyMedium)
+                Text("• Tap the minutes box → Reset", style = MaterialTheme.typography.bodyMedium)
                 Text("• Hold the seconds box → Open Presets", style = MaterialTheme.typography.bodyMedium)
+                Text("• Hold & drag preset chips → Reorder anytime", style = MaterialTheme.typography.bodyMedium)
                 Text("• Switching back to Clock keeps timers running!", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
 
                 Spacer(Modifier.height(4.dp))

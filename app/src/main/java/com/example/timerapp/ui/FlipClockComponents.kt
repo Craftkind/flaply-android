@@ -67,19 +67,24 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.timerapp.R
 import com.example.timerapp.model.AppearanceSettings
 import com.example.timerapp.model.BackgroundStyleType
+import com.example.timerapp.model.DefaultPresets
 import com.example.timerapp.model.FlipClockDisplay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -152,6 +157,22 @@ fun AnimatedBackgroundLayer(
 
     Box(modifier = modifier.fillMaxSize()) {
         when {
+            appearance.styleType == BackgroundStyleType.WALLPAPER -> {
+                val wp = DefaultPresets.minimalistWallpapers.firstOrNull { it.id == appearance.wallpaperId }
+                    ?: DefaultPresets.minimalistWallpapers.first()
+                val resId = wallpaperDrawableId(wp.drawableName)
+                Image(
+                    painter = painterResource(id = resId),
+                    contentDescription = wp.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = appearance.imageDimAlpha))
+                )
+            }
             appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE && bitmap != null -> {
                 Image(
                     bitmap = bitmap!!,
@@ -236,6 +257,16 @@ fun AnimatedBackgroundLayer(
 }
 
 @Composable
+fun wallpaperDrawableId(drawableName: String): Int = when (drawableName) {
+    "wall_terracotta_arch" -> R.drawable.wall_terracotta_arch
+    "wall_midnight_horizon" -> R.drawable.wall_midnight_horizon
+    "wall_moss_waves" -> R.drawable.wall_moss_waves
+    "wall_solar_eclipse" -> R.drawable.wall_solar_eclipse
+    "wall_monolith_mono" -> R.drawable.wall_monolith_mono
+    else -> R.drawable.wall_terracotta_arch
+}
+
+@Composable
 fun FlipClockBoard(
     display: FlipClockDisplay,
     appearance: AppearanceSettings,
@@ -247,6 +278,7 @@ fun FlipClockBoard(
     onLeftCardTap: (() -> Unit)? = null,
     onRightCardTap: (() -> Unit)? = null,
     onRightCardLongPress: (() -> Unit)? = null,
+    leftBottomCenterHint: String = "",
     rightBottomCenterHint: String = ""
 ) {
     val cardColor by animateColorAsState(
@@ -312,7 +344,9 @@ fun FlipClockBoard(
                     showFlipCrease = appearance.showFlipCrease,
                     flipDurationMs = leftFlipMs,
                     topLeftText = display.topLeftText,
+                    topRightText = if (isLandscape) "" else display.topRightText,
                     bottomLeftText = display.bottomLeftText,
+                    bottomCenterHint = leftBottomCenterHint,
                     cornerTextColor = digitColor.copy(alpha = 0.85f),
                     accentColor = accentColor,
                     isFinished = isFinished,
@@ -363,6 +397,7 @@ fun FlipClockBoard(
                     topLeftText = display.topLeftText,
                     topRightText = display.topRightText,
                     bottomLeftText = display.bottomLeftText,
+                    bottomCenterHint = leftBottomCenterHint,
                     cornerTextColor = digitColor.copy(alpha = 0.85f),
                     accentColor = accentColor,
                     isFinished = isFinished,
@@ -663,83 +698,108 @@ fun FlipCard(
             }
         }
 
-        if (topLeftText.isNotEmpty()) {
-            Text(
-                text = topLeftText,
-                color = cornerTextColor,
-                fontSize = cornerSp,
-                fontWeight = FontWeight.SemiBold,
+        if (topLeftText.isNotEmpty() || topRightText.isNotEmpty()) {
+            Row(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = cornerPadding, top = cornerPadding * 0.75f)
-            )
-        }
-        if (topRightText.isNotEmpty()) {
-            Text(
-                text = topRightText,
-                color = cornerTextColor,
-                fontSize = cornerSp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(end = cornerPadding, top = cornerPadding * 0.75f)
-            )
-        }
-        if (bottomLeftText.isNotEmpty()) {
-            Text(
-                text = bottomLeftText,
-                color = cornerTextColor,
-                fontSize = cornerSp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = cornerPadding, bottom = cornerPadding * 0.75f)
-            )
-        }
-        if (bottomRightText.isNotEmpty()) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = cornerPadding, bottom = cornerPadding * 0.75f)
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = cornerPadding, vertical = cornerPadding * 0.72f),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (animateBottomRight) {
-                    AnimatedContent(
-                        targetState = bottomRightText,
-                        transitionSpec = {
-                            (fadeIn(tween(180)) + slideInVertically { it / 3 })
-                                .togetherWith(fadeOut(tween(150)) + slideOutVertically { -it / 3 })
-                        },
-                        label = "cornerSecAnim"
-                    ) { sec ->
-                        Text(
-                            text = sec,
-                            color = cornerTextColor,
-                            fontSize = cornerSp,
-                            fontWeight = FontWeight.Bold,
-                            style = TextStyle(fontFeatureSettings = "tnum")
-                        )
-                    }
-                } else {
+                if (topLeftText.isNotEmpty()) {
                     Text(
-                        text = bottomRightText,
+                        text = topLeftText,
                         color = cornerTextColor,
                         fontSize = cornerSp,
-                        fontWeight = FontWeight.Bold,
-                        style = TextStyle(fontFeatureSettings = "tnum")
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                }
+                if (topRightText.isNotEmpty()) {
+                    Text(
+                        text = topRightText,
+                        color = cornerTextColor,
+                        fontSize = cornerSp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
         }
-        if (bottomCenterHint.isNotEmpty()) {
-            Text(
-                text = bottomCenterHint,
-                color = cornerTextColor.copy(alpha = 0.55f),
-                fontSize = hintSp,
-                fontWeight = FontWeight.Medium,
+
+        if (bottomLeftText.isNotEmpty() || bottomCenterHint.isNotEmpty() || bottomRightText.isNotEmpty()) {
+            Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = cornerPadding * 0.75f)
-            )
+                    .fillMaxWidth()
+                    .padding(horizontal = cornerPadding, vertical = cornerPadding * 0.72f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (bottomLeftText.isNotEmpty()) {
+                    Text(
+                        text = bottomLeftText,
+                        color = cornerTextColor,
+                        fontSize = cornerSp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = if (bottomCenterHint.isEmpty()) Modifier.weight(1f) else Modifier
+                    )
+                }
+                if (bottomCenterHint.isNotEmpty()) {
+                    Text(
+                        text = bottomCenterHint,
+                        color = cornerTextColor.copy(alpha = 0.56f),
+                        fontSize = hintSp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = if (bottomLeftText.isEmpty() && bottomRightText.isEmpty()) TextAlign.Center else TextAlign.Start,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else if (bottomLeftText.isEmpty()) {
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                }
+                if (bottomRightText.isNotEmpty()) {
+                    if (animateBottomRight) {
+                        AnimatedContent(
+                            targetState = bottomRightText,
+                            transitionSpec = {
+                                (fadeIn(tween(180)) + slideInVertically { it / 3 })
+                                    .togetherWith(fadeOut(tween(150)) + slideOutVertically { -it / 3 })
+                            },
+                            label = "cornerSecAnim"
+                        ) { sec ->
+                            Text(
+                                text = sec,
+                                color = cornerTextColor,
+                                fontSize = cornerSp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                style = TextStyle(fontFeatureSettings = "tnum")
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = bottomRightText,
+                            color = cornerTextColor,
+                            fontSize = cornerSp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            style = TextStyle(fontFeatureSettings = "tnum")
+                        )
+                    }
+                }
+            }
         }
     }
 }

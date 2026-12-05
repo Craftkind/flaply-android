@@ -197,6 +197,19 @@ fun TockSplashOverlay(
                         translationY = (1f - wordmarkProgress.value) * 16f
                     }
             )
+            Text(
+                text = "by Yahya",
+                color = accentColor.copy(alpha = 0.85f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.0.sp,
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .graphicsLayer {
+                        alpha = wordmarkProgress.value
+                        translationY = (1f - wordmarkProgress.value) * 14f
+                    }
+            )
         }
     }
 }

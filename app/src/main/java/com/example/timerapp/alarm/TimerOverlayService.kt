@@ -52,9 +52,50 @@ class TimerOverlayService : Service() {
                 val title = intent.getStringExtra(EXTRA_TITLE) ?: "Time's Up!"
                 val accent = intent.getIntExtra(EXTRA_ACCENT_COLOR, 0xFFFF6B4A.toInt())
                 val allowSnooze = intent.getBooleanExtra(EXTRA_ALLOW_SNOOZE, false)
-                startAsForeground(buildAlertNotification(title, allowSnooze))
+                startAsForeground(buildAlertNotification(title, allowSnooze, fullScreenIntent = null))
                 if (!OverlayAlertBridge.isAppVisible && canDrawOverlays(this)) {
                     showFloatingOverlay(title = title, accentColor = accent, allowSnooze = allowSnooze)
+                }
+            }
+            ACTION_TRIGGER_ALARM -> {
+                val alarmId = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_ID) ?: "alarm"
+                val title = intent.getStringExtra(EXTRA_TITLE) ?: "Alarm"
+                val soundUri = intent.getStringExtra(AlarmScheduler.EXTRA_SOUND_URI)
+                val vibrate = intent.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true)
+                val accent = intent.getIntExtra(EXTRA_ACCENT_COLOR, 0xFFFF6B4A.toInt())
+
+                lastAlarmId = alarmId
+                lastAlarmTitle = title
+                lastAlarmSoundUri = soundUri
+                lastAlarmVibrate = vibrate
+
+                val helper = OverlayAlertBridge.activeAlarmHelper ?: AlarmHelper(applicationContext).also {
+                    OverlayAlertBridge.activeAlarmHelper = it
+                }
+                helper.triggerAlert(playSound = true, vibrate = vibrate, soundUriString = soundUri)
+
+                val fullScreenIntent = PendingIntent.getActivity(
+                    this,
+                    21,
+                    Intent(this, AlarmRingActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                        putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+                        putExtra(AlarmScheduler.EXTRA_ALARM_LABEL, title)
+                        putExtra(AlarmScheduler.EXTRA_SOUND_URI, soundUri)
+                        putExtra(AlarmScheduler.EXTRA_VIBRATE, vibrate)
+                    },
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                startAsForeground(
+                    buildAlertNotification(
+                        title = title,
+                        allowSnooze = true,
+                        fullScreenIntent = fullScreenIntent
+                    )
+                )
+                if (!OverlayAlertBridge.isAppVisible && canDrawOverlays(this)) {
+                    showFloatingOverlay(title = title, accentColor = accent, allowSnooze = true)
                 }
             }
             ACTION_HIDE_OVERLAY -> {
@@ -67,6 +108,16 @@ class TimerOverlayService : Service() {
             }
             ACTION_SNOOZE_ALERT -> {
                 removeFloatingOverlay()
+                lastAlarmId?.let { id ->
+                    AlarmScheduler.scheduleSnooze(
+                        context = this,
+                        alarmId = id,
+                        label = lastAlarmTitle ?: "Alarm",
+                        soundUri = lastAlarmSoundUri,
+                        vibrate = lastAlarmVibrate,
+                        minutes = 5
+                    )
+                }
                 OverlayAlertBridge.requestSnoozeFromOverlay()
                 stopSelfSafe()
             }
@@ -188,6 +239,16 @@ class TimerOverlayService : Service() {
                 ).apply { marginEnd = dp(6) }
                 setOnClickListener {
                     removeFloatingOverlay()
+                    lastAlarmId?.let { id ->
+                        AlarmScheduler.scheduleSnooze(
+                            context = this@TimerOverlayService,
+                            alarmId = id,
+                            label = lastAlarmTitle ?: "Alarm",
+                            soundUri = lastAlarmSoundUri,
+                            vibrate = lastAlarmVibrate,
+                            minutes = 5
+                        )
+                    }
                     OverlayAlertBridge.requestSnoozeFromOverlay()
                     stopSelfSafe()
                 }
@@ -299,7 +360,11 @@ class TimerOverlayService : Service() {
             .build()
     }
 
-    private fun buildAlertNotification(title: String, allowSnooze: Boolean): Notification {
+    private fun buildAlertNotification(
+        title: String,
+        allowSnooze: Boolean,
+        fullScreenIntent: PendingIntent?
+    ): Notification {
         val openIntent = PendingIntent.getActivity(
             this,
             11,
@@ -320,11 +385,16 @@ class TimerOverlayService : Service() {
             .setSmallIcon(R.drawable.ic_launcher)
             .setContentTitle(title)
             .setContentText("Tap Stop to silence")
-            .setContentIntent(openIntent)
+            .setContentIntent(fullScreenIntent ?: openIntent)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .addAction(0, "Stop", stopPending)
+
+        if (fullScreenIntent != null) {
+            builder.setFullScreenIntent(fullScreenIntent, true)
+        }
 
         if (allowSnooze) {
             val snoozePending = PendingIntent.getService(
@@ -373,12 +443,18 @@ class TimerOverlayService : Service() {
     }
 
     companion object {
+        private var lastAlarmId: String? = null
+        private var lastAlarmTitle: String? = null
+        private var lastAlarmSoundUri: String? = null
+        private var lastAlarmVibrate: Boolean = true
+
         private const val CHANNEL_RUNNING = "fliptimer_running"
         private const val CHANNEL_ALERT = "fliptimer_alerts"
         private const val NOTIFICATION_ID = 4041
 
         private const val ACTION_KEEP_ALIVE = "com.example.timerapp.ACTION_KEEP_ALIVE"
         private const val ACTION_SHOW_ALERT = "com.example.timerapp.ACTION_SHOW_ALERT"
+        private const val ACTION_TRIGGER_ALARM = "com.example.timerapp.ACTION_TRIGGER_ALARM"
         private const val ACTION_HIDE_OVERLAY = "com.example.timerapp.ACTION_HIDE_OVERLAY"
         private const val ACTION_STOP_ALERT = "com.example.timerapp.ACTION_STOP_ALERT"
         private const val ACTION_SNOOZE_ALERT = "com.example.timerapp.ACTION_SNOOZE_ALERT"
@@ -418,6 +494,32 @@ class TimerOverlayService : Service() {
                 putExtra(EXTRA_ALLOW_SNOOZE, allowSnooze)
             }
             runCatching { ContextCompat.startForegroundService(context, intent) }
+        }
+
+        fun triggerBackgroundAlarm(
+            context: Context,
+            alarmId: String,
+            title: String,
+            soundUri: String?,
+            vibrate: Boolean,
+            accentColorArgb: Int
+        ) {
+            val intent = Intent(context, TimerOverlayService::class.java).apply {
+                action = ACTION_TRIGGER_ALARM
+                putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+                putExtra(EXTRA_TITLE, title)
+                putExtra(AlarmScheduler.EXTRA_SOUND_URI, soundUri)
+                putExtra(AlarmScheduler.EXTRA_VIBRATE, vibrate)
+                putExtra(EXTRA_ACCENT_COLOR, accentColorArgb)
+            }
+            runCatching { ContextCompat.startForegroundService(context, intent) }
+        }
+
+        fun stopAlertOnly(context: Context) {
+            val intent = Intent(context, TimerOverlayService::class.java).apply {
+                action = ACTION_STOP_ALERT
+            }
+            runCatching { context.startService(intent) }
         }
 
         fun hideOverlayOnly(context: Context) {

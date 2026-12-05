@@ -85,10 +85,10 @@ fun FullScreenAlarmPage(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Alarms",
                     color = textColor,
@@ -98,7 +98,7 @@ fun FullScreenAlarmPage(
                 val activeCount = state.alarms.count { it.enabled }
                 Text(
                     text = if (activeCount == 0) "No active alarms — rest easy"
-                    else "$activeCount armed • rings while desk clock is open",
+                    else "$activeCount armed • rings even when closed",
                     color = textColor.copy(alpha = 0.68f),
                     fontSize = 12.sp
                 )
@@ -113,11 +113,17 @@ fun FullScreenAlarmPage(
                     containerColor = accent,
                     contentColor = Color.Black
                 ),
-                shape = RoundedCornerShape(50)
+                shape = RoundedCornerShape(50),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = null)
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Add", fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Add",
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
         }
 
@@ -278,12 +284,31 @@ private fun AlarmEditorBottomSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TimeWheelStepper("Hour", hour, 0..23) { hour = it }
-                Text(":", fontSize = 30.sp, fontWeight = FontWeight.Black)
-                TimeWheelStepper("Minute", minute, 0..59) { minute = it }
+                WheelRollerPicker(
+                    label = "Hour",
+                    value = hour,
+                    range = 0..23,
+                    accentColor = accentColor,
+                    width = 92.dp,
+                    itemHeight = 44.dp
+                ) { hour = it }
+                Text(
+                    text = ":",
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                )
+                WheelRollerPicker(
+                    label = "Minute",
+                    value = minute,
+                    range = 0..59,
+                    accentColor = accentColor,
+                    width = 92.dp,
+                    itemHeight = 44.dp
+                ) { minute = it }
             }
 
             OutlinedTextField(
@@ -398,34 +423,5 @@ private fun AlarmEditorBottomSheet(
             },
             onDismiss = { showSoundPicker = false }
         )
-    }
-}
-
-@Composable
-private fun TimeWheelStepper(
-    title: String,
-    value: Int,
-    range: IntRange,
-    onChange: (Int) -> Unit
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, style = MaterialTheme.typography.labelMedium)
-        Spacer(Modifier.height(4.dp))
-        OutlinedButton(
-            onClick = { onChange(if (value >= range.last) range.first else value + 1) },
-            modifier = Modifier.size(width = 72.dp, height = 36.dp),
-            contentPadding = PaddingValues(0.dp)
-        ) { Text("+") }
-        Text(
-            text = TimerFormatter.formatTwoDigits(value),
-            fontSize = 30.sp,
-            fontWeight = FontWeight.Black,
-            modifier = Modifier.padding(vertical = 6.dp)
-        )
-        OutlinedButton(
-            onClick = { onChange(if (value <= range.first) range.last else value - 1) },
-            modifier = Modifier.size(width = 72.dp, height = 36.dp),
-            contentPadding = PaddingValues(0.dp)
-        ) { Text("-") }
     }
 }

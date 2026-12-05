@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
@@ -66,7 +68,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,12 +85,14 @@ import com.example.timerapp.model.BackgroundThemePreset
 import com.example.timerapp.model.DefaultPresets
 import com.example.timerapp.model.FlipFontStyle
 import com.example.timerapp.model.RotationMode
+import com.example.timerapp.model.WallpaperPreset
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FullScreenSettingsPage(
     state: TimerUiState,
     onApplyTheme: (BackgroundThemePreset) -> Unit,
+    onApplyWallpaper: (WallpaperPreset) -> Unit,
     onPickImage: (Uri) -> Unit,
     onClearImage: () -> Unit,
     onUpdateAppearance: ((AppearanceSettings) -> AppearanceSettings) -> Unit,
@@ -388,6 +394,52 @@ fun FullScreenSettingsPage(
                 }
             }
 
+            Text("Minimalist Wallpapers (Auto-Accent)", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                DefaultPresets.minimalistWallpapers.forEach { wp ->
+                    val selected = appearance.styleType == BackgroundStyleType.WALLPAPER &&
+                        appearance.wallpaperId == wp.id
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onApplyWallpaper(wp) }
+                            .padding(4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 56.dp, height = 78.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(
+                                    width = if (selected) 2.5.dp else 1.dp,
+                                    color = if (selected) Color(wp.accentColorHex) else textColor.copy(alpha = 0.25f),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                        ) {
+                            Image(
+                                painter = painterResource(id = wallpaperDrawableId(wp.drawableName)),
+                                contentDescription = wp.name,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(5.dp)
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(wp.accentColorHex))
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(wp.name, color = textColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -404,17 +456,21 @@ fun FullScreenSettingsPage(
                 ) {
                     Icon(Icons.Rounded.Image, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Pick Custom Photo")
+                    Text("Custom Photo (Auto-Matches UI)")
                 }
-                if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE) {
+                if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE ||
+                    appearance.styleType == BackgroundStyleType.WALLPAPER
+                ) {
                     TextButton(onClick = onClearImage) {
-                        Text("Remove", color = accent, fontWeight = FontWeight.Bold)
+                        Text("Reset", color = accent, fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
-            if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE) {
-                Text("Photo Dimness: ${(appearance.imageDimAlpha * 100).toInt()}%", color = textColor, fontSize = 13.sp)
+            if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE ||
+                appearance.styleType == BackgroundStyleType.WALLPAPER
+            ) {
+                Text("Wallpaper Dimness: ${(appearance.imageDimAlpha * 100).toInt()}%", color = textColor, fontSize = 13.sp)
                 Slider(
                     value = appearance.imageDimAlpha,
                     onValueChange = { v -> onUpdateAppearance { it.copy(imageDimAlpha = v) } },
@@ -646,6 +702,38 @@ fun FullScreenSettingsPage(
                         Spacer(Modifier.height(4.dp))
                         Text(day.shortLabel.take(3), color = textColor.copy(alpha = 0.75f), fontSize = 10.sp)
                     }
+                }
+            }
+        }
+
+        // 5. Developer Credit
+        SettingsSectionCard(cardBg = cardBg) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(accent.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Code, contentDescription = null, tint = accent)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Built by Yahya",
+                        color = textColor,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        text = "Tock • Minimalist Desk Clock, Focus & Alarms • 100% Ad-Free",
+                        color = textColor.copy(alpha = 0.65f),
+                        fontSize = 12.sp
+                    )
                 }
             }
         }

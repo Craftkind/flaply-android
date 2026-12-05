@@ -8,6 +8,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,8 +28,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -45,6 +48,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,9 +58,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.example.timerapp.model.AppPage
 import com.example.timerapp.model.AppearanceSettings
 import com.example.timerapp.model.BackgroundStyleType
@@ -71,6 +80,7 @@ import com.example.timerapp.model.TimerPreset
 @Composable
 fun PresetsBottomSheet(
     mode: AppPage,
+    accentColor: Color,
     pomodoroPresets: List<PomodoroPreset>,
     selectedPomodoro: PomodoroPreset,
     timerPresets: List<TimerPreset>,
@@ -78,12 +88,15 @@ fun PresetsBottomSheet(
     onSelectPomodoro: (PomodoroPreset) -> Unit,
     onAddPomodoro: (name: String, focus: Int, shortBreak: Int, longBreak: Int, cycles: Int) -> Unit,
     onDeletePomodoro: (String) -> Unit,
+    onReorderPomodoro: (List<String>) -> Unit,
     onSelectTimer: (TimerPreset) -> Unit,
     onSetCustomTimer: (hours: Int, minutes: Int, seconds: Int, saveName: String?) -> Unit,
     onDeleteTimer: (String) -> Unit,
+    onReorderTimer: (List<String>) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val haptic = LocalHapticFeedback.current
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -103,43 +116,112 @@ fun PresetsBottomSheet(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
+                Text(
+                    text = "Saved presets sit first • Drag handle to reorder",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
-                pomodoroPresets.forEach { preset ->
-                    val selected = preset.id == selectedPomodoro.id
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                var draggedId by remember { mutableStateOf<String?>(null) }
+                var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pomodoroPresets.forEachIndexed { index, preset ->
+                        val selected = preset.id == selectedPomodoro.id
+                        val isDragging = draggedId == preset.id
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .zIndex(if (isDragging) 1f else 0f)
+                                .graphicsLayer {
+                                    translationY = if (isDragging) dragOffsetY else 0f
+                                    scaleX = if (isDragging) 1.02f else 1f
+                                    scaleY = if (isDragging) 1.02f else 1f
+                                }
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (selected) accentColor.copy(alpha = 0.22f)
+                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                )
+                                .border(
+                                    width = if (isDragging) 1.5.dp else 0.dp,
+                                    color = if (isDragging) accentColor else Color.Transparent,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable {
+                                    onSelectPomodoro(preset)
+                                    onDismiss()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Rounded.DragHandle,
+                                contentDescription = "Drag to reorder",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(end = 10.dp)
+                                    .pointerInput(preset.id, pomodoroPresets) {
+                                        val rowHeightPx = 156f
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                draggedId = preset.id
+                                                dragOffsetY = 0f
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            },
+                                            onDragEnd = {
+                                                draggedId = null
+                                                dragOffsetY = 0f
+                                            },
+                                            onDragCancel = {
+                                                draggedId = null
+                                                dragOffsetY = 0f
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                dragOffsetY += dragAmount.y
+                                                val currentIdx = pomodoroPresets.indexOfFirst { it.id == preset.id }
+                                                if (currentIdx >= 0) {
+                                                    if (dragOffsetY > rowHeightPx && currentIdx < pomodoroPresets.lastIndex) {
+                                                        val mutable = pomodoroPresets.toMutableList()
+                                                        val item = mutable.removeAt(currentIdx)
+                                                        mutable.add(currentIdx + 1, item)
+                                                        dragOffsetY -= rowHeightPx
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        onReorderPomodoro(mutable.map { it.id })
+                                                    } else if (dragOffsetY < -rowHeightPx && currentIdx > 0) {
+                                                        val mutable = pomodoroPresets.toMutableList()
+                                                        val item = mutable.removeAt(currentIdx)
+                                                        mutable.add(currentIdx - 1, item)
+                                                        dragOffsetY += rowHeightPx
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        onReorderPomodoro(mutable.map { it.id })
+                                                    }
+                                                }
+                                            }
+                                        )
+                                    }
                             )
-                            .clickable {
-                                onSelectPomodoro(preset)
-                                onDismiss()
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = preset.name,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp
+                                )
+                                Text(
+                                    text = "Focus ${preset.focusMinutes}m • Short ${preset.shortBreakMinutes}m • Long ${preset.longBreakMinutes}m (${preset.cyclesBeforeLongBreak}x)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = preset.name,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 16.sp
-                            )
-                            Text(
-                                text = "Focus ${preset.focusMinutes}m • Short ${preset.shortBreakMinutes}m • Long ${preset.longBreakMinutes}m (${preset.cyclesBeforeLongBreak}x)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        if (preset.isCustom) {
-                            IconButton(onClick = { onDeletePomodoro(preset.id) }) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete preset")
+                            if (preset.isCustom) {
+                                IconButton(onClick = { onDeletePomodoro(preset.id) }) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete preset")
+                                }
                             }
-                        }
-                        if (selected) {
-                            Icon(Icons.Rounded.Check, contentDescription = "Selected")
+                            if (selected) {
+                                Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = accentColor)
+                            }
                         }
                     }
                 }
@@ -147,6 +229,7 @@ fun PresetsBottomSheet(
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                 CustomPomodoroCreator(
+                    accentColor = accentColor,
                     onCreate = { name, focus, shortB, longB, cycles ->
                         onAddPomodoro(name, focus, shortB, longB, cycles)
                         onDismiss()
@@ -158,40 +241,120 @@ fun PresetsBottomSheet(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
+                Text(
+                    text = "Saved presets appear first • Drag handle to reorder",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                var draggedTimerId by remember { mutableStateOf<String?>(null) }
+                var dragTimerOffsetY by remember { mutableFloatStateOf(0f) }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     timerPresets.forEach { preset ->
                         val selected = preset.id == selectedTimer.id
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                onSelectTimer(preset)
-                                onDismiss()
-                            },
-                            label = { Text(preset.label) },
-                            trailingIcon = if (preset.isCustom) {
-                                {
-                                    Icon(
-                                        Icons.Rounded.DeleteOutline,
-                                        contentDescription = "Delete",
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .clickable { onDeleteTimer(preset.id) }
-                                    )
+                        val isDragging = draggedTimerId == preset.id
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .zIndex(if (isDragging) 1f else 0f)
+                                .graphicsLayer {
+                                    translationY = if (isDragging) dragTimerOffsetY else 0f
+                                    scaleX = if (isDragging) 1.02f else 1f
+                                    scaleY = if (isDragging) 1.02f else 1f
                                 }
-                            } else null
-                        )
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (selected) accentColor.copy(alpha = 0.22f)
+                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                )
+                                .border(
+                                    width = if (isDragging) 1.5.dp else 0.dp,
+                                    color = if (isDragging) accentColor else Color.Transparent,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable {
+                                    onSelectTimer(preset)
+                                    onDismiss()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Rounded.DragHandle,
+                                contentDescription = "Drag to reorder",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(end = 10.dp)
+                                    .pointerInput(preset.id, timerPresets) {
+                                        val rowHeightPx = 128f
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                draggedTimerId = preset.id
+                                                dragTimerOffsetY = 0f
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            },
+                                            onDragEnd = {
+                                                draggedTimerId = null
+                                                dragTimerOffsetY = 0f
+                                            },
+                                            onDragCancel = {
+                                                draggedTimerId = null
+                                                dragTimerOffsetY = 0f
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                dragTimerOffsetY += dragAmount.y
+                                                val currentIdx = timerPresets.indexOfFirst { it.id == preset.id }
+                                                if (currentIdx >= 0) {
+                                                    if (dragTimerOffsetY > rowHeightPx && currentIdx < timerPresets.lastIndex) {
+                                                        val mutable = timerPresets.toMutableList()
+                                                        val item = mutable.removeAt(currentIdx)
+                                                        mutable.add(currentIdx + 1, item)
+                                                        dragTimerOffsetY -= rowHeightPx
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        onReorderTimer(mutable.map { it.id })
+                                                    } else if (dragTimerOffsetY < -rowHeightPx && currentIdx > 0) {
+                                                        val mutable = timerPresets.toMutableList()
+                                                        val item = mutable.removeAt(currentIdx)
+                                                        mutable.add(currentIdx - 1, item)
+                                                        dragTimerOffsetY += rowHeightPx
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        onReorderTimer(mutable.map { it.id })
+                                                    }
+                                                }
+                                            }
+                                        )
+                                    }
+                            )
+                            Text(
+                                text = preset.label,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = TimerFormatter.formatDurationReadable(preset.durationSeconds),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(end = 6.dp)
+                            )
+                            if (preset.isCustom) {
+                                IconButton(onClick = { onDeleteTimer(preset.id) }) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete")
+                                }
+                            }
+                            if (selected) {
+                                Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = accentColor)
+                            }
+                        }
                     }
                 }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                 CustomTimerCreator(
+                    accentColor = accentColor,
                     onApply = { h, m, s, saveName ->
                         onSetCustomTimer(h, m, s, saveName)
                         onDismiss()
@@ -206,6 +369,7 @@ fun PresetsBottomSheet(
 
 @Composable
 private fun CustomPomodoroCreator(
+    accentColor: Color,
     onCreate: (String, Int, Int, Int, Int) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
@@ -214,7 +378,7 @@ private fun CustomPomodoroCreator(
     var longBreak by remember { mutableIntStateOf(15) }
     var cycles by remember { mutableIntStateOf(4) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             text = "Create Custom Pomodoro",
             style = MaterialTheme.typography.titleMedium,
@@ -227,24 +391,66 @@ private fun CustomPomodoroCreator(
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
-        StepperRow("Focus (min)", focus, 1..180) { focus = it }
-        StepperRow("Short break (min)", shortBreak, 1..60) { shortBreak = it }
-        StepperRow("Long break (min)", longBreak, 1..90) { longBreak = it }
-        StepperRow("Sessions per cycle", cycles, 1..10) { cycles = it }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            WheelRollerPicker(
+                label = "Focus",
+                value = focus,
+                range = 1..180,
+                accentColor = accentColor,
+                width = 74.dp,
+                padTwoDigits = false,
+                suffix = "m"
+            ) { focus = it }
+            WheelRollerPicker(
+                label = "Short",
+                value = shortBreak,
+                range = 1..60,
+                accentColor = accentColor,
+                width = 74.dp,
+                padTwoDigits = false,
+                suffix = "m"
+            ) { shortBreak = it }
+            WheelRollerPicker(
+                label = "Long",
+                value = longBreak,
+                range = 1..90,
+                accentColor = accentColor,
+                width = 74.dp,
+                padTwoDigits = false,
+                suffix = "m"
+            ) { longBreak = it }
+            WheelRollerPicker(
+                label = "Rounds",
+                value = cycles,
+                range = 1..10,
+                accentColor = accentColor,
+                width = 68.dp,
+                padTwoDigits = false,
+                suffix = "x"
+            ) { cycles = it }
+        }
 
         Button(
             onClick = { onCreate(name, focus, shortBreak, longBreak, cycles) },
+            colors = ButtonDefaults.buttonColors(
+                containerColor = accentColor,
+                contentColor = Color.Black
+            ),
             modifier = Modifier.fillMaxWidth()
         ) {
             Icon(Icons.Rounded.Add, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Save & Use Preset")
+            Text("Save & Use Preset", fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
 private fun CustomTimerCreator(
+    accentColor: Color,
     onApply: (Int, Int, Int, String?) -> Unit
 ) {
     var hours by remember { mutableIntStateOf(0) }
@@ -255,10 +461,10 @@ private fun CustomTimerCreator(
 
     Column(
         modifier = Modifier.animateContentSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Custom Duration",
+            text = "Roll Custom Duration",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold
         )
@@ -266,16 +472,16 @@ private fun CustomTimerCreator(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            CompactNumberStepper("Hours", hours, 0..23) { hours = it }
-            CompactNumberStepper("Minutes", minutes, 0..59) { minutes = it }
-            CompactNumberStepper("Seconds", seconds, 0..59) { seconds = it }
+            WheelRollerPicker("Hours", hours, 0..23, accentColor) { hours = it }
+            WheelRollerPicker("Minutes", minutes, 0..59, accentColor) { minutes = it }
+            WheelRollerPicker("Seconds", seconds, 0..59, accentColor) { seconds = it }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("Save to presets")
+            Text("Save to presets (appears first)")
             Switch(checked = saveAsPreset, onCheckedChange = { saveAsPreset = it })
         }
         if (saveAsPreset) {
@@ -296,72 +502,14 @@ private fun CustomTimerCreator(
                 onApply(hours, minutes, seconds, label)
             },
             enabled = total > 0,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = accentColor,
+                contentColor = Color.Black
+            ),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(if (saveAsPreset) "Save & Set Timer" else "Set Timer")
+            Text(if (saveAsPreset) "Save & Set Timer" else "Set Timer", fontWeight = FontWeight.Bold)
         }
-    }
-}
-
-@Composable
-private fun StepperRow(
-    label: String,
-    value: Int,
-    range: IntRange,
-    onChange: (Int) -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(label, modifier = Modifier.weight(1f))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(
-                onClick = { if (value > range.first) onChange(value - 1) },
-                modifier = Modifier.size(38.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
-            ) { Text("-") }
-            Text(
-                text = "$value",
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 14.dp)
-            )
-            OutlinedButton(
-                onClick = { if (value < range.last) onChange(value + 1) },
-                modifier = Modifier.size(38.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
-            ) { Text("+") }
-        }
-    }
-}
-
-@Composable
-private fun CompactNumberStepper(
-    label: String,
-    value: Int,
-    range: IntRange,
-    onChange: (Int) -> Unit
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelMedium)
-        Spacer(Modifier.height(4.dp))
-        OutlinedButton(
-            onClick = { onChange(if (value >= range.last) range.first else value + 1) },
-            modifier = Modifier.size(width = 64.dp, height = 34.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
-        ) { Text("+") }
-        Text(
-            text = TimerFormatter.formatTwoDigits(value),
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(vertical = 6.dp)
-        )
-        OutlinedButton(
-            onClick = { onChange(if (value <= range.first) range.last else value - 1) },
-            modifier = Modifier.size(width = 64.dp, height = 34.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
-        ) { Text("-") }
     }
 }
 

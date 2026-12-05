@@ -45,21 +45,23 @@ class SettingsRepository(private val context: Context) {
             .getOrDefault(AmbientSoundType.NONE)
 
         val imagePath = prefs.getString("custom_image_path", null)?.takeIf { File(it).exists() }
+        val wallpaperId = prefs.getString("wallpaper_id", null)
 
         return AppearanceSettings(
             selectedThemeId = prefs.getString("theme_id", "amoled_flip") ?: "amoled_flip",
-            styleType = if (styleType == BackgroundStyleType.CUSTOM_IMAGE && imagePath == null) {
-                BackgroundStyleType.SOLID
-            } else {
-                styleType
+            styleType = when {
+                styleType == BackgroundStyleType.CUSTOM_IMAGE && imagePath == null -> BackgroundStyleType.SOLID
+                styleType == BackgroundStyleType.WALLPAPER && wallpaperId == null -> BackgroundStyleType.SOLID
+                else -> styleType
             },
             customBgColorHex = prefs.getLong("bg_color", 0xFF000000),
             customBgSecondaryHex = prefs.getLong("bg_secondary", 0xFF0A0A0A),
             customCardColorHex = prefs.getLong("card_color", 0xFF141414),
             customDigitColorHex = prefs.getLong("digit_color", 0xFFF5F5F7),
             customAccentColorHex = prefs.getLong("accent_color", 0xFFFF6B4A),
+            wallpaperId = wallpaperId,
             customImagePath = imagePath,
-            imageDimAlpha = prefs.getFloat("image_dim", 0.45f),
+            imageDimAlpha = prefs.getFloat("image_dim", 0.40f),
             cardOpacity = prefs.getFloat("card_opacity", 1.0f),
             animateBackground = prefs.getBoolean("animate_bg", true),
             ambientOrbsEnabled = prefs.getBoolean("ambient_orbs", true),
@@ -95,6 +97,7 @@ class SettingsRepository(private val context: Context) {
             .putLong("card_color", settings.customCardColorHex)
             .putLong("digit_color", settings.customDigitColorHex)
             .putLong("accent_color", settings.customAccentColorHex)
+            .putString("wallpaper_id", settings.wallpaperId)
             .putString("custom_image_path", settings.customImagePath)
             .putFloat("image_dim", settings.imageDimAlpha)
             .putFloat("card_opacity", settings.cardOpacity)
@@ -357,9 +360,65 @@ class SettingsRepository(private val context: Context) {
         return runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
     }
 
-    fun getAllPomodoroPresets(): List<PomodoroPreset> =
-        DefaultPresets.pomodoroPresets + loadCustomPomodoroPresets()
+    fun getAllPomodoroPresets(): List<PomodoroPreset> {
+        val base = loadCustomPomodoroPresets().reversed() + DefaultPresets.pomodoroPresets
+        return applyOrder(base, loadOrderList("pomo_preset_order")) { it.id }
+    }
 
-    fun getAllTimerPresets(): List<TimerPreset> =
-        DefaultPresets.timerPresets + loadCustomTimerPresets()
+    fun getAllTimerPresets(): List<TimerPreset> {
+        val base = loadCustomTimerPresets().reversed() + DefaultPresets.timerPresets
+        return applyOrder(base, loadOrderList("timer_preset_order")) { it.id }
+    }
+
+    fun savePomodoroPresetOrder(ids: List<String>) {
+        saveOrderList("pomo_preset_order", ids)
+    }
+
+    fun saveTimerPresetOrder(ids: List<String>) {
+        saveOrderList("timer_preset_order", ids)
+    }
+
+    fun prependToPomodoroOrder(id: String) {
+        val current = getAllPomodoroPresets().map { it.id }.filterNot { it == id }
+        savePomodoroPresetOrder(listOf(id) + current)
+    }
+
+    fun prependToTimerOrder(id: String) {
+        val current = getAllTimerPresets().map { it.id }.filterNot { it == id }
+        saveTimerPresetOrder(listOf(id) + current)
+    }
+
+    private fun loadOrderList(key: String): List<String> {
+        val raw = prefs.getString(key, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { idx -> arr.getString(idx) }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun saveOrderList(key: String, ids: List<String>) {
+        val arr = JSONArray()
+        ids.forEach { arr.put(it) }
+        prefs.edit().putString(key, arr.toString()).apply()
+    }
+
+    private fun <T> applyOrder(items: List<T>, savedOrder: List<String>, idOf: (T) -> String): List<T> {
+        if (savedOrder.isEmpty()) return items
+        val byId = items.associateBy(idOf)
+        val ordered = mutableListOf<T>()
+        val seen = HashSet<String>()
+        savedOrder.forEach { id ->
+            val item = byId[id]
+            if (item != null && seen.add(id)) {
+                ordered.add(item)
+            }
+        }
+        items.forEach { item ->
+            val id = idOf(item)
+            if (seen.add(id)) {
+                ordered.add(item)
+            }
+        }
+        return ordered
+    }
 }
