@@ -302,7 +302,8 @@ fun FlipClockBoard(
     onRightCardLongPress: (() -> Unit)? = null,
     leftBottomCenterHint: String = "",
     rightBottomCenterHint: String = "",
-    rightBottomHintExtraInset: Dp = 0.dp
+    rightBottomHintExtraInset: Dp = 0.dp,
+    showLabels: Boolean = true
 ) {
     val cardColor by animateColorAsState(
         targetValue = appearance.cardColor.copy(alpha = appearance.cardOpacity),
@@ -386,6 +387,7 @@ fun FlipClockBoard(
                     isFinished = isFinished,
                     onFlipStarted = onDigitFlip,
                     onTapCard = onLeftCardTap,
+                    showLabels = showLabels,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -411,6 +413,7 @@ fun FlipClockBoard(
                     onTapCard = onRightCardTap,
                     onLongPressCard = onRightCardLongPress,
                     bottomHintExtraInset = rightBottomHintExtraInset,
+                    showLabels = showLabels,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -440,6 +443,7 @@ fun FlipClockBoard(
                     isFinished = isFinished,
                     onFlipStarted = onDigitFlip,
                     onTapCard = onLeftCardTap,
+                    showLabels = showLabels,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -464,6 +468,7 @@ fun FlipClockBoard(
                     onTapCard = onRightCardTap,
                     onLongPressCard = onRightCardLongPress,
                     bottomHintExtraInset = rightBottomHintExtraInset,
+                    showLabels = showLabels,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -499,6 +504,7 @@ fun FlipCard(
     onTapCard: (() -> Unit)? = null,
     onLongPressCard: (() -> Unit)? = null,
     bottomHintExtraInset: Dp = 0.dp,
+    showLabels: Boolean = true,
     cornerRadius: Dp = 22.dp
 ) {
     val scope = rememberCoroutineScope()
@@ -606,6 +612,14 @@ fun FlipCard(
         targetValue = ringProgress ?: 0f,
         animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         label = "wrappedProgress"
+    )
+    val labelsAlpha by animateFloatAsState(
+        targetValue = if (showLabels) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = if (showLabels) 220 else 360,
+            easing = FastOutSlowInEasing
+        ),
+        label = "cardLabelsAlpha"
     )
 
     val effCardColor = when (visualStyle) {
@@ -1092,6 +1106,7 @@ fun FlipCard(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
+                    .graphicsLayer { alpha = labelsAlpha }
                     .padding(horizontal = cornerPadding, vertical = cornerPadding * 0.72f),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1127,6 +1142,7 @@ fun FlipCard(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .graphicsLayer { alpha = labelsAlpha }
                     .padding(
                         start = cornerPadding,
                         end = cornerPadding,
@@ -1144,7 +1160,11 @@ fun FlipCard(
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = if (bottomCenterHint.isEmpty()) Modifier.weight(1f) else Modifier
+                        modifier = if (bottomCenterHint.isEmpty()) {
+                            Modifier.weight(1f)
+                        } else {
+                            Modifier.weight(0.6f, fill = false)
+                        }
                     )
                 }
                 if (bottomCenterHint.isNotEmpty()) {
@@ -1155,7 +1175,11 @@ fun FlipCard(
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        textAlign = if (bottomLeftText.isEmpty() && bottomRightText.isEmpty()) TextAlign.Center else TextAlign.Start,
+                        textAlign = when {
+                            bottomLeftText.isEmpty() && bottomRightText.isEmpty() -> TextAlign.Center
+                            bottomRightText.isEmpty() -> TextAlign.End
+                            else -> TextAlign.Start
+                        },
                         modifier = Modifier.weight(1f)
                     )
                 } else if (bottomLeftText.isEmpty()) {

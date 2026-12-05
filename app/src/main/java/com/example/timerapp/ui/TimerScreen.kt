@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -57,6 +56,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -67,11 +67,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -83,6 +84,7 @@ import com.example.timerapp.model.PomodoroPreset
 import com.example.timerapp.model.TimerFormatter
 import com.example.timerapp.model.TimerPreset
 import com.example.timerapp.model.TimerRunState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 
@@ -237,10 +239,6 @@ fun TimerScreen(
                                 performTapHaptic()
                                 viewModel.skipPomodoroPhase()
                             },
-                            onOpenPresets = {
-                                performTapHaptic()
-                                showPomodoroPresetsSheet = true
-                            },
                             onOpenTagAndSound = {
                                 performTapHaptic()
                                 showAudioAndTagSheet = true
@@ -277,10 +275,6 @@ fun TimerScreen(
                                 viewModel.selectTimerPreset(it)
                             },
                             onReorderPresets = viewModel::reorderTimerPresets,
-                            onOpenPresets = {
-                                performTapHaptic()
-                                showTimerPresetsSheet = true
-                            },
                             onReset = {
                                 performTapHaptic()
                                 viewModel.resetTimer()
@@ -516,7 +510,6 @@ private fun FullScreenPomodoroPage(
     onReorderPresets: (List<String>) -> Unit,
     onReset: () -> Unit,
     onSkipPhase: () -> Unit,
-    onOpenPresets: () -> Unit,
     onOpenTagAndSound: () -> Unit,
     onOpenHelp: () -> Unit
 ) {
@@ -528,6 +521,9 @@ private fun FullScreenPomodoroPage(
     ) {
         state.pomodoroFlipDisplay()
     }
+
+    val isRunning = state.pomodoro.runState == TimerRunState.RUNNING
+    val (showCardLabels, revealCardLabels) = rememberAutoHideLabels(isRunning = isRunning)
 
     val leftHint = when (state.pomodoro.runState) {
         TimerRunState.RUNNING, TimerRunState.PAUSED -> "Tap min to reset"
@@ -546,10 +542,13 @@ private fun FullScreenPomodoroPage(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .touchToReveal(enabled = isRunning, onTouch = revealCardLabels)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onToggleControls
+                onClick = {
+                    if (isRunning) revealCardLabels() else onToggleControls()
+                }
             )
             .safeDrawingPadding()
             .padding(horizontal = 18.dp, vertical = 14.dp)
@@ -567,26 +566,8 @@ private fun FullScreenPomodoroPage(
             leftBottomCenterHint = leftHint,
             rightBottomCenterHint = hintText,
             rightBottomHintExtraInset = if (showBottomControls) 34.dp else 0.dp,
+            showLabels = showCardLabels,
             modifier = Modifier.fillMaxSize()
-        )
-
-        // Compact floating preset pill — zero vertical squeeze on the full-screen clock
-        val presetAlpha by animateFloatAsState(
-            targetValue = if (state.pomodoro.runState == TimerRunState.RUNNING) 0.72f else 0.96f,
-            animationSpec = tween(250),
-            label = "pomoPresetPillAlpha"
-        )
-        ActivePresetPill(
-            label = state.pomodoro.selectedPreset.name,
-            accentColor = state.appearance.accentColor,
-            cardColor = state.appearance.cardColor,
-            textColor = state.appearance.digitColor,
-            onClick = onOpenPresets,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 4.dp)
-                .widthIn(max = 190.dp)
-                .graphicsLayer { alpha = presetAlpha }
         )
 
         AnimatedVisibility(
@@ -678,7 +659,6 @@ private fun FullScreenTimerPage(
     onLongPressPresets: () -> Unit,
     onSelectPreset: (TimerPreset) -> Unit,
     onReorderPresets: (List<String>) -> Unit,
-    onOpenPresets: () -> Unit,
     onReset: () -> Unit
 ) {
     val display = remember(
@@ -688,6 +668,9 @@ private fun FullScreenTimerPage(
     ) {
         state.timerFlipDisplay()
     }
+
+    val isRunning = state.timer.runState == TimerRunState.RUNNING
+    val (showCardLabels, revealCardLabels) = rememberAutoHideLabels(isRunning = isRunning)
 
     val leftHint = when (state.timer.runState) {
         TimerRunState.RUNNING, TimerRunState.PAUSED -> "Tap min to reset"
@@ -703,10 +686,13 @@ private fun FullScreenTimerPage(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .touchToReveal(enabled = isRunning, onTouch = revealCardLabels)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onToggleControls
+                onClick = {
+                    if (isRunning) revealCardLabels() else onToggleControls()
+                }
             )
             .safeDrawingPadding()
             .padding(horizontal = 18.dp, vertical = 14.dp)
@@ -724,25 +710,8 @@ private fun FullScreenTimerPage(
             leftBottomCenterHint = leftHint,
             rightBottomCenterHint = hintText,
             rightBottomHintExtraInset = if (showIdleChips) 34.dp else 0.dp,
+            showLabels = showCardLabels,
             modifier = Modifier.fillMaxSize()
-        )
-
-        val presetAlpha by animateFloatAsState(
-            targetValue = if (state.timer.runState == TimerRunState.RUNNING) 0.72f else 0.96f,
-            animationSpec = tween(250),
-            label = "timerPresetPillAlpha"
-        )
-        ActivePresetPill(
-            label = state.timer.selectedPreset.label,
-            accentColor = state.appearance.accentColor,
-            cardColor = state.appearance.cardColor,
-            textColor = state.appearance.digitColor,
-            onClick = onOpenPresets,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 4.dp)
-                .widthIn(max = 190.dp)
-                .graphicsLayer { alpha = presetAlpha }
         )
 
         AnimatedVisibility(
@@ -802,40 +771,46 @@ private fun FocusTagChip(
     }
 }
 
-@Composable
-private fun ActivePresetPill(
-    label: String,
-    accentColor: Color,
-    cardColor: Color,
-    textColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(cardColor.copy(alpha = 0.78f))
-            .border(1.dp, accentColor.copy(alpha = 0.34f), RoundedCornerShape(50))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(accentColor)
-        )
-        Spacer(Modifier.width(5.dp))
-        Text(
-            text = label,
-            color = textColor,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+private fun Modifier.touchToReveal(
+    enabled: Boolean,
+    onTouch: () -> Unit
+): Modifier = if (!enabled) {
+    this
+} else {
+    pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.changes.any { it.changedToDownIgnoreConsumed() }) {
+                    onTouch()
+                }
+            }
+        }
     }
+}
+
+@Composable
+private fun rememberAutoHideLabels(isRunning: Boolean): Pair<Boolean, () -> Unit> {
+    var revealPulse by remember { mutableIntStateOf(0) }
+    var visibleWhileRunning by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isRunning, revealPulse) {
+        if (!isRunning) {
+            revealPulse = 0
+            visibleWhileRunning = false
+            return@LaunchedEffect
+        }
+        if (revealPulse > 0) {
+            visibleWhileRunning = true
+            delay(3500L)
+            visibleWhileRunning = false
+        } else {
+            visibleWhileRunning = false
+        }
+    }
+
+    val showLabels = !isRunning || visibleWhileRunning
+    return showLabels to { revealPulse++ }
 }
 
 @Composable

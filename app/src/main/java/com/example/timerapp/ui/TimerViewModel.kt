@@ -104,10 +104,10 @@ data class TimerUiState(
             PomodoroPhase.SHORT_BREAK -> "QUICK BREATHER"
             PomodoroPhase.LONG_BREAK -> "LONG RECHARGE"
         }
-        val statusLabel = when (pomodoro.runState) {
-            TimerRunState.IDLE -> "READY"
-            TimerRunState.RUNNING -> focusTag.uppercase(Locale.getDefault())
-            TimerRunState.PAUSED -> "PAUSED"
+        val topLeft = when (pomodoro.runState) {
+            TimerRunState.IDLE -> phaseTitle
+            TimerRunState.RUNNING -> "$phaseTitle · ${focusTag.uppercase(Locale.getDefault())}"
+            TimerRunState.PAUSED -> "$phaseTitle · PAUSED"
             TimerRunState.FINISHED -> "DONE!"
         }
         val bottomRight = if (extraSec.isNotEmpty()) {
@@ -118,9 +118,9 @@ data class TimerUiState(
         return FlipClockDisplay(
             leftDigits = left,
             rightDigits = right,
-            topLeftText = phaseTitle,
+            topLeftText = topLeft,
             topRightText = "Round ${pomodoro.cycleIndex}/${pomodoro.selectedPreset.cyclesBeforeLongBreak}",
-            bottomLeftText = statusLabel,
+            bottomLeftText = pomodoro.selectedPreset.name,
             bottomRightText = bottomRight
         )
     }
@@ -134,8 +134,8 @@ data class TimerUiState(
         } else {
             TimerFormatter.formatDurationReadable(timer.totalSeconds.toInt())
         }
-        val statusLabel = when (timer.runState) {
-            TimerRunState.IDLE -> "READY"
+        val topLeft = when (timer.runState) {
+            TimerRunState.IDLE -> "TIMER"
             TimerRunState.RUNNING -> "TICKING"
             TimerRunState.PAUSED -> "PAUSED"
             TimerRunState.FINISHED -> "TIME'S UP!"
@@ -143,9 +143,9 @@ data class TimerUiState(
         return FlipClockDisplay(
             leftDigits = left,
             rightDigits = right,
-            topLeftText = "TIMER",
+            topLeftText = topLeft,
             topRightText = endTimeText,
-            bottomLeftText = statusLabel,
+            bottomLeftText = timer.selectedPreset.label,
             bottomRightText = extraSec
         )
     }
