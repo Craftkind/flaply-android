@@ -32,20 +32,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.material.icons.rounded.Tag
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -234,10 +233,6 @@ fun TimerScreen(
                                 performTapHaptic()
                                 viewModel.resetPomodoro()
                             },
-                            onAddOneMinute = {
-                                performTapHaptic()
-                                viewModel.addOneMinutePomodoro()
-                            },
                             onSkipPhase = {
                                 performTapHaptic()
                                 viewModel.skipPomodoroPhase()
@@ -261,6 +256,7 @@ fun TimerScreen(
                         FullScreenTimerPage(
                             state = state,
                             onDigitFlip = viewModel::onDigitFlip,
+                            onToggleControls = viewModel::toggleControlsVisibility,
                             onToggleStartPause = {
                                 performTapHaptic()
                                 when (state.timer.runState) {
@@ -288,10 +284,6 @@ fun TimerScreen(
                             onReset = {
                                 performTapHaptic()
                                 viewModel.resetTimer()
-                            },
-                            onAddOneMinute = {
-                                performTapHaptic()
-                                viewModel.addOneMinuteTimer()
                             }
                         )
                     }
@@ -523,7 +515,6 @@ private fun FullScreenPomodoroPage(
     onSelectPreset: (PomodoroPreset) -> Unit,
     onReorderPresets: (List<String>) -> Unit,
     onReset: () -> Unit,
-    onAddOneMinute: () -> Unit,
     onSkipPhase: () -> Unit,
     onOpenPresets: () -> Unit,
     onOpenTagAndSound: () -> Unit,
@@ -547,8 +538,12 @@ private fun FullScreenPomodoroPage(
         TimerRunState.PAUSED -> "Tap sec to resume • Hold presets"
         else -> ""
     }
+    val showBottomControls = state.controlsVisible && (
+        state.pomodoro.runState == TimerRunState.IDLE ||
+            state.pomodoro.runState == TimerRunState.PAUSED
+        )
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .clickable(
@@ -557,88 +552,8 @@ private fun FullScreenPomodoroPage(
                 onClick = onToggleControls
             )
             .safeDrawingPadding()
-            .padding(horizontal = 18.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.SpaceBetween
+            .padding(horizontal = 18.dp, vertical = 14.dp)
     ) {
-        AnimatedVisibility(
-            visible = state.controlsVisible || state.pomodoro.runState == TimerRunState.FINISHED,
-            enter = fadeIn(tween(220)),
-            exit = fadeOut(tween(200))
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(state.appearance.cardColor.copy(alpha = 0.85f))
-                        .border(1.dp, state.appearance.digitColor.copy(alpha = 0.1f), RoundedCornerShape(50))
-                        .clickable(onClick = onOpenTagAndSound)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Rounded.Tag,
-                        contentDescription = null,
-                        tint = state.appearance.accentColor,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        text = state.focusTag,
-                        color = state.appearance.digitColor,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                }
-
-                ActivePresetPill(
-                    label = state.pomodoro.selectedPreset.name,
-                    accentColor = state.appearance.accentColor,
-                    cardColor = state.appearance.cardColor,
-                    textColor = state.appearance.digitColor,
-                    onClick = onOpenPresets,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-
-                Spacer(Modifier.weight(1f))
-
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    IconButton(
-                        onClick = onOpenHelp,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(state.appearance.cardColor.copy(alpha = 0.85f))
-                    ) {
-                        Icon(
-                            Icons.Rounded.Info,
-                            contentDescription = "How Pomodoro works",
-                            tint = state.appearance.digitColor,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onOpenPresets,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(state.appearance.cardColor.copy(alpha = 0.85f))
-                    ) {
-                        Icon(
-                            Icons.Rounded.Tune,
-                            contentDescription = "Pomodoro presets",
-                            tint = state.appearance.digitColor,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-        }
-
         FlipClockBoard(
             display = display,
             appearance = state.appearance,
@@ -651,64 +566,102 @@ private fun FullScreenPomodoroPage(
             onRightCardLongPress = onLongPressPresets,
             leftBottomCenterHint = leftHint,
             rightBottomCenterHint = hintText,
+            rightBottomHintExtraInset = if (showBottomControls) 34.dp else 0.dp,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Compact floating preset pill — zero vertical squeeze on the full-screen clock
+        val presetAlpha by animateFloatAsState(
+            targetValue = if (state.pomodoro.runState == TimerRunState.RUNNING) 0.72f else 0.96f,
+            animationSpec = tween(250),
+            label = "pomoPresetPillAlpha"
+        )
+        ActivePresetPill(
+            label = state.pomodoro.selectedPreset.name,
+            accentColor = state.appearance.accentColor,
+            cardColor = state.appearance.cardColor,
+            textColor = state.appearance.digitColor,
+            onClick = onOpenPresets,
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .padding(vertical = 8.dp)
+                .align(Alignment.TopCenter)
+                .padding(top = 4.dp)
+                .widthIn(max = 190.dp)
+                .graphicsLayer { alpha = presetAlpha }
         )
 
         AnimatedVisibility(
-            visible = state.controlsVisible && state.pomodoro.runState != TimerRunState.RUNNING,
+            visible = showBottomControls,
             enter = fadeIn(tween(240)) + slideInVertically { it / 2 },
-            exit = fadeOut(tween(200)) + slideOutVertically { it / 2 }
+            exit = fadeOut(tween(200)) + slideOutVertically { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 2.dp)
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (state.pomodoro.runState == TimerRunState.IDLE) {
-                    DraggablePresetChipRow(
-                        items = state.pomodoro.presets,
-                        idOf = { it.id },
-                        labelOf = { it.name },
-                        selectedId = state.pomodoro.selectedPreset.id,
+            if (state.pomodoro.runState == TimerRunState.IDLE) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FocusTagChip(
+                        tag = state.focusTag,
                         accentColor = state.appearance.accentColor,
                         cardColor = state.appearance.cardColor,
                         textColor = state.appearance.digitColor,
-                        onSelect = onSelectPreset,
-                        onReorder = onReorderPresets
+                        onClick = onOpenTagAndSound
                     )
-                }
-
-                if (state.pomodoro.runState == TimerRunState.PAUSED) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Box(modifier = Modifier.weight(1f)) {
+                        DraggablePresetChipRow(
+                            items = state.pomodoro.presets,
+                            idOf = { it.id },
+                            labelOf = { it.name },
+                            selectedId = state.pomodoro.selectedPreset.id,
+                            accentColor = state.appearance.accentColor,
+                            cardColor = state.appearance.cardColor,
+                            textColor = state.appearance.digitColor,
+                            onSelect = onSelectPreset,
+                            onReorder = onReorderPresets
+                        )
+                    }
+                    IconButton(
+                        onClick = onOpenHelp,
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(state.appearance.cardColor.copy(alpha = 0.85f))
+                            .border(1.dp, state.appearance.digitColor.copy(alpha = 0.12f), CircleShape)
                     ) {
-                        FilledTonalButton(
-                            onClick = onAddOneMinute,
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = state.appearance.cardColor.copy(alpha = 0.85f),
-                                contentColor = state.appearance.digitColor
-                            ),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text("1m", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        FilledTonalButton(
-                            onClick = onSkipPhase,
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = state.appearance.cardColor.copy(alpha = 0.85f),
-                                contentColor = state.appearance.digitColor
-                            ),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                        ) {
-                            Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Skip", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
+                        Icon(
+                            Icons.Rounded.Info,
+                            contentDescription = "How Pomodoro works",
+                            tint = state.appearance.digitColor,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            } else if (state.pomodoro.runState == TimerRunState.PAUSED) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FocusTagChip(
+                        tag = state.focusTag,
+                        accentColor = state.appearance.accentColor,
+                        cardColor = state.appearance.cardColor,
+                        textColor = state.appearance.digitColor,
+                        onClick = onOpenTagAndSound
+                    )
+                    FilledTonalButton(
+                        onClick = onSkipPhase,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = state.appearance.cardColor.copy(alpha = 0.88f),
+                            contentColor = state.appearance.digitColor
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Skip", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -720,13 +673,13 @@ private fun FullScreenPomodoroPage(
 private fun FullScreenTimerPage(
     state: TimerUiState,
     onDigitFlip: () -> Unit,
+    onToggleControls: () -> Unit,
     onToggleStartPause: () -> Unit,
     onLongPressPresets: () -> Unit,
     onSelectPreset: (TimerPreset) -> Unit,
     onReorderPresets: (List<String>) -> Unit,
     onOpenPresets: () -> Unit,
-    onReset: () -> Unit,
-    onAddOneMinute: () -> Unit
+    onReset: () -> Unit
 ) {
     val display = remember(
         state.timer,
@@ -745,44 +698,19 @@ private fun FullScreenTimerPage(
         TimerRunState.PAUSED -> "Tap sec to resume • Hold presets"
         else -> ""
     }
+    val showIdleChips = state.controlsVisible && state.timer.runState == TimerRunState.IDLE
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .safeDrawingPadding()
-            .padding(horizontal = 18.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ActivePresetPill(
-                label = state.timer.selectedPreset.label,
-                accentColor = state.appearance.accentColor,
-                cardColor = state.appearance.cardColor,
-                textColor = state.appearance.digitColor,
-                onClick = onOpenPresets
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onToggleControls
             )
-
-            IconButton(
-                onClick = onOpenPresets,
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(state.appearance.cardColor.copy(alpha = 0.85f))
-                    .border(1.dp, state.appearance.digitColor.copy(alpha = 0.1f), CircleShape)
-            ) {
-                Icon(
-                    Icons.Rounded.Tune,
-                    contentDescription = "Presets",
-                    tint = state.appearance.digitColor,
-                    modifier = Modifier.size(17.dp)
-                )
-            }
-        }
-
+            .safeDrawingPadding()
+            .padding(horizontal = 18.dp, vertical = 14.dp)
+    ) {
         FlipClockBoard(
             display = display,
             appearance = state.appearance,
@@ -795,48 +723,82 @@ private fun FullScreenTimerPage(
             onRightCardLongPress = onLongPressPresets,
             leftBottomCenterHint = leftHint,
             rightBottomCenterHint = hintText,
+            rightBottomHintExtraInset = if (showIdleChips) 34.dp else 0.dp,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        val presetAlpha by animateFloatAsState(
+            targetValue = if (state.timer.runState == TimerRunState.RUNNING) 0.72f else 0.96f,
+            animationSpec = tween(250),
+            label = "timerPresetPillAlpha"
+        )
+        ActivePresetPill(
+            label = state.timer.selectedPreset.label,
+            accentColor = state.appearance.accentColor,
+            cardColor = state.appearance.cardColor,
+            textColor = state.appearance.digitColor,
+            onClick = onOpenPresets,
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .padding(vertical = 8.dp)
+                .align(Alignment.TopCenter)
+                .padding(top = 4.dp)
+                .widthIn(max = 190.dp)
+                .graphicsLayer { alpha = presetAlpha }
         )
 
         AnimatedVisibility(
-            visible = state.timer.runState != TimerRunState.RUNNING,
+            visible = showIdleChips,
             enter = fadeIn(tween(220)) + slideInVertically { it / 2 },
-            exit = fadeOut(tween(180)) + slideOutVertically { it / 2 }
+            exit = fadeOut(tween(180)) + slideOutVertically { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 2.dp)
         ) {
-            if (state.timer.runState == TimerRunState.IDLE) {
-                DraggablePresetChipRow(
-                    items = state.timer.presets,
-                    idOf = { it.id },
-                    labelOf = { it.label },
-                    selectedId = state.timer.selectedPreset.id,
-                    accentColor = state.appearance.accentColor,
-                    cardColor = state.appearance.cardColor,
-                    textColor = state.appearance.digitColor,
-                    onSelect = onSelectPreset,
-                    onReorder = onReorderPresets
-                )
-            } else if (state.timer.runState == TimerRunState.PAUSED) {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    FilledTonalButton(
-                        onClick = onAddOneMinute,
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = state.appearance.cardColor.copy(alpha = 0.88f),
-                            contentColor = state.appearance.digitColor
-                        ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text("1m", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
+            DraggablePresetChipRow(
+                items = state.timer.presets,
+                idOf = { it.id },
+                labelOf = { it.label },
+                selectedId = state.timer.selectedPreset.id,
+                accentColor = state.appearance.accentColor,
+                cardColor = state.appearance.cardColor,
+                textColor = state.appearance.digitColor,
+                onSelect = onSelectPreset,
+                onReorder = onReorderPresets
+            )
         }
+    }
+}
+
+@Composable
+private fun FocusTagChip(
+    tag: String,
+    accentColor: Color,
+    cardColor: Color,
+    textColor: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(cardColor.copy(alpha = 0.86f))
+            .border(1.dp, textColor.copy(alpha = 0.12f), RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            Icons.Rounded.Tag,
+            contentDescription = null,
+            tint = accentColor,
+            modifier = Modifier.size(13.dp)
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = tag,
+            color = textColor,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
     }
 }
 
@@ -852,24 +814,24 @@ private fun ActivePresetPill(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(50))
-            .background(cardColor.copy(alpha = 0.86f))
-            .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(50))
+            .background(cardColor.copy(alpha = 0.78f))
+            .border(1.dp, accentColor.copy(alpha = 0.34f), RoundedCornerShape(50))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(7.dp)
+                .size(6.dp)
                 .clip(CircleShape)
                 .background(accentColor)
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(5.dp))
         Text(
             text = label,
             color = textColor,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

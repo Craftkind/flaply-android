@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -113,8 +114,8 @@ private val BottomHalfShape = GenericShape { size, _ ->
     addRect(Rect(0f, size.height * 0.5f, size.width, size.height))
 }
 
-private val FlipEasing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
-private val AirDropEasing = CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f)
+private val FlipEasing = CubicBezierEasing(0.36f, 0.04f, 0.20f, 1.0f)
+private val AirDropEasing = CubicBezierEasing(0.14f, 0.88f, 0.28f, 1.0f)
 
 @Composable
 fun AnimatedBackgroundLayer(
@@ -300,7 +301,8 @@ fun FlipClockBoard(
     onRightCardTap: (() -> Unit)? = null,
     onRightCardLongPress: (() -> Unit)? = null,
     leftBottomCenterHint: String = "",
-    rightBottomCenterHint: String = ""
+    rightBottomCenterHint: String = "",
+    rightBottomHintExtraInset: Dp = 0.dp
 ) {
     val cardColor by animateColorAsState(
         targetValue = appearance.cardColor.copy(alpha = appearance.cardOpacity),
@@ -408,6 +410,7 @@ fun FlipClockBoard(
                     onFlipStarted = onDigitFlip,
                     onTapCard = onRightCardTap,
                     onLongPressCard = onRightCardLongPress,
+                    bottomHintExtraInset = rightBottomHintExtraInset,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -460,6 +463,7 @@ fun FlipClockBoard(
                     onFlipStarted = onDigitFlip,
                     onTapCard = onRightCardTap,
                     onLongPressCard = onRightCardLongPress,
+                    bottomHintExtraInset = rightBottomHintExtraInset,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -494,6 +498,7 @@ fun FlipCard(
     ringProgress: Float? = null,
     onTapCard: (() -> Unit)? = null,
     onLongPressCard: (() -> Unit)? = null,
+    bottomHintExtraInset: Dp = 0.dp,
     cornerRadius: Dp = 22.dp
 ) {
     val scope = rememberCoroutineScope()
@@ -502,25 +507,52 @@ fun FlipCard(
     val flipAnim = remember { Animatable(1f) }
     val eInkRefresh = remember { Animatable(0f) }
 
-    // Apple AirDrop-style expanding glow wave + elastic scale swell
-    val airDropWave = remember { Animatable(0f) }
+    // Dual-channel Apple AirDrop-style luminous wave + elastic 3D spring physics
+    val pulseA = remember { Animatable(0f) }
+    val pulseB = remember { Animatable(0f) }
+    var useChannelA by remember { mutableStateOf(true) }
     val airDropScale = remember { Animatable(1f) }
+    val airDropTilt = remember { Animatable(0f) }
+    val holdProgress = remember { Animatable(0f) }
 
-    fun fireAirDropPulse() {
+    fun fireAirDropPulse(isLongPressBurst: Boolean = false) {
+        val channel = if (useChannelA) pulseA else pulseB
+        useChannelA = !useChannelA
         scope.launch {
-            airDropWave.snapTo(0.01f)
-            airDropWave.animateTo(
+            channel.snapTo(0.001f)
+            channel.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 680, easing = AirDropEasing)
+                animationSpec = tween(
+                    durationMillis = if (isLongPressBurst) 920 else 820,
+                    easing = AirDropEasing
+                )
             )
-            airDropWave.snapTo(0f)
+            channel.snapTo(0f)
         }
         scope.launch {
-            airDropScale.snapTo(1f)
-            airDropScale.animateTo(1.032f, tween(130, easing = FastOutSlowInEasing))
             airDropScale.animateTo(
-                1f,
-                spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)
+                targetValue = if (isLongPressBurst) 1.036f else 1.026f,
+                animationSpec = tween(115, easing = FastOutSlowInEasing)
+            )
+            airDropScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = 0.58f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        }
+        scope.launch {
+            airDropTilt.animateTo(
+                targetValue = if (isLongPressBurst) 2.2f else 1.5f,
+                animationSpec = tween(120, easing = FastOutSlowInEasing)
+            )
+            airDropTilt.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(
+                    dampingRatio = 0.62f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
             )
         }
     }
@@ -548,19 +580,27 @@ fun FlipCard(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed && (onTapCard != null || onLongPressCard != null)) 0.962f else 1f,
+        targetValue = if (pressed && (onTapCard != null || onLongPressCard != null)) 0.968f else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
+            dampingRatio = 0.72f,
+            stiffness = Spring.StiffnessMedium
         ),
         label = "cardSpringScale"
     )
-    // Anticipatory AirDrop hold glow that swells while long-pressing
-    val holdGlow by animateFloatAsState(
-        targetValue = if (pressed && onLongPressCard != null) 1f else 0f,
-        animationSpec = tween(durationMillis = if (pressed) 420 else 200, easing = FastOutSlowInEasing),
-        label = "holdAirDropAura"
-    )
+    // Smooth, interruptible charging aura while long-pressing Seconds
+    LaunchedEffect(pressed, onLongPressCard != null) {
+        if (pressed && onLongPressCard != null) {
+            holdProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 480, easing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f))
+            )
+        } else if (holdProgress.value > 0f) {
+            holdProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+            )
+        }
+    }
 
     val animatedRing by animateFloatAsState(
         targetValue = ringProgress ?: 0f,
@@ -659,13 +699,14 @@ fun FlipCard(
             indication = null,
             onClick = {
                 if (onTapCard != null) {
-                    fireAirDropPulse()
+                    fireAirDropPulse(isLongPressBurst = false)
                     onTapCard()
                 }
             },
             onLongClick = {
                 if (onLongPressCard != null) {
-                    fireAirDropPulse()
+                    scope.launch { holdProgress.snapTo(0f) }
+                    fireAirDropPulse(isLongPressBurst = true)
                     onLongPressCard()
                 }
             }
@@ -674,12 +715,15 @@ fun FlipCard(
         Modifier
     }
 
+    val localDensity = LocalDensity.current
     BoxWithConstraints(
         modifier = modifier
             .graphicsLayer {
                 val s = pressScale * airDropScale.value
                 scaleX = s
                 scaleY = s
+                rotationX = airDropTilt.value
+                cameraDistance = 24f * localDensity.density
             }
             .clip(cardShape)
             .then(borderModifier)
@@ -765,7 +809,7 @@ fun FlipCard(
                             shape = TopHalfShape
                             transformOrigin = TransformOrigin(0.5f, 0.5f)
                             rotationX = -90f * topPhase
-                            cameraDistance = 16f * density.density
+                            cameraDistance = 24f * density.density
                         }
                 )
             }
@@ -785,7 +829,7 @@ fun FlipCard(
                             shape = BottomHalfShape
                             transformOrigin = TransformOrigin(0.5f, 0.5f)
                             rotationX = 90f * (1f - bottomPhase)
-                            cameraDistance = 16f * density.density
+                            cameraDistance = 24f * density.density
                         }
                 )
             }
@@ -867,12 +911,11 @@ fun FlipCard(
                         .padding(8.dp)
                         .border(0.75.dp, Color(0xFF17171A).copy(alpha = 0.12f), RoundedCornerShape(10.dp))
                 )
-                if (eInkRefresh.value > 0.01f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color(0xFF17171A).copy(alpha = eInkRefresh.value))
-                    )
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val refreshAlpha = eInkRefresh.value
+                    if (refreshAlpha > 0.01f) {
+                        drawRect(Color(0xFF17171A).copy(alpha = refreshAlpha))
+                    }
                 }
             }
             ClockVisualStyle.NIXIE_GLOW -> {
@@ -938,57 +981,56 @@ fun FlipCard(
             )
         }
 
-        // Apple AirDrop-style expanding glow wave + hold aura
-        val wave = airDropWave.value
-        if (wave > 0.005f || holdGlow > 0.005f) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                if (holdGlow > 0.005f) {
-                    val holdRadius = size.maxDimension * (0.28f + 0.36f * holdGlow)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.14f * holdGlow),
-                                accentColor.copy(alpha = 0.28f * holdGlow),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.5f, size.height * 0.5f),
-                            radius = holdRadius
-                        ),
-                        center = Offset(size.width * 0.5f, size.height * 0.5f),
+        // Apple AirDrop-style feathered luminous waves, glass shimmer, and charging hold aura
+        // All Animatable reads stay inside Canvas draw phase to prevent per-frame recompositions.
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val wA = pulseA.value
+            val wB = pulseB.value
+            val hold = holdProgress.value
+            if (wA <= 0.001f && wB <= 0.001f && hold <= 0.001f) return@Canvas
+
+            val cornerPx = effCornerRadius.toPx()
+            if (hold > 0.001f && size.minDimension > 0f) {
+                val breath = 0.88f + 0.12f * sin(hold * Math.PI.toFloat() * 2.5f)
+                val holdRadius = size.maxDimension * (0.24f + 0.44f * hold)
+                val holdCenter = Offset(size.width * 0.5f, size.height * (0.35f - 0.12f * hold))
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0.0f to Color.White.copy(alpha = 0.18f * hold * breath),
+                        0.38f to accentColor.copy(alpha = 0.28f * hold),
+                        0.72f to accentColor.copy(alpha = 0.09f * hold),
+                        1.0f to Color.Transparent,
+                        center = holdCenter,
                         radius = holdRadius
-                    )
-                    drawRoundRect(
-                        color = accentColor.copy(alpha = 0.45f * holdGlow),
-                        cornerRadius = CornerRadius(effCornerRadius.toPx(), effCornerRadius.toPx()),
-                        style = Stroke(width = (2.5f * holdGlow).dp.toPx())
-                    )
-                }
-                if (wave > 0.005f) {
-                    val fade = (1f - wave).coerceIn(0f, 1f)
-                    val bloomRadius = size.maxDimension * (0.16f + 0.85f * wave)
-                    val origin = Offset(size.width * 0.5f, size.height * 0.22f)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.36f * fade),
-                                accentColor.copy(alpha = 0.44f * fade),
-                                accentColor.copy(alpha = 0.12f * fade),
-                                Color.Transparent
-                            ),
-                            center = origin,
-                            radius = bloomRadius
-                        ),
-                        center = origin,
-                        radius = bloomRadius
-                    )
-                    // Luminous expanding shockwave ring
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.52f * fade * fade),
-                        radius = bloomRadius * 0.72f,
-                        center = origin,
-                        style = Stroke(width = (4.dp.toPx() * fade).coerceAtLeast(1f))
-                    )
-                }
+                    ),
+                    center = holdCenter,
+                    radius = holdRadius
+                )
+                // Soft charging rim glow
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        0.0f to Color.White.copy(alpha = 0.48f * hold),
+                        0.35f to accentColor.copy(alpha = 0.44f * hold),
+                        1.0f to accentColor.copy(alpha = 0.14f * hold)
+                    ),
+                    cornerRadius = CornerRadius(cornerPx, cornerPx),
+                    style = Stroke(width = (1.5f + 2.5f * hold).dp.toPx())
+                )
+            }
+
+            if (wA > 0.001f) {
+                drawAirDropWave(
+                    wave = wA,
+                    accentColor = accentColor,
+                    cornerPx = cornerPx
+                )
+            }
+            if (wB > 0.001f) {
+                drawAirDropWave(
+                    wave = wB,
+                    accentColor = accentColor,
+                    cornerPx = cornerPx
+                )
             }
         }
 
@@ -1085,7 +1127,12 @@ fun FlipCard(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = cornerPadding, vertical = cornerPadding * 0.72f),
+                    .padding(
+                        start = cornerPadding,
+                        end = cornerPadding,
+                        top = cornerPadding * 0.72f,
+                        bottom = cornerPadding * 0.72f + bottomHintExtraInset
+                    ),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1180,4 +1227,100 @@ private fun FlipHalfPanel(
             )
         }
     }
+}
+
+private fun DrawScope.drawAirDropWave(
+    wave: Float,
+    accentColor: Color,
+    cornerPx: Float
+) {
+    if (size.minDimension <= 0f) return
+    val fadeIn = (wave / 0.12f).coerceIn(0f, 1f)
+    val fadeOut = (1f - wave).coerceIn(0f, 1f)
+    val smoothTail = fadeOut * fadeOut
+    val origin = Offset(size.width * 0.5f, size.height * 0.12f)
+
+    // 1. Soft top-edge luminous core bloom
+    val coreRadius = size.maxDimension * (0.28f + 0.72f * wave)
+    drawCircle(
+        brush = Brush.radialGradient(
+            0.0f to Color.White.copy(alpha = 0.24f * fadeIn * smoothTail),
+            0.32f to accentColor.copy(alpha = 0.32f * fadeIn * smoothTail),
+            0.72f to accentColor.copy(alpha = 0.08f * fadeIn * smoothTail),
+            1.0f to Color.Transparent,
+            center = origin,
+            radius = coreRadius
+        ),
+        center = origin,
+        radius = coreRadius
+    )
+
+    // 2. Primary feathered caustic waveband (zero hard strokes)
+    val bandRadius = size.maxDimension * (0.22f + 1.05f * wave)
+    drawCircle(
+        brush = Brush.radialGradient(
+            0.0f to Color.Transparent,
+            0.44f to Color.Transparent,
+            0.58f to accentColor.copy(alpha = 0.28f * fadeIn * fadeOut),
+            0.68f to Color.White.copy(alpha = 0.32f * fadeIn * fadeOut),
+            0.78f to accentColor.copy(alpha = 0.18f * fadeIn * fadeOut),
+            0.94f to Color.Transparent,
+            1.0f to Color.Transparent,
+            center = origin,
+            radius = bandRadius
+        ),
+        center = origin,
+        radius = bandRadius
+    )
+
+    // 3. Secondary trailing whisper wave
+    if (wave > 0.14f) {
+        val w2 = ((wave - 0.14f) / 0.86f).coerceIn(0f, 1f)
+        val fade2 = ((w2 / 0.18f).coerceIn(0f, 1f)) * (1f - w2)
+        val r2 = size.maxDimension * (0.18f + 0.88f * w2)
+        drawCircle(
+            brush = Brush.radialGradient(
+                0.0f to Color.Transparent,
+                0.50f to Color.Transparent,
+                0.65f to accentColor.copy(alpha = 0.22f * fade2),
+                0.74f to Color.White.copy(alpha = 0.18f * fade2),
+                0.88f to Color.Transparent,
+                1.0f to Color.Transparent,
+                center = origin,
+                radius = r2
+            ),
+            center = origin,
+            radius = r2
+        )
+    }
+
+    // 4. Travelling diagonal glass refraction sheen
+    val sweepY = size.height * (-0.35f + 1.70f * wave)
+    val bandHalf = size.height * 0.24f
+    drawRect(
+        brush = Brush.linearGradient(
+            0.0f to Color.Transparent,
+            0.5f to Color.White.copy(alpha = 0.12f * fadeIn * fadeOut),
+            1.0f to Color.Transparent,
+            start = Offset(0f, sweepY - bandHalf),
+            end = Offset(size.width * 0.35f, sweepY + bandHalf)
+        )
+    )
+
+    // 5. Luminous perimeter rim sweep
+    val rimSweepY = size.height * (-0.20f + 1.40f * wave)
+    val rimSpan = size.height * 0.34f
+    drawRoundRect(
+        brush = Brush.verticalGradient(
+            0.0f to Color.Transparent,
+            0.42f to accentColor.copy(alpha = 0.45f * fadeIn * fadeOut),
+            0.55f to Color.White.copy(alpha = 0.55f * fadeIn * fadeOut),
+            0.70f to accentColor.copy(alpha = 0.35f * fadeIn * fadeOut),
+            1.0f to Color.Transparent,
+            startY = rimSweepY - rimSpan,
+            endY = rimSweepY + rimSpan
+        ),
+        cornerRadius = CornerRadius(cornerPx, cornerPx),
+        style = Stroke(width = 2.2.dp.toPx())
+    )
 }
