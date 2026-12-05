@@ -448,8 +448,8 @@ class TimerOverlayService : Service() {
         private var lastAlarmSoundUri: String? = null
         private var lastAlarmVibrate: Boolean = true
 
-        private const val CHANNEL_RUNNING = "fliptimer_running"
-        private const val CHANNEL_ALERT = "fliptimer_alerts"
+        private const val CHANNEL_RUNNING = "tock_running"
+        private const val CHANNEL_ALERT = "tock_alerts"
         private const val NOTIFICATION_ID = 4041
 
         private const val ACTION_KEEP_ALIVE = "com.example.timerapp.ACTION_KEEP_ALIVE"

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" fill="none">
+  <rect width="120" height="120" rx="28" fill="#141418"/>
+  <rect x="1.5" y="1.5" width="117" height="117" rx="26.5" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="3"/>
+  <!-- Top half of split T -->
+  <path d="M28 32H92V46H68V58.5H52V46H28V32Z" fill="#F5F5F7"/>
+  <!-- Bottom half of split T -->
+  <path d="M52 61.5H68V90H52V61.5Z" fill="#EAEAEF"/>
+  <!-- Center flip hinge crease -->
+  <rect x="0" y="58.5" width="120" height="3" fill="#09090B"/>
+  <!-- Coral accent dot -->
+  <circle cx="88" cy="86" r="8" fill="#FF6B4A"/>
+</svg>
