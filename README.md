@@ -23,7 +23,7 @@
 - **Countdown Timer & Draggable Presets** — Quick presets plus wheel-roller `HH:MM:SS` custom duration creation. Custom saved presets appear first in the line and support drag-and-drop reordering.
 - **Stock-Style Background Alarms** — Scheduled with Android's `AlarmManager.setAlarmClock`, reboot persistence (`BOOT_COMPLETED`), and a full-screen lock-screen wake alert (**Snooze 5m** / **Stop**) so alarms ring even when the app is closed.
 - **Floating Over-App Stop Pill** — When a timer, Pomodoro, or alarm finishes while you are in another app, a draggable floating pill pops up so you can silence or snooze without switching screens.
-- **Minimalist Wallpapers & Dynamic Accent Matching** — Includes 5 bundled minimalist studio wallpapers (`Terracotta`, `Horizon`, `Zen Moss`, `Eclipse`, `Monolith`) and automatic dominant-color extraction for custom gallery photos so buttons, rings, chips, and switches harmonize with your background.
+- **6 Selectable Visual Styles** — Switch anytime between **Split-Flap**, **Frosted Glass**, **Brutalist**, **E-Ink Paper**, **Nixie Glow**, and **Airy Minimal**, paired with custom themes or your own photo background (automatically extracting matching accent colors).
 
 ---
 

@@ -116,11 +116,6 @@ fun PresetsBottomSheet(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
-                Text(
-                    text = "Saved presets sit first • Drag handle to reorder",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
 
                 var draggedId by remember { mutableStateOf<String?>(null) }
                 var dragOffsetY by remember { mutableFloatStateOf(0f) }
@@ -240,11 +235,6 @@ fun PresetsBottomSheet(
                     text = "Timer Presets",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Saved presets appear first • Drag handle to reorder",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 var draggedTimerId by remember { mutableStateOf<String?>(null) }
@@ -464,7 +454,7 @@ private fun CustomTimerCreator(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Roll Custom Duration",
+            text = "Custom Duration",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold
         )
@@ -481,7 +471,7 @@ private fun CustomTimerCreator(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("Save to presets (appears first)")
+            Text("Save to presets")
             Switch(checked = saveAsPreset, onCheckedChange = { saveAsPreset = it })
         }
         if (saveAsPreset) {

@@ -6,6 +6,7 @@ import com.example.timerapp.model.AlarmEntry
 import com.example.timerapp.model.AmbientSoundType
 import com.example.timerapp.model.AppearanceSettings
 import com.example.timerapp.model.BackgroundStyleType
+import com.example.timerapp.model.ClockVisualStyle
 import com.example.timerapp.model.DailyFocusDay
 import com.example.timerapp.model.FlipFontStyle
 import com.example.timerapp.model.PomodoroPreset
@@ -35,6 +36,10 @@ class SettingsRepository(private val context: Context) {
         val fontName = prefs.getString("font_style", FlipFontStyle.MODERN_SANS.name)
         val fontStyle = runCatching { FlipFontStyle.valueOf(fontName ?: "") }
             .getOrDefault(FlipFontStyle.MODERN_SANS)
+
+        val visualName = prefs.getString("visual_style", ClockVisualStyle.SPLIT_FLAP.name)
+        val visualStyle = runCatching { ClockVisualStyle.valueOf(visualName ?: "") }
+            .getOrDefault(ClockVisualStyle.SPLIT_FLAP)
 
         val rotationName = prefs.getString("rotation_mode", RotationMode.AUTO.name)
         val rotationMode = runCatching { RotationMode.valueOf(rotationName ?: "") }
@@ -66,6 +71,7 @@ class SettingsRepository(private val context: Context) {
             animateBackground = prefs.getBoolean("animate_bg", true),
             ambientOrbsEnabled = prefs.getBoolean("ambient_orbs", true),
             showFlipCrease = prefs.getBoolean("show_crease", true),
+            visualStyle = visualStyle,
             fontStyle = fontStyle,
             rotationMode = rotationMode,
             use24HourClock = prefs.getBoolean("use_24h", false),
@@ -104,6 +110,7 @@ class SettingsRepository(private val context: Context) {
             .putBoolean("animate_bg", settings.animateBackground)
             .putBoolean("ambient_orbs", settings.ambientOrbsEnabled)
             .putBoolean("show_crease", settings.showFlipCrease)
+            .putString("visual_style", settings.visualStyle.name)
             .putString("font_style", settings.fontStyle.name)
             .putString("rotation_mode", settings.rotationMode.name)
             .putBoolean("use_24h", settings.use24HourClock)

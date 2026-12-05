@@ -72,6 +72,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -175,7 +176,6 @@ fun TimerScreen(
                         FullScreenSettingsPage(
                             state = state,
                             onApplyTheme = viewModel::applyThemePreset,
-                            onApplyWallpaper = viewModel::applyWallpaperPreset,
                             onPickImage = viewModel::setCustomBackgroundImage,
                             onClearImage = viewModel::clearCustomBackgroundImage,
                             onUpdateAppearance = viewModel::updateAppearance,
@@ -564,13 +564,14 @@ private fun FullScreenPomodoroPage(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(state.appearance.cardColor.copy(alpha = 0.85f))
+                        .border(1.dp, state.appearance.digitColor.copy(alpha = 0.1f), RoundedCornerShape(50))
                         .clickable(onClick = onOpenTagAndSound)
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -579,16 +580,28 @@ private fun FullScreenPomodoroPage(
                         Icons.Rounded.Tag,
                         contentDescription = null,
                         tint = state.appearance.accentColor,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                     Spacer(Modifier.width(5.dp))
                     Text(
                         text = state.focusTag,
                         color = state.appearance.digitColor,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
                     )
                 }
+
+                ActivePresetPill(
+                    label = state.pomodoro.selectedPreset.name,
+                    accentColor = state.appearance.accentColor,
+                    cardColor = state.appearance.cardColor,
+                    textColor = state.appearance.digitColor,
+                    onClick = onOpenPresets,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+
+                Spacer(Modifier.weight(1f))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     IconButton(
@@ -737,6 +750,36 @@ private fun FullScreenTimerPage(
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ActivePresetPill(
+                label = state.timer.selectedPreset.label,
+                accentColor = state.appearance.accentColor,
+                cardColor = state.appearance.cardColor,
+                textColor = state.appearance.digitColor,
+                onClick = onOpenPresets
+            )
+
+            IconButton(
+                onClick = onOpenPresets,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(state.appearance.cardColor.copy(alpha = 0.85f))
+                    .border(1.dp, state.appearance.digitColor.copy(alpha = 0.1f), CircleShape)
+            ) {
+                Icon(
+                    Icons.Rounded.Tune,
+                    contentDescription = "Presets",
+                    tint = state.appearance.digitColor,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+        }
+
         FlipClockBoard(
             display = display,
             appearance = state.appearance,
@@ -752,7 +795,7 @@ private fun FullScreenTimerPage(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .padding(bottom = 8.dp)
+                .padding(vertical = 8.dp)
         )
 
         AnimatedVisibility(
@@ -761,39 +804,17 @@ private fun FullScreenTimerPage(
             exit = fadeOut(tween(180)) + slideOutVertically { it / 2 }
         ) {
             if (state.timer.runState == TimerRunState.IDLE) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    IconButton(
-                        onClick = onOpenPresets,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(state.appearance.cardColor.copy(alpha = 0.85f))
-                    ) {
-                        Icon(
-                            Icons.Rounded.Tune,
-                            contentDescription = "Roll custom timer",
-                            tint = state.appearance.accentColor,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-                    Box(modifier = Modifier.weight(1f)) {
-                        DraggablePresetChipRow(
-                            items = state.timer.presets,
-                            idOf = { it.id },
-                            labelOf = { it.label },
-                            selectedId = state.timer.selectedPreset.id,
-                            accentColor = state.appearance.accentColor,
-                            cardColor = state.appearance.cardColor,
-                            textColor = state.appearance.digitColor,
-                            onSelect = onSelectPreset,
-                            onReorder = onReorderPresets
-                        )
-                    }
-                }
+                DraggablePresetChipRow(
+                    items = state.timer.presets,
+                    idOf = { it.id },
+                    labelOf = { it.label },
+                    selectedId = state.timer.selectedPreset.id,
+                    accentColor = state.appearance.accentColor,
+                    cardColor = state.appearance.cardColor,
+                    textColor = state.appearance.digitColor,
+                    onSelect = onSelectPreset,
+                    onReorder = onReorderPresets
+                )
             } else if (state.timer.runState == TimerRunState.PAUSED) {
                 Box(
                     modifier = Modifier.fillMaxWidth(),
@@ -813,6 +834,42 @@ private fun FullScreenTimerPage(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ActivePresetPill(
+    label: String,
+    accentColor: Color,
+    cardColor: Color,
+    textColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(cardColor.copy(alpha = 0.86f))
+            .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(accentColor)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            color = textColor,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

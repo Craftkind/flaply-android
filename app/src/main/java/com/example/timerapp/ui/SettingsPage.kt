@@ -8,10 +8,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
@@ -46,12 +47,16 @@ import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,12 +70,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,17 +89,16 @@ import com.example.timerapp.model.AmbientSoundType
 import com.example.timerapp.model.AppearanceSettings
 import com.example.timerapp.model.BackgroundStyleType
 import com.example.timerapp.model.BackgroundThemePreset
+import com.example.timerapp.model.ClockVisualStyle
 import com.example.timerapp.model.DefaultPresets
 import com.example.timerapp.model.FlipFontStyle
 import com.example.timerapp.model.RotationMode
-import com.example.timerapp.model.WallpaperPreset
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FullScreenSettingsPage(
     state: TimerUiState,
     onApplyTheme: (BackgroundThemePreset) -> Unit,
-    onApplyWallpaper: (WallpaperPreset) -> Unit,
     onPickImage: (Uri) -> Unit,
     onClearImage: () -> Unit,
     onUpdateAppearance: ((AppearanceSettings) -> AppearanceSettings) -> Unit,
@@ -105,8 +111,10 @@ fun FullScreenSettingsPage(
 ) {
     val appearance = state.appearance
     val textColor = appearance.digitColor
-    val cardBg = appearance.cardColor.copy(alpha = 0.90f)
+    val cardBg = appearance.cardColor.copy(alpha = 0.92f)
     val accent = appearance.accentColor
+    val onAccent = if (accent.luminance() > 0.45f) Color.Black else Color.White
+    val dividerColor = textColor.copy(alpha = 0.08f)
 
     var showSoundPicker by remember { mutableStateOf(false) }
     var showGestureTips by remember { mutableStateOf(false) }
@@ -141,217 +149,114 @@ fun FullScreenSettingsPage(
         0xFFBB6BD9, 0xFFFF85A1, 0xFFFFFFFF
     )
 
+    val chipColors = FilterChipDefaults.filterChipColors(
+        selectedContainerColor = accent.copy(alpha = 0.22f),
+        selectedLabelColor = textColor,
+        containerColor = textColor.copy(alpha = 0.05f),
+        labelColor = textColor.copy(alpha = 0.72f)
+    )
+    val chipBorder = FilterChipDefaults.filterChipBorder(
+        enabled = true,
+        selected = false,
+        borderColor = textColor.copy(alpha = 0.12f),
+        selectedBorderColor = accent.copy(alpha = 0.7f)
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Playful yet crisp header
+        // Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Studio & Settings",
-                    color = textColor,
-                    style = MaterialTheme.typography.headlineLarge
-                )
-                Text(
-                    text = "Dial in your desk vibe, sounds & gestures",
-                    color = textColor.copy(alpha = 0.65f),
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
+            Text(
+                text = "Settings",
+                color = textColor,
+                style = MaterialTheme.typography.headlineLarge,
+                modifier = Modifier.weight(1f)
+            )
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { showGestureTips = true }) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                IconButton(
+                    onClick = { showGestureTips = true },
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(textColor.copy(alpha = 0.07f))
+                ) {
                     Icon(
                         Icons.Rounded.Info,
-                        contentDescription = "Gestures guide",
-                        tint = textColor.copy(alpha = 0.78f)
+                        contentDescription = "Gestures",
+                        tint = textColor.copy(alpha = 0.8f),
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-                TextButton(onClick = onBackToClock) {
-                    Text("Clock", color = accent, fontWeight = FontWeight.ExtraBold)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(accent.copy(alpha = 0.16f))
+                        .clickable(onClick = onBackToClock)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Clock", color = accent, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
                     Spacer(Modifier.width(4.dp))
                     Icon(
                         Icons.AutoMirrored.Rounded.ArrowForward,
-                        contentDescription = "Back to Clock",
+                        contentDescription = "Clock",
                         tint = accent,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
         }
 
-        // 1. Sound & Vibe
-        SettingsSectionCard(cardBg = cardBg) {
+        // 1. Visual Style & Appearance
+        SettingsSectionCard(cardBg = cardBg, borderColor = dividerColor) {
             SectionHeader(
-                icon = Icons.Rounded.MusicNote,
-                title = "Sound & Vibe",
-                subtitle = "Pick any system ringtone or focus soundscape",
+                icon = Icons.Rounded.Palette,
+                title = "Appearance",
                 accent = accent,
                 textColor = textColor
             )
 
+            Text("Visual Style", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(textColor.copy(alpha = 0.08f))
-                    .clickable { showSoundPicker = true }
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(accent.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = accent)
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Going-Off Alert Sound",
-                        color = textColor,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
-                    Text(
-                        text = appearance.alertSoundTitle,
-                        color = textColor.copy(alpha = 0.72f),
-                        fontSize = 12.sp
+                ClockVisualStyle.entries.forEach { style ->
+                    VisualStyleOptionTile(
+                        style = style,
+                        selected = appearance.visualStyle == style,
+                        accent = accent,
+                        cardColor = appearance.cardColor,
+                        digitColor = textColor,
+                        onClick = { onUpdateAppearance { it.copy(visualStyle = style) } }
                     )
                 }
-                Text("Browse", color = accent, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
             }
 
+            HorizontalDivider(color = dividerColor)
+
+            Text("Themes", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(textColor.copy(alpha = 0.08f))
-                    .clickable {
-                        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                            Intent(
-                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.parse("package:${context.packageName}")
-                            )
-                        } else {
-                            Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.parse("package:${context.packageName}")
-                            )
-                        }
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        runCatching { context.startActivity(intent) }
-                    }
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (hasOverlayPermission) Color(0xFF6FCF97).copy(alpha = 0.18f)
-                            else accent.copy(alpha = 0.18f)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Rounded.Layers,
-                        contentDescription = null,
-                        tint = if (hasOverlayPermission) Color(0xFF6FCF97) else accent
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Floating Stop Button (Over Apps)",
-                        color = textColor,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
-                    Text(
-                        text = if (hasOverlayPermission) "Active — pops up over other apps when ringing"
-                        else "Tap to allow \"Display over other apps\"",
-                        color = textColor.copy(alpha = 0.72f),
-                        fontSize = 12.sp
-                    )
-                }
-                Text(
-                    text = if (hasOverlayPermission) "On" else "Enable",
-                    color = if (hasOverlayPermission) Color(0xFF6FCF97) else accent,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 13.sp
-                )
-            }
-
-            Text(
-                text = "Background Focus Soundscape",
-                color = textColor,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp
-            )
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                AmbientSoundType.entries.forEach { sound ->
-                    FilterChip(
-                        selected = appearance.ambientSound == sound,
-                        onClick = { onSelectAmbientSound(sound) },
-                        label = { Text(sound.label) }
-                    )
-                }
-            }
-
-            if (appearance.ambientSound != AmbientSoundType.NONE) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Rounded.VolumeUp, contentDescription = null, tint = textColor)
-                    Spacer(Modifier.width(8.dp))
-                    Slider(
-                        value = appearance.ambientVolume,
-                        onValueChange = onAmbientVolumeChange,
-                        valueRange = 0.05f..1.0f,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = "${(appearance.ambientVolume * 100).toInt()}%",
-                        color = textColor,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
-                    )
-                }
-            }
-        }
-
-        // 2. Make It Yours (Themes & Background)
-        SettingsSectionCard(cardBg = cardBg) {
-            SectionHeader(
-                icon = Icons.Rounded.Palette,
-                title = "Make It Yours",
-                subtitle = "Themes, custom photo wallpaper & digit fonts",
-                accent = Color(0xFF56CCF2),
-                textColor = textColor
-            )
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 DefaultPresets.backgroundThemes.forEach { theme ->
                     val selected = appearance.selectedThemeId == theme.id
@@ -360,11 +265,11 @@ fun FullScreenSettingsPage(
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
                             .clickable { onApplyTheme(theme) }
-                            .padding(4.dp)
+                            .padding(2.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(56.dp)
+                                .size(54.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(
                                     Brush.linearGradient(
@@ -376,7 +281,7 @@ fun FullScreenSettingsPage(
                                 )
                                 .border(
                                     width = if (selected) 2.5.dp else 1.dp,
-                                    color = if (selected) Color(theme.accentColorHex) else textColor.copy(alpha = 0.25f),
+                                    color = if (selected) Color(theme.accentColorHex) else textColor.copy(alpha = 0.18f),
                                     shape = RoundedCornerShape(14.dp)
                                 ),
                             contentAlignment = Alignment.Center
@@ -388,54 +293,13 @@ fun FullScreenSettingsPage(
                                 fontSize = 17.sp
                             )
                         }
-                        Spacer(Modifier.height(4.dp))
-                        Text(theme.name, color = textColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-
-            Text("Minimalist Wallpapers (Auto-Accent)", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                DefaultPresets.minimalistWallpapers.forEach { wp ->
-                    val selected = appearance.styleType == BackgroundStyleType.WALLPAPER &&
-                        appearance.wallpaperId == wp.id
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onApplyWallpaper(wp) }
-                            .padding(4.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(width = 56.dp, height = 78.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .border(
-                                    width = if (selected) 2.5.dp else 1.dp,
-                                    color = if (selected) Color(wp.accentColorHex) else textColor.copy(alpha = 0.25f),
-                                    shape = RoundedCornerShape(14.dp)
-                                )
-                        ) {
-                            Image(
-                                painter = painterResource(id = wallpaperDrawableId(wp.drawableName)),
-                                contentDescription = wp.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(5.dp)
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(wp.accentColorHex))
-                            )
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(wp.name, color = textColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            text = theme.name,
+                            color = if (selected) accent else textColor.copy(alpha = 0.8f),
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        )
                     }
                 }
             }
@@ -454,53 +318,59 @@ fun FullScreenSettingsPage(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Icon(Icons.Rounded.Image, contentDescription = null)
+                    Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Custom Photo (Auto-Matches UI)")
+                    Text("Custom Photo", fontWeight = FontWeight.SemiBold)
                 }
-                if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE ||
-                    appearance.styleType == BackgroundStyleType.WALLPAPER
-                ) {
+                if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE) {
                     TextButton(onClick = onClearImage) {
                         Text("Reset", color = accent, fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
-            if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE ||
-                appearance.styleType == BackgroundStyleType.WALLPAPER
-            ) {
-                Text("Wallpaper Dimness: ${(appearance.imageDimAlpha * 100).toInt()}%", color = textColor, fontSize = 13.sp)
-                Slider(
+            if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE) {
+                LabeledSlider(
+                    label = "Dimness",
+                    valueText = "${(appearance.imageDimAlpha * 100).toInt()}%",
                     value = appearance.imageDimAlpha,
-                    onValueChange = { v -> onUpdateAppearance { it.copy(imageDimAlpha = v) } },
-                    valueRange = 0.05f..0.85f
+                    range = 0.05f..0.85f,
+                    accent = accent,
+                    textColor = textColor,
+                    onValueChange = { v -> onUpdateAppearance { it.copy(imageDimAlpha = v) } }
                 )
             }
 
-            Text("Card Opacity: ${(appearance.cardOpacity * 100).toInt()}%", color = textColor, fontSize = 13.sp)
-            Slider(
+            LabeledSlider(
+                label = "Card Opacity",
+                valueText = "${(appearance.cardOpacity * 100).toInt()}%",
                 value = appearance.cardOpacity,
-                onValueChange = { v -> onUpdateAppearance { it.copy(cardOpacity = v) } },
-                valueRange = 0.35f..1.0f
+                range = 0.35f..1.0f,
+                accent = accent,
+                textColor = textColor,
+                onValueChange = { v -> onUpdateAppearance { it.copy(cardOpacity = v) } }
             )
 
-            Text("Solid Background Color", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            HorizontalDivider(color = dividerColor)
+
+            Text("Background", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 customColorChoices.forEach { hex ->
                     val selected = appearance.styleType == BackgroundStyleType.SOLID &&
                         appearance.customBgColorHex == hex
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(32.dp)
                             .clip(CircleShape)
                             .background(Color(hex))
                             .border(
                                 width = if (selected) 2.5.dp else 1.dp,
-                                color = if (selected) accent else textColor.copy(alpha = 0.3f),
+                                color = if (selected) accent else textColor.copy(alpha = 0.25f),
                                 shape = CircleShape
                             )
                             .clickable {
@@ -509,6 +379,7 @@ fun FullScreenSettingsPage(
                                     it.copy(
                                         selectedThemeId = "custom_solid",
                                         styleType = BackgroundStyleType.SOLID,
+                                        wallpaperId = null,
                                         customBgColorHex = hex,
                                         customBgSecondaryHex = hex,
                                         customCardColorHex = if (isLight) 0xFFFFFFFF else 0xFF141414,
@@ -520,21 +391,23 @@ fun FullScreenSettingsPage(
                 }
             }
 
-            Text("Accent Highlight", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            Text("Accent", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 accentChoices.forEach { hex ->
                     val selected = appearance.customAccentColorHex == hex
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(32.dp)
                             .clip(CircleShape)
                             .background(Color(hex))
                             .border(
                                 width = if (selected) 2.5.dp else 1.dp,
-                                color = if (selected) textColor else textColor.copy(alpha = 0.25f),
+                                color = if (selected) textColor else textColor.copy(alpha = 0.22f),
                                 shape = CircleShape
                             )
                             .clickable {
@@ -544,80 +417,184 @@ fun FullScreenSettingsPage(
                 }
             }
 
-            Text("Flip Digit Font", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text("Typography", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlipFontStyle.entries.forEach { style ->
                     FilterChip(
                         selected = appearance.fontStyle == style,
                         onClick = { onUpdateAppearance { it.copy(fontStyle = style) } },
-                        label = { Text(style.label) }
+                        label = { Text(style.label) },
+                        colors = chipColors,
+                        border = chipBorder
                     )
                 }
             }
         }
 
-        // 3. Orientation & Desk Behavior
-        SettingsSectionCard(cardBg = cardBg) {
+        // 2. Sound & Alerts
+        SettingsSectionCard(cardBg = cardBg, borderColor = dividerColor) {
+            SectionHeader(
+                icon = Icons.Rounded.MusicNote,
+                title = "Sound & Alerts",
+                accent = accent,
+                textColor = textColor
+            )
+
+            SettingsActionTile(
+                icon = Icons.Rounded.NotificationsActive,
+                title = "Alert Sound",
+                subtitle = appearance.alertSoundTitle,
+                badgeText = "Change",
+                accent = accent,
+                textColor = textColor,
+                onClick = { showSoundPicker = true }
+            )
+
+            SettingsActionTile(
+                icon = Icons.Rounded.Layers,
+                title = "Over-App Alert",
+                subtitle = if (hasOverlayPermission) "Enabled" else "Off",
+                badgeText = if (hasOverlayPermission) "Active" else "Allow",
+                accent = if (hasOverlayPermission) Color(0xFF6FCF97) else accent,
+                textColor = textColor,
+                onClick = {
+                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                    } else {
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                    }
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(intent) }
+                }
+            )
+
+            HorizontalDivider(color = dividerColor)
+
+            Text("Focus Sound", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                AmbientSoundType.entries.forEach { sound ->
+                    FilterChip(
+                        selected = appearance.ambientSound == sound,
+                        onClick = { onSelectAmbientSound(sound) },
+                        label = { Text(sound.label) },
+                        colors = chipColors,
+                        border = chipBorder
+                    )
+                }
+            }
+
+            if (appearance.ambientSound != AmbientSoundType.NONE) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.VolumeUp, contentDescription = null, tint = textColor.copy(alpha = 0.75f), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Slider(
+                        value = appearance.ambientVolume,
+                        onValueChange = onAmbientVolumeChange,
+                        valueRange = 0.05f..1.0f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = accent,
+                            activeTrackColor = accent,
+                            inactiveTrackColor = textColor.copy(alpha = 0.14f)
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "${(appearance.ambientVolume * 100).toInt()}%",
+                        color = textColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+
+        // 3. Behavior
+        SettingsSectionCard(cardBg = cardBg, borderColor = dividerColor) {
             SectionHeader(
                 icon = Icons.Rounded.Tune,
-                title = "Desk Behavior",
-                subtitle = "Rotation, screen-on lock & flip feel",
-                accent = Color(0xFF6FCF97),
+                title = "Behavior",
+                accent = accent,
                 textColor = textColor
             )
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.ScreenRotation, contentDescription = null, tint = textColor.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.ScreenRotation, contentDescription = null, tint = textColor.copy(alpha = 0.75f), modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Screen Orientation", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text("Orientation", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RotationMode.entries.forEach { rot ->
                     FilterChip(
                         selected = appearance.rotationMode == rot,
                         onClick = { onUpdateAppearance { it.copy(rotationMode = rot) } },
-                        label = { Text(rot.label) }
+                        label = { Text(rot.label) },
+                        colors = chipColors,
+                        border = chipBorder
                     )
                 }
             }
 
-            SettingsSwitchRow("Animate gradient & ambient glow", textColor, appearance.animateBackground) { v ->
+            HorizontalDivider(color = dividerColor)
+
+            SettingsSwitchRow("Animate background", textColor, accent, onAccent, appearance.animateBackground) { v ->
                 onUpdateAppearance { it.copy(animateBackground = v, ambientOrbsEnabled = v) }
             }
-            SettingsSwitchRow("Classic flip-card center crease", textColor, appearance.showFlipCrease) { v ->
+            HorizontalDivider(color = dividerColor)
+            SettingsSwitchRow("Flip center crease", textColor, accent, onAccent, appearance.showFlipCrease) { v ->
                 onUpdateAppearance { it.copy(showFlipCrease = v) }
             }
-            SettingsSwitchRow("Mechanical flip click sound", textColor, appearance.flipSoundEnabled) { v ->
+            HorizontalDivider(color = dividerColor)
+            SettingsSwitchRow("Flip click sound", textColor, accent, onAccent, appearance.flipSoundEnabled) { v ->
                 onUpdateAppearance { it.copy(flipSoundEnabled = v) }
             }
-            SettingsSwitchRow("24-hour clock format", textColor, appearance.use24HourClock) { v ->
+            HorizontalDivider(color = dividerColor)
+            SettingsSwitchRow("24-hour clock", textColor, accent, onAccent, appearance.use24HourClock) { v ->
                 onUpdateAppearance { it.copy(use24HourClock = v) }
             }
-            SettingsSwitchRow("Show seconds on Clock", textColor, appearance.showSeconds) { v ->
+            HorizontalDivider(color = dividerColor)
+            SettingsSwitchRow("Show seconds", textColor, accent, onAccent, appearance.showSeconds) { v ->
                 onUpdateAppearance { it.copy(showSeconds = v) }
             }
-            SettingsSwitchRow("Keep screen awake on desk", textColor, appearance.keepScreenOn) { v ->
+            HorizontalDivider(color = dividerColor)
+            SettingsSwitchRow("Keep screen awake", textColor, accent, onAccent, appearance.keepScreenOn) { v ->
                 onUpdateAppearance { it.copy(keepScreenOn = v) }
             }
-            SettingsSwitchRow("OLED burn-in pixel shift", textColor, appearance.oledPixelShift) { v ->
+            HorizontalDivider(color = dividerColor)
+            SettingsSwitchRow("OLED pixel shift", textColor, accent, onAccent, appearance.oledPixelShift) { v ->
                 onUpdateAppearance { it.copy(oledPixelShift = v) }
             }
-            SettingsSwitchRow("Alert sound when finished", textColor, appearance.soundEnabled) { v ->
+            HorizontalDivider(color = dividerColor)
+            SettingsSwitchRow("Alert sound", textColor, accent, onAccent, appearance.soundEnabled) { v ->
                 onUpdateAppearance { it.copy(soundEnabled = v) }
             }
-            SettingsSwitchRow("Vibrate on alert", textColor, appearance.vibrationEnabled) { v ->
+            HorizontalDivider(color = dividerColor)
+            SettingsSwitchRow("Alert vibration", textColor, accent, onAccent, appearance.vibrationEnabled) { v ->
                 onUpdateAppearance { it.copy(vibrationEnabled = v) }
             }
-            SettingsSwitchRow("Tactile haptics on taps", textColor, appearance.hapticsEnabled) { v ->
+            HorizontalDivider(color = dividerColor)
+            SettingsSwitchRow("Tap haptics", textColor, accent, onAccent, appearance.hapticsEnabled) { v ->
                 onUpdateAppearance { it.copy(hapticsEnabled = v) }
             }
-            SettingsSwitchRow("Auto-start next Pomodoro phase", textColor, appearance.autoStartNextPhase) { v ->
+            HorizontalDivider(color = dividerColor)
+            SettingsSwitchRow("Auto-start next phase", textColor, accent, onAccent, appearance.autoStartNextPhase) { v ->
                 onUpdateAppearance { it.copy(autoStartNextPhase = v) }
             }
         }
 
-        // 4. Focus Insights
-        SettingsSectionCard(cardBg = cardBg) {
+        // 4. Focus Momentum
+        SettingsSectionCard(cardBg = cardBg, borderColor = dividerColor) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -625,9 +602,8 @@ fun FullScreenSettingsPage(
             ) {
                 SectionHeader(
                     icon = Icons.Rounded.AutoAwesome,
-                    title = "Your Momentum",
-                    subtitle = "Daily focus progress & 7-day history",
-                    accent = Color(0xFFF2C94C),
+                    title = "Momentum",
+                    accent = accent,
                     textColor = textColor,
                     modifier = Modifier.weight(1f)
                 )
@@ -638,7 +614,7 @@ fun FullScreenSettingsPage(
                         .background(accent.copy(alpha = 0.16f))
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
-                    Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("${state.streakDays}d streak", color = accent, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
                 }
@@ -651,10 +627,10 @@ fun FullScreenSettingsPage(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Box(modifier = Modifier.size(66.dp), contentAlignment = Alignment.Center) {
-                    Canvas(modifier = Modifier.size(66.dp)) {
+                Box(modifier = Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                    Canvas(modifier = Modifier.size(64.dp)) {
                         drawArc(
-                            color = textColor.copy(alpha = 0.15f),
+                            color = textColor.copy(alpha = 0.14f),
                             startAngle = -90f,
                             sweepAngle = 360f,
                             useCenter = false,
@@ -671,8 +647,8 @@ fun FullScreenSettingsPage(
                     Text("${state.todayFocus.completedSessions}/$goal", color = textColor, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("${state.todayFocus.focusMinutes} min focused today", color = textColor, fontWeight = FontWeight.Bold)
-                    Text("Total completed sessions: ${state.completedPomodoros}", color = textColor.copy(alpha = 0.7f), fontSize = 12.sp)
+                    Text("${state.todayFocus.focusMinutes} min today", color = textColor, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("${state.completedPomodoros} total sessions", color = textColor.copy(alpha = 0.68f), fontSize = 12.sp)
                 }
             }
 
@@ -680,7 +656,7 @@ fun FullScreenSettingsPage(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(100.dp)
+                    .height(92.dp)
                     .padding(top = 4.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.Bottom
@@ -697,17 +673,17 @@ fun FullScreenSettingsPage(
                                 .width(14.dp)
                                 .fillMaxHeight(frac * 0.72f)
                                 .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
-                                .background(if (day.focusMinutes > 0) accent else textColor.copy(alpha = 0.15f))
+                                .background(if (day.focusMinutes > 0) accent else textColor.copy(alpha = 0.14f))
                         )
                         Spacer(Modifier.height(4.dp))
-                        Text(day.shortLabel.take(3), color = textColor.copy(alpha = 0.75f), fontSize = 10.sp)
+                        Text(day.shortLabel.take(3), color = textColor.copy(alpha = 0.72f), fontSize = 10.sp)
                     }
                 }
             }
         }
 
         // 5. Developer Credit
-        SettingsSectionCard(cardBg = cardBg) {
+        SettingsSectionCard(cardBg = cardBg, borderColor = dividerColor) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -715,23 +691,23 @@ fun FullScreenSettingsPage(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(38.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(accent.copy(alpha = 0.18f)),
+                        .background(accent.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.Code, contentDescription = null, tint = accent)
+                    Icon(Icons.Rounded.Code, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Built by Yahya",
                         color = textColor,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 15.sp
+                        fontSize = 14.sp
                     )
                     Text(
-                        text = "Tock • Minimalist Desk Clock, Focus & Alarms • 100% Ad-Free",
-                        color = textColor.copy(alpha = 0.65f),
+                        text = "Tock • Ad-free & offline",
+                        color = textColor.copy(alpha = 0.62f),
                         fontSize = 12.sp
                     )
                 }
@@ -743,7 +719,7 @@ fun FullScreenSettingsPage(
 
     if (showSoundPicker) {
         SystemSoundPickerSheet(
-            title = "Timer & Pomodoro Alert Sound",
+            title = "Alert Sound",
             currentUri = appearance.alertSoundUri,
             systemSounds = state.systemSounds,
             accentColor = accent,
@@ -763,10 +739,184 @@ fun FullScreenSettingsPage(
 }
 
 @Composable
-private fun SectionHeader(
+private fun VisualStyleOptionTile(
+    style: ClockVisualStyle,
+    selected: Boolean,
+    accent: Color,
+    cardColor: Color,
+    digitColor: Color,
+    onClick: () -> Unit
+) {
+    val previewBg = when (style) {
+        ClockVisualStyle.SPLIT_FLAP -> cardColor
+        ClockVisualStyle.FROSTED_GLASS -> cardColor.copy(alpha = 0.45f)
+        ClockVisualStyle.BRUTALIST -> cardColor
+        ClockVisualStyle.E_INK -> Color(0xFFF3F0E8)
+        ClockVisualStyle.NIXIE_GLOW -> Color(0xFF0C0908)
+        ClockVisualStyle.AIRY_MINIMAL -> Color.Transparent
+    }
+    val previewFg = when (style) {
+        ClockVisualStyle.E_INK -> Color(0xFF18181B)
+        ClockVisualStyle.NIXIE_GLOW -> Color(0xFFFF8638)
+        else -> digitColor
+    }
+    val corner = when (style) {
+        ClockVisualStyle.BRUTALIST -> 4.dp
+        ClockVisualStyle.E_INK -> 10.dp
+        else -> 14.dp
+    }
+    val borderCol = when {
+        selected -> accent
+        style == ClockVisualStyle.BRUTALIST -> digitColor.copy(alpha = 0.6f)
+        style == ClockVisualStyle.NIXIE_GLOW -> Color(0xFFFF8638).copy(alpha = 0.35f)
+        else -> digitColor.copy(alpha = 0.16f)
+    }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(2.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 64.dp, height = 52.dp)
+                .clip(RoundedCornerShape(corner))
+                .background(previewBg)
+                .border(
+                    width = if (selected) 2.2.dp else 1.dp,
+                    color = borderCol,
+                    shape = RoundedCornerShape(corner)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "06",
+                color = previewFg,
+                style = TextStyle(
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = if (style == ClockVisualStyle.BRUTALIST) FontFamily.Monospace else FontFamily.SansSerif,
+                    shadow = if (style == ClockVisualStyle.NIXIE_GLOW) {
+                        Shadow(color = Color(0xFFFF5E14).copy(alpha = 0.8f), blurRadius = 14f)
+                    } else null
+                )
+            )
+            if (style == ClockVisualStyle.SPLIT_FLAP || style == ClockVisualStyle.BRUTALIST) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(previewFg.copy(alpha = 0.25f))
+                )
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = style.label,
+            color = if (selected) accent else digitColor.copy(alpha = 0.78f),
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+private fun SettingsActionTile(
     icon: ImageVector,
     title: String,
     subtitle: String,
+    badgeText: String,
+    accent: Color,
+    textColor: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(textColor.copy(alpha = 0.055f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(accent.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = textColor,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp
+            )
+            Text(
+                text = subtitle,
+                color = textColor.copy(alpha = 0.65f),
+                fontSize = 12.sp
+            )
+        }
+        Text(
+            text = badgeText,
+            color = accent,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp
+        )
+        Spacer(Modifier.width(2.dp))
+        Icon(
+            Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = accent.copy(alpha = 0.8f),
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+@Composable
+private fun LabeledSlider(
+    label: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    accent: Color,
+    textColor: Color,
+    onValueChange: (Float) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, color = textColor.copy(alpha = 0.84f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(valueText, color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = range,
+            colors = SliderDefaults.colors(
+                thumbColor = accent,
+                activeTrackColor = accent,
+                inactiveTrackColor = textColor.copy(alpha = 0.14f)
+            )
+        )
+    }
+}
+
+@Composable
+private fun SectionHeader(
+    icon: ImageVector,
+    title: String,
     accent: Color,
     textColor: Color,
     modifier: Modifier = Modifier
@@ -777,39 +927,34 @@ private fun SectionHeader(
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(accent.copy(alpha = 0.18f)),
+                .size(30.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(accent.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
         }
         Spacer(Modifier.width(10.dp))
-        Column {
-            Text(
-                text = title,
-                color = textColor,
-                style = MaterialTheme.typography.titleMedium
-            )
-            Text(
-                text = subtitle,
-                color = textColor.copy(alpha = 0.65f),
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
+        Text(
+            text = title,
+            color = textColor,
+            style = MaterialTheme.typography.titleMedium
+        )
     }
 }
 
 @Composable
 private fun SettingsSectionCard(
     cardBg: Color,
+    borderColor: Color,
     content: @Composable () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(cardBg)
+            .border(1.dp, borderColor, RoundedCornerShape(24.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -821,15 +966,29 @@ private fun SettingsSectionCard(
 private fun SettingsSwitchRow(
     label: String,
     textColor: Color,
+    accent: Color,
+    onAccent: Color,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(label, color = textColor, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = onAccent,
+                checkedTrackColor = accent,
+                uncheckedThumbColor = textColor.copy(alpha = 0.65f),
+                uncheckedTrackColor = textColor.copy(alpha = 0.12f),
+                uncheckedBorderColor = textColor.copy(alpha = 0.18f)
+            )
+        )
     }
 }

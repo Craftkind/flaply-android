@@ -103,10 +103,10 @@ data class TimerUiState(
             PomodoroPhase.LONG_BREAK -> "LONG RECHARGE"
         }
         val statusLabel = when (pomodoro.runState) {
-            TimerRunState.IDLE -> pomodoro.selectedPreset.name
-            TimerRunState.RUNNING -> "${focusTag.uppercase(Locale.getDefault())} • LOCKED IN"
-            TimerRunState.PAUSED -> "ON PAUSE"
-            TimerRunState.FINISHED -> "NAILED IT!"
+            TimerRunState.IDLE -> "READY"
+            TimerRunState.RUNNING -> focusTag.uppercase(Locale.getDefault())
+            TimerRunState.PAUSED -> "PAUSED"
+            TimerRunState.FINISHED -> "DONE!"
         }
         val bottomRight = if (extraSec.isNotEmpty()) {
             extraSec
@@ -133,15 +133,15 @@ data class TimerUiState(
             TimerFormatter.formatDurationReadable(timer.totalSeconds.toInt())
         }
         val statusLabel = when (timer.runState) {
-            TimerRunState.IDLE -> "READY TO ROLL"
+            TimerRunState.IDLE -> "READY"
             TimerRunState.RUNNING -> "TICKING"
-            TimerRunState.PAUSED -> "ON PAUSE"
+            TimerRunState.PAUSED -> "PAUSED"
             TimerRunState.FINISHED -> "TIME'S UP!"
         }
         return FlipClockDisplay(
             leftDigits = left,
             rightDigits = right,
-            topLeftText = timer.selectedPreset.label.uppercase(Locale.getDefault()),
+            topLeftText = "TIMER",
             topRightText = endTimeText,
             bottomLeftText = statusLabel,
             bottomRightText = extraSec

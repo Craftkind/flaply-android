@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -84,6 +85,7 @@ import androidx.compose.ui.unit.sp
 import com.example.timerapp.R
 import com.example.timerapp.model.AppearanceSettings
 import com.example.timerapp.model.BackgroundStyleType
+import com.example.timerapp.model.ClockVisualStyle
 import com.example.timerapp.model.DefaultPresets
 import com.example.timerapp.model.FlipClockDisplay
 import kotlinx.coroutines.Dispatchers
@@ -341,6 +343,7 @@ fun FlipClockBoard(
                     digitColor = digitColor,
                     hingeColor = appearance.backgroundPrimary,
                     fontFamily = appearance.fontStyle.fontFamily,
+                    visualStyle = appearance.visualStyle,
                     showFlipCrease = appearance.showFlipCrease,
                     flipDurationMs = leftFlipMs,
                     topLeftText = display.topLeftText,
@@ -362,6 +365,7 @@ fun FlipClockBoard(
                     digitColor = digitColor,
                     hingeColor = appearance.backgroundPrimary,
                     fontFamily = appearance.fontStyle.fontFamily,
+                    visualStyle = appearance.visualStyle,
                     showFlipCrease = appearance.showFlipCrease,
                     flipDurationMs = rightFlipMs,
                     topRightText = display.topRightText,
@@ -392,6 +396,7 @@ fun FlipClockBoard(
                     digitColor = digitColor,
                     hingeColor = appearance.backgroundPrimary,
                     fontFamily = appearance.fontStyle.fontFamily,
+                    visualStyle = appearance.visualStyle,
                     showFlipCrease = appearance.showFlipCrease,
                     flipDurationMs = leftFlipMs,
                     topLeftText = display.topLeftText,
@@ -413,6 +418,7 @@ fun FlipClockBoard(
                     digitColor = digitColor,
                     hingeColor = appearance.backgroundPrimary,
                     fontFamily = appearance.fontStyle.fontFamily,
+                    visualStyle = appearance.visualStyle,
                     showFlipCrease = appearance.showFlipCrease,
                     flipDurationMs = rightFlipMs,
                     bottomRightText = display.bottomRightText,
@@ -449,6 +455,7 @@ fun FlipCard(
     isFinished: Boolean,
     onFlipStarted: () -> Unit,
     modifier: Modifier = Modifier,
+    visualStyle: ClockVisualStyle = ClockVisualStyle.SPLIT_FLAP,
     topLeftText: String = "",
     topRightText: String = "",
     bottomLeftText: String = "",
@@ -495,14 +502,81 @@ fun FlipCard(
         label = "wrappedProgress"
     )
 
+    val effCardColor = when (visualStyle) {
+        ClockVisualStyle.SPLIT_FLAP -> cardColor
+        ClockVisualStyle.FROSTED_GLASS -> cardColor.copy(alpha = (cardColor.alpha * 0.44f).coerceIn(0.20f, 0.52f))
+        ClockVisualStyle.BRUTALIST -> cardColor
+        ClockVisualStyle.E_INK -> Color(0xFFF3F0E8)
+        ClockVisualStyle.NIXIE_GLOW -> Color(0xFF0C0908)
+        ClockVisualStyle.AIRY_MINIMAL -> Color.Transparent
+    }
+    val effDigitColor = when (visualStyle) {
+        ClockVisualStyle.E_INK -> Color(0xFF18181B)
+        ClockVisualStyle.NIXIE_GLOW -> Color(0xFFFF8638)
+        else -> digitColor
+    }
+    val effCornerTextColor = when (visualStyle) {
+        ClockVisualStyle.E_INK -> Color(0xFF18181B).copy(alpha = 0.78f)
+        ClockVisualStyle.NIXIE_GLOW -> Color(0xFFFFA05C).copy(alpha = 0.85f)
+        else -> cornerTextColor
+    }
+    val effFontFamily = if (visualStyle == ClockVisualStyle.BRUTALIST) FontFamily.Monospace else fontFamily
+    val effCornerRadius = when (visualStyle) {
+        ClockVisualStyle.BRUTALIST -> 4.dp
+        ClockVisualStyle.E_INK -> 14.dp
+        ClockVisualStyle.FROSTED_GLASS -> 26.dp
+        ClockVisualStyle.NIXIE_GLOW -> 28.dp
+        else -> cornerRadius
+    }
+    val effShowCrease = when (visualStyle) {
+        ClockVisualStyle.SPLIT_FLAP -> showFlipCrease
+        ClockVisualStyle.BRUTALIST -> true
+        else -> false
+    }
+    val digitShadow = when (visualStyle) {
+        ClockVisualStyle.NIXIE_GLOW -> Shadow(
+            color = Color(0xFFFF5E14).copy(alpha = 0.78f),
+            blurRadius = 30f
+        )
+        ClockVisualStyle.AIRY_MINIMAL -> Shadow(
+            color = Color.Black.copy(alpha = 0.42f),
+            blurRadius = 18f
+        )
+        else -> null
+    }
+
     val progress = flipAnim.value
-    val isTranslucent = cardColor.alpha < 0.99f
+    val isTranslucent = effCardColor.alpha < 0.99f
     val showAnimatedFlap = previousValue != targetValue
-    val cardShape = RoundedCornerShape(cornerRadius)
-    val borderColor = if (isFinished) {
-        accentColor.copy(alpha = 0.85f)
-    } else {
-        digitColor.copy(alpha = 0.09f)
+    val cardShape = RoundedCornerShape(effCornerRadius)
+
+    val borderModifier = when {
+        ringProgress != null -> Modifier
+        isFinished -> Modifier.border(1.5.dp, accentColor.copy(alpha = 0.9f), cardShape)
+        visualStyle == ClockVisualStyle.FROSTED_GLASS -> Modifier.border(
+            width = 1.2.dp,
+            brush = Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.06f))
+            ),
+            shape = cardShape
+        )
+        visualStyle == ClockVisualStyle.BRUTALIST -> Modifier.border(
+            width = 2.dp,
+            color = effDigitColor.copy(alpha = 0.78f),
+            shape = cardShape
+        )
+        visualStyle == ClockVisualStyle.E_INK -> Modifier.border(
+            width = 1.2.dp,
+            color = Color(0xFF18181B).copy(alpha = 0.22f),
+            shape = cardShape
+        )
+        visualStyle == ClockVisualStyle.NIXIE_GLOW -> Modifier.border(
+            width = 1.2.dp,
+            color = Color(0xFFFF8638).copy(alpha = 0.30f),
+            shape = cardShape
+        )
+        visualStyle == ClockVisualStyle.AIRY_MINIMAL -> Modifier
+        else -> Modifier.border(1.dp, effDigitColor.copy(alpha = 0.09f), cardShape)
     }
 
     val fullRingPath = remember { Path() }
@@ -527,10 +601,7 @@ fun FlipCard(
                 scaleY = pressScale
             }
             .clip(cardShape)
-            .then(
-                if (ringProgress == null) Modifier.border(1.dp, borderColor, cardShape)
-                else Modifier
-            )
+            .then(borderModifier)
             .then(clickableMod)
     ) {
         val density = LocalDensity.current
@@ -543,10 +614,11 @@ fun FlipCard(
         val digitStyle = TextStyle(
             fontSize = digitSp,
             fontWeight = FontWeight.Black,
-            fontFamily = fontFamily,
+            fontFamily = effFontFamily,
             fontFeatureSettings = "tnum",
             textAlign = TextAlign.Center,
             letterSpacing = (-2).sp,
+            shadow = digitShadow,
             platformStyle = PlatformTextStyle(includeFontPadding = false),
             lineHeightStyle = LineHeightStyle(
                 alignment = LineHeightStyle.Alignment.Center,
@@ -554,11 +626,33 @@ fun FlipCard(
             )
         )
 
-        if (!showAnimatedFlap) {
+        if (visualStyle == ClockVisualStyle.NIXIE_GLOW) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(Color(0xFFFF6A1A).copy(alpha = 0.14f), Color.Transparent)
+                        )
+                    )
+            )
+        } else if (visualStyle == ClockVisualStyle.FROSTED_GLASS) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.08f), Color.Transparent)
+                        )
+                    )
+            )
+        }
+
+        if (!showAnimatedFlap || visualStyle == ClockVisualStyle.AIRY_MINIMAL || visualStyle == ClockVisualStyle.E_INK) {
             FlipHalfPanel(
                 text = targetValue,
-                cardColor = cardColor,
-                digitColor = digitColor,
+                cardColor = effCardColor,
+                digitColor = effDigitColor,
                 textStyle = digitStyle,
                 modifier = Modifier.fillMaxSize()
             )
@@ -568,8 +662,8 @@ fun FlipCard(
 
             FlipHalfPanel(
                 text = targetValue,
-                cardColor = cardColor,
-                digitColor = digitColor,
+                cardColor = effCardColor,
+                digitColor = effDigitColor,
                 textStyle = digitStyle,
                 textAlpha = if (isTranslucent) topPhase else 1f,
                 modifier = Modifier
@@ -582,8 +676,8 @@ fun FlipCard(
 
             FlipHalfPanel(
                 text = previousValue,
-                cardColor = cardColor,
-                digitColor = digitColor,
+                cardColor = effCardColor,
+                digitColor = effDigitColor,
                 textStyle = digitStyle,
                 textAlpha = if (isTranslucent) (1f - bottomPhase) else 1f,
                 modifier = Modifier
@@ -597,8 +691,8 @@ fun FlipCard(
             if (progress < 0.5f) {
                 FlipHalfPanel(
                     text = previousValue,
-                    cardColor = cardColor,
-                    digitColor = digitColor,
+                    cardColor = effCardColor,
+                    digitColor = effDigitColor,
                     textStyle = digitStyle,
                     textAlpha = if (isTranslucent) (1f - topPhase) else 1f,
                     shadeAlpha = topPhase * 0.28f,
@@ -617,8 +711,8 @@ fun FlipCard(
             if (progress >= 0.5f) {
                 FlipHalfPanel(
                     text = targetValue,
-                    cardColor = cardColor,
-                    digitColor = digitColor,
+                    cardColor = effCardColor,
+                    digitColor = effDigitColor,
                     textStyle = digitStyle,
                     textAlpha = if (isTranslucent) bottomPhase else 1f,
                     shadeAlpha = (1f - bottomPhase) * 0.24f,
@@ -635,13 +729,16 @@ fun FlipCard(
             }
         }
 
-        if (showFlipCrease) {
+        if (effShowCrease) {
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .fillMaxWidth()
-                    .height(2.5.dp)
-                    .background(hingeColor.copy(alpha = 0.85f))
+                    .height(if (visualStyle == ClockVisualStyle.BRUTALIST) 1.5.dp else 2.5.dp)
+                    .background(
+                        if (visualStyle == ClockVisualStyle.BRUTALIST) effDigitColor.copy(alpha = 0.24f)
+                        else hingeColor.copy(alpha = 0.85f)
+                    )
             )
         }
 
@@ -652,10 +749,10 @@ fun FlipCard(
                 val inset = strokePx / 2f
                 val w = size.width
                 val h = size.height
-                val r = (cornerRadius.toPx() - inset).coerceIn(4f, min(w, h) / 2f - inset)
+                val r = (effCornerRadius.toPx() - inset).coerceIn(4f, min(w, h) / 2f - inset)
 
                 drawRoundRect(
-                    color = digitColor.copy(alpha = 0.14f),
+                    color = effDigitColor.copy(alpha = 0.14f),
                     topLeft = Offset(inset, inset),
                     size = Size(w - strokePx, h - strokePx),
                     cornerRadius = CornerRadius(r, r),
@@ -710,7 +807,7 @@ fun FlipCard(
                 if (topLeftText.isNotEmpty()) {
                     Text(
                         text = topLeftText,
-                        color = cornerTextColor,
+                        color = effCornerTextColor,
                         fontSize = cornerSp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -723,7 +820,7 @@ fun FlipCard(
                 if (topRightText.isNotEmpty()) {
                     Text(
                         text = topRightText,
-                        color = cornerTextColor,
+                        color = effCornerTextColor,
                         fontSize = cornerSp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -745,7 +842,7 @@ fun FlipCard(
                 if (bottomLeftText.isNotEmpty()) {
                     Text(
                         text = bottomLeftText,
-                        color = cornerTextColor,
+                        color = effCornerTextColor,
                         fontSize = cornerSp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -756,7 +853,7 @@ fun FlipCard(
                 if (bottomCenterHint.isNotEmpty()) {
                     Text(
                         text = bottomCenterHint,
-                        color = cornerTextColor.copy(alpha = 0.56f),
+                        color = effCornerTextColor.copy(alpha = 0.56f),
                         fontSize = hintSp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -779,7 +876,7 @@ fun FlipCard(
                         ) { sec ->
                             Text(
                                 text = sec,
-                                color = cornerTextColor,
+                                color = effCornerTextColor,
                                 fontSize = cornerSp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -790,7 +887,7 @@ fun FlipCard(
                     } else {
                         Text(
                             text = bottomRightText,
-                            color = cornerTextColor,
+                            color = effCornerTextColor,
                             fontSize = cornerSp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,

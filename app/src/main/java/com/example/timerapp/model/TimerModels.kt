@@ -45,6 +45,15 @@ enum class FlipFontStyle(val label: String, val fontFamily: FontFamily) {
     TECH_MONO("Mono", FontFamily.Monospace)
 }
 
+enum class ClockVisualStyle(val label: String) {
+    SPLIT_FLAP("Split-Flap"),
+    FROSTED_GLASS("Glass"),
+    BRUTALIST("Brutalist"),
+    E_INK("E-Ink"),
+    NIXIE_GLOW("Nixie"),
+    AIRY_MINIMAL("Minimal")
+}
+
 enum class RotationMode(val label: String) {
     AUTO("Auto-Rotate"),
     LANDSCAPE("Landscape"),
@@ -187,6 +196,7 @@ data class AppearanceSettings(
     val animateBackground: Boolean = true,
     val ambientOrbsEnabled: Boolean = true,
     val showFlipCrease: Boolean = true,
+    val visualStyle: ClockVisualStyle = ClockVisualStyle.SPLIT_FLAP,
     val fontStyle: FlipFontStyle = FlipFontStyle.MODERN_SANS,
     val rotationMode: RotationMode = RotationMode.AUTO,
     val use24HourClock: Boolean = false,

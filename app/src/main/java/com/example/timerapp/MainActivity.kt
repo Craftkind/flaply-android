@@ -33,9 +33,9 @@ class MainActivity : ComponentActivity() {
         controller.hide(WindowInsetsCompat.Type.systemBars())
 
         setContent {
-            TimerAppTheme {
-                val vm: TimerViewModel = viewModel()
-                val state by vm.uiState.collectAsState()
+            val vm: TimerViewModel = viewModel()
+            val state by vm.uiState.collectAsState()
+            TimerAppTheme(appearance = state.appearance) {
                 val lifecycleOwner = LocalLifecycleOwner.current
 
                 DisposableEffect(lifecycleOwner) {
