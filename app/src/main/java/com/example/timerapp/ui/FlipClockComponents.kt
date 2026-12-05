@@ -1160,27 +1160,29 @@ fun FlipCard(
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = if (bottomCenterHint.isEmpty()) {
-                            Modifier.weight(1f)
-                        } else {
-                            Modifier.weight(0.6f, fill = false)
-                        }
+                        modifier = Modifier.weight(1f)
                     )
                 }
                 if (bottomCenterHint.isNotEmpty()) {
+                    val hintModifier = if (bottomLeftText.isEmpty() || bottomRightText.isNotEmpty()) {
+                        Modifier.weight(1f)
+                    } else {
+                        Modifier
+                    }
                     Text(
                         text = bottomCenterHint,
                         color = effCornerTextColor.copy(alpha = 0.56f),
                         fontSize = hintSp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
+                        softWrap = bottomLeftText.isEmpty(),
                         overflow = TextOverflow.Ellipsis,
                         textAlign = when {
                             bottomLeftText.isEmpty() && bottomRightText.isEmpty() -> TextAlign.Center
                             bottomRightText.isEmpty() -> TextAlign.End
                             else -> TextAlign.Start
                         },
-                        modifier = Modifier.weight(1f)
+                        modifier = hintModifier
                     )
                 } else if (bottomLeftText.isEmpty()) {
                     Spacer(Modifier.weight(1f))

@@ -1,6 +1,14 @@
 package com.example.timerapp.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,7 +29,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,6 +43,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -82,6 +94,10 @@ fun PresetsBottomSheet(
     val haptic = LocalHapticFeedback.current
     val onAccent = if (accentColor.luminance() > 0.45f) Color.Black else Color.White
 
+    var editMode by remember { mutableStateOf(false) }
+    var pendingDeletePomodoro by remember { mutableStateOf<PomodoroPreset?>(null) }
+    var pendingDeleteTimer by remember { mutableStateOf<TimerPreset?>(null) }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState
@@ -95,10 +111,14 @@ fun PresetsBottomSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (mode == AppPage.POMODORO) {
-                Text(
-                    text = "Pomodoro Presets",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                val hasCustom = pomodoroPresets.any { it.isCustom }
+                PresetSheetHeader(
+                    title = "Pomodoro Presets",
+                    hasCustom = hasCustom,
+                    editMode = editMode,
+                    accentColor = accentColor,
+                    onAccent = onAccent,
+                    onToggleEdit = { editMode = !editMode }
                 )
 
                 // Sleek 2-column bento grid with hold-to-drag reordering
@@ -115,6 +135,11 @@ fun PresetsBottomSheet(
                             rowItems.forEach { preset ->
                                 val selected = preset.id == selectedPomodoro.id
                                 val isDragging = draggedId == preset.id
+                                val showRemove = editMode && preset.isCustom
+                                val tileAlpha by animateFloatAsState(
+                                    targetValue = if (editMode && !preset.isCustom) 0.52f else 1f,
+                                    label = "pomoTileAlpha"
+                                )
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
@@ -124,16 +149,23 @@ fun PresetsBottomSheet(
                                             translationY = if (isDragging) dragY else 0f
                                             scaleX = if (isDragging) 1.04f else 1f
                                             scaleY = if (isDragging) 1.04f else 1f
+                                            alpha = tileAlpha
                                         }
                                         .clip(RoundedCornerShape(18.dp))
                                         .background(
-                                            if (selected) accentColor.copy(alpha = 0.18f)
-                                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+                                            when {
+                                                showRemove -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.22f)
+                                                selected -> accentColor.copy(alpha = 0.18f)
+                                                else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+                                            }
                                         )
                                         .border(
-                                            width = if (selected || isDragging) 1.5.dp else 1.dp,
-                                            color = if (selected || isDragging) accentColor
-                                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+                                            width = if (selected || isDragging || showRemove) 1.5.dp else 1.dp,
+                                            color = when {
+                                                showRemove -> MaterialTheme.colorScheme.error.copy(alpha = 0.65f)
+                                                selected || isDragging -> accentColor
+                                                else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+                                            },
                                             shape = RoundedCornerShape(18.dp)
                                         )
                                         .pointerInput(preset.id, pomodoroPresets) {
@@ -182,42 +214,26 @@ fun PresetsBottomSheet(
                                             )
                                         }
                                         .clickable {
-                                            onSelectPomodoro(preset)
-                                            onDismiss()
+                                            if (showRemove) {
+                                                pendingDeletePomodoro = preset
+                                            } else if (!editMode) {
+                                                onSelectPomodoro(preset)
+                                                onDismiss()
+                                            }
                                         }
                                         .padding(horizontal = 14.dp, vertical = 12.dp)
                                 ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = preset.name,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 14.sp,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            if (preset.isCustom) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(20.dp)
-                                                        .clip(CircleShape)
-                                                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
-                                                        .clickable { onDeletePomodoro(preset.id) },
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        Icons.Rounded.Close,
-                                                        contentDescription = "Delete",
-                                                        modifier = Modifier.size(12.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
+                                    Column(
+                                        modifier = Modifier.padding(end = if (showRemove) 26.dp else 0.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = preset.name,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                         Text(
                                             text = "${preset.focusMinutes}m / ${preset.shortBreakMinutes}m • ${preset.cyclesBeforeLongBreak}x",
                                             style = MaterialTheme.typography.bodySmall,
@@ -225,6 +241,11 @@ fun PresetsBottomSheet(
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     }
+                                    PresetRemoveBadge(
+                                        visible = showRemove,
+                                        onClick = { pendingDeletePomodoro = preset },
+                                        modifier = Modifier.align(Alignment.TopEnd)
+                                    )
                                 }
                             }
                             if (rowItems.size == 1) {
@@ -245,10 +266,14 @@ fun PresetsBottomSheet(
                     }
                 )
             } else {
-                Text(
-                    text = "Timer Presets",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                val hasCustom = timerPresets.any { it.isCustom }
+                PresetSheetHeader(
+                    title = "Timer Presets",
+                    hasCustom = hasCustom,
+                    editMode = editMode,
+                    accentColor = accentColor,
+                    onAccent = onAccent,
+                    onToggleEdit = { editMode = !editMode }
                 )
 
                 // Sleek 3-column bento pill grid with hold-to-drag reordering
@@ -265,7 +290,12 @@ fun PresetsBottomSheet(
                             rowItems.forEach { preset ->
                                 val selected = preset.id == selectedTimer.id
                                 val isDragging = draggedTimerId == preset.id
+                                val showRemove = editMode && preset.isCustom
                                 val readable = TimerFormatter.formatDurationReadable(preset.durationSeconds)
+                                val tileAlpha by animateFloatAsState(
+                                    targetValue = if (editMode && !preset.isCustom) 0.52f else 1f,
+                                    label = "timerTileAlpha"
+                                )
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
@@ -275,16 +305,23 @@ fun PresetsBottomSheet(
                                             translationY = if (isDragging) dragY else 0f
                                             scaleX = if (isDragging) 1.05f else 1f
                                             scaleY = if (isDragging) 1.05f else 1f
+                                            alpha = tileAlpha
                                         }
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(
-                                            if (selected) accentColor.copy(alpha = 0.18f)
-                                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+                                            when {
+                                                showRemove -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.22f)
+                                                selected -> accentColor.copy(alpha = 0.18f)
+                                                else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+                                            }
                                         )
                                         .border(
-                                            width = if (selected || isDragging) 1.5.dp else 1.dp,
-                                            color = if (selected || isDragging) accentColor
-                                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+                                            width = if (selected || isDragging || showRemove) 1.5.dp else 1.dp,
+                                            color = when {
+                                                showRemove -> MaterialTheme.colorScheme.error.copy(alpha = 0.65f)
+                                                selected || isDragging -> accentColor
+                                                else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+                                            },
                                             shape = RoundedCornerShape(16.dp)
                                         )
                                         .pointerInput(preset.id, timerPresets) {
@@ -333,10 +370,19 @@ fun PresetsBottomSheet(
                                             )
                                         }
                                         .clickable {
-                                            onSelectTimer(preset)
-                                            onDismiss()
+                                            if (showRemove) {
+                                                pendingDeleteTimer = preset
+                                            } else if (!editMode) {
+                                                onSelectTimer(preset)
+                                                onDismiss()
+                                            }
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 12.dp),
+                                        .padding(
+                                            start = 10.dp,
+                                            end = if (showRemove) 26.dp else 10.dp,
+                                            top = 12.dp,
+                                            bottom = 12.dp
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Column(
@@ -360,23 +406,11 @@ fun PresetsBottomSheet(
                                             )
                                         }
                                     }
-                                    if (preset.isCustom) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .size(18.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
-                                                .clickable { onDeleteTimer(preset.id) },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                Icons.Rounded.Close,
-                                                contentDescription = "Delete",
-                                                modifier = Modifier.size(11.dp)
-                                            )
-                                        }
-                                    }
+                                    PresetRemoveBadge(
+                                        visible = showRemove,
+                                        onClick = { pendingDeleteTimer = preset },
+                                        modifier = Modifier.align(Alignment.TopEnd)
+                                    )
                                 }
                             }
                             repeat(3 - rowItems.size) {
@@ -401,6 +435,155 @@ fun PresetsBottomSheet(
             Spacer(modifier = Modifier.height(20.dp))
         }
     }
+
+    pendingDeletePomodoro?.let { target ->
+        DeletePresetConfirmDialog(
+            presetName = target.name,
+            onConfirm = {
+                onDeletePomodoro(target.id)
+                pendingDeletePomodoro = null
+                if (pomodoroPresets.count { it.isCustom && it.id != target.id } == 0) {
+                    editMode = false
+                }
+            },
+            onDismiss = { pendingDeletePomodoro = null }
+        )
+    }
+
+    pendingDeleteTimer?.let { target ->
+        DeletePresetConfirmDialog(
+            presetName = target.label,
+            onConfirm = {
+                onDeleteTimer(target.id)
+                pendingDeleteTimer = null
+                if (timerPresets.count { it.isCustom && it.id != target.id } == 0) {
+                    editMode = false
+                }
+            },
+            onDismiss = { pendingDeleteTimer = null }
+        )
+    }
+}
+
+@Composable
+private fun PresetSheetHeader(
+    title: String,
+    hasCustom: Boolean,
+    editMode: Boolean,
+    accentColor: Color,
+    onAccent: Color,
+    onToggleEdit: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold
+        )
+        if (hasCustom) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        if (editMode) accentColor
+                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                    )
+                    .clickable(onClick = onToggleEdit)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = if (editMode) Icons.Rounded.Check else Icons.Rounded.Edit,
+                    contentDescription = if (editMode) "Done editing presets" else "Edit presets",
+                    tint = if (editMode) onAccent else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = if (editMode) "Done" else "Edit",
+                    color = if (editMode) onAccent else MaterialTheme.colorScheme.onSurface,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PresetRemoveBadge(
+    visible: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn() + scaleIn(
+            initialScale = 0.6f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium
+            )
+        ),
+        exit = fadeOut() + scaleOut(targetScale = 0.6f),
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.error.copy(alpha = 0.90f))
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "Delete preset",
+                tint = MaterialTheme.colorScheme.onError,
+                modifier = Modifier.size(12.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun DeletePresetConfirmDialog(
+    presetName: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Delete preset?",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Text("Are you sure you want to delete \"$presetName\"?")
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                )
+            ) {
+                Text("Delete", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @Composable

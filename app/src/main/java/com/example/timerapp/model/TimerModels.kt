@@ -229,6 +229,7 @@ data class AppearanceSettings(
     val ambientSound: AmbientSoundType = AmbientSoundType.NONE,
     val ambientVolume: Float = 0.45f,
     val dailyGoalSessions: Int = 4,
+    val hideSystemBars: Boolean = false,
     val hasSeenPomodoroIntro: Boolean = false,
     val hasSeenOverlayPrompt: Boolean = false
 ) {

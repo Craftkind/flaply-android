@@ -10,6 +10,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.luminance
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -27,16 +28,27 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val controller = WindowCompat.getInsetsController(window, window.decorView)
-        controller.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
-
         setContent {
             val vm: TimerViewModel = viewModel()
             val state by vm.uiState.collectAsState()
             TimerAppTheme(appearance = state.appearance) {
                 val lifecycleOwner = LocalLifecycleOwner.current
+
+                LaunchedEffect(state.appearance.hideSystemBars, state.appearance.customBgColorHex) {
+                    val controller = WindowCompat.getInsetsController(window, window.decorView)
+                    val isLightBg = state.appearance.backgroundPrimary.luminance() > 0.5f
+                    controller.isAppearanceLightStatusBars = isLightBg
+                    controller.isAppearanceLightNavigationBars = isLightBg
+                    if (state.appearance.hideSystemBars) {
+                        controller.systemBarsBehavior =
+                            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                        controller.hide(WindowInsetsCompat.Type.systemBars())
+                    } else {
+                        controller.systemBarsBehavior =
+                            WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+                        controller.show(WindowInsetsCompat.Type.systemBars())
+                    }
+                }
 
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->

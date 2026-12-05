@@ -633,6 +633,10 @@ fun FullScreenSettingsPage(
                 onUpdateAppearance { it.copy(keepScreenOn = v) }
             }
             HorizontalDivider(color = dividerColor)
+            SettingsSwitchRow("Hide system bars", textColor, accent, onAccent, appearance.hideSystemBars) { v ->
+                onUpdateAppearance { it.copy(hideSystemBars = v) }
+            }
+            HorizontalDivider(color = dividerColor)
             SettingsSwitchRow("OLED pixel shift", textColor, accent, onAccent, appearance.oledPixelShift) { v ->
                 onUpdateAppearance { it.copy(oledPixelShift = v) }
             }
