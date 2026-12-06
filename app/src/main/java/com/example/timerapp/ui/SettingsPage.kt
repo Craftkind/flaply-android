@@ -633,7 +633,14 @@ fun FullScreenSettingsPage(
                 onUpdateAppearance { it.copy(keepScreenOn = v) }
             }
             HorizontalDivider(color = dividerColor)
-            SettingsSwitchRow("Hide system bars", textColor, accent, onAccent, appearance.hideSystemBars) { v ->
+            SettingsSwitchRow(
+                label = "Hide system bars",
+                textColor = textColor,
+                accent = accent,
+                onAccent = onAccent,
+                checked = appearance.hideSystemBars,
+                subtitle = "Always hidden in landscape; toggle to hide in portrait too"
+            ) { v ->
                 onUpdateAppearance { it.copy(hideSystemBars = v) }
             }
             HorizontalDivider(color = dividerColor)
@@ -1183,6 +1190,7 @@ private fun SettingsSwitchRow(
     accent: Color,
     onAccent: Color,
     checked: Boolean,
+    subtitle: String? = null,
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
@@ -1190,9 +1198,18 @@ private fun SettingsSwitchRow(
             .fillMaxWidth()
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(label, color = textColor, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, color = textColor, fontSize = 14.sp)
+            if (!subtitle.isNullOrEmpty()) {
+                Text(
+                    text = subtitle,
+                    color = textColor.copy(alpha = 0.62f),
+                    fontSize = 12.sp
+                )
+            }
+        }
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,

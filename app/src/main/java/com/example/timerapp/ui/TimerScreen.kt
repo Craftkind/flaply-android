@@ -26,12 +26,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -452,8 +459,6 @@ private fun FullScreenClockPage(
                 indication = null,
                 onClick = onToggleControls
             )
-            .safeDrawingPadding()
-            .padding(horizontal = 18.dp, vertical = 14.dp)
     ) {
         FlipClockBoard(
             display = display,
@@ -462,7 +467,9 @@ private fun FullScreenClockPage(
             isFinished = false,
             isFastTicking = false,
             onDigitFlip = onDigitFlip,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = 10.dp)
         )
 
         val pomoRunning = state.pomodoro.runState == TimerRunState.RUNNING
@@ -471,7 +478,12 @@ private fun FullScreenClockPage(
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 4.dp),
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                        )
+                    )
+                    .padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (pomoRunning) {
@@ -538,6 +550,9 @@ private fun FullScreenPomodoroPage(
         state.pomodoro.runState == TimerRunState.IDLE ||
             state.pomodoro.runState == TimerRunState.PAUSED
         )
+    val bottomControlClearance =
+        WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues()
+            .calculateBottomPadding()
 
     Box(
         modifier = Modifier
@@ -550,8 +565,6 @@ private fun FullScreenPomodoroPage(
                     if (isRunning) revealCardLabels() else onToggleControls()
                 }
             )
-            .safeDrawingPadding()
-            .padding(horizontal = 18.dp, vertical = 14.dp)
     ) {
         FlipClockBoard(
             display = display,
@@ -565,9 +578,11 @@ private fun FullScreenPomodoroPage(
             onRightCardLongPress = onLongPressPresets,
             leftBottomCenterHint = leftHint,
             rightBottomCenterHint = hintText,
-            rightBottomHintExtraInset = if (showBottomControls) 34.dp else 0.dp,
+            rightBottomHintExtraInset = if (showBottomControls) 42.dp + bottomControlClearance else 0.dp,
             showLabels = showCardLabels,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = 10.dp)
         )
 
         AnimatedVisibility(
@@ -576,7 +591,12 @@ private fun FullScreenPomodoroPage(
             exit = fadeOut(tween(200)) + slideOutVertically { it / 2 },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 2.dp)
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                    )
+                )
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             if (state.pomodoro.runState == TimerRunState.IDLE) {
                 Row(
@@ -606,18 +626,23 @@ private fun FullScreenPomodoroPage(
                     }
                     IconButton(
                         onClick = onOpenHelp,
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(state.appearance.cardColor.copy(alpha = 0.85f))
-                            .border(1.dp, state.appearance.digitColor.copy(alpha = 0.12f), CircleShape)
+                        modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(
-                            Icons.Rounded.Info,
-                            contentDescription = "How Pomodoro works",
-                            tint = state.appearance.digitColor,
-                            modifier = Modifier.size(15.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(state.appearance.cardColor.copy(alpha = 0.85f))
+                                .border(1.dp, state.appearance.digitColor.copy(alpha = 0.12f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.Info,
+                                contentDescription = "How Pomodoro works",
+                                tint = state.appearance.digitColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             } else if (state.pomodoro.runState == TimerRunState.PAUSED) {
@@ -682,6 +707,9 @@ private fun FullScreenTimerPage(
         else -> ""
     }
     val showIdleChips = state.controlsVisible && state.timer.runState == TimerRunState.IDLE
+    val bottomControlClearance =
+        WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues()
+            .calculateBottomPadding()
 
     Box(
         modifier = Modifier
@@ -694,8 +722,6 @@ private fun FullScreenTimerPage(
                     if (isRunning) revealCardLabels() else onToggleControls()
                 }
             )
-            .safeDrawingPadding()
-            .padding(horizontal = 18.dp, vertical = 14.dp)
     ) {
         FlipClockBoard(
             display = display,
@@ -709,9 +735,11 @@ private fun FullScreenTimerPage(
             onRightCardLongPress = onLongPressPresets,
             leftBottomCenterHint = leftHint,
             rightBottomCenterHint = hintText,
-            rightBottomHintExtraInset = if (showIdleChips) 34.dp else 0.dp,
+            rightBottomHintExtraInset = if (showIdleChips) 42.dp + bottomControlClearance else 0.dp,
             showLabels = showCardLabels,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = 10.dp)
         )
 
         AnimatedVisibility(
@@ -720,7 +748,12 @@ private fun FullScreenTimerPage(
             exit = fadeOut(tween(180)) + slideOutVertically { it / 2 },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 2.dp)
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                    )
+                )
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             DraggablePresetChipRow(
                 items = state.timer.presets,
@@ -747,11 +780,12 @@ private fun FocusTagChip(
 ) {
     Row(
         modifier = Modifier
+            .heightIn(min = 36.dp)
             .clip(RoundedCornerShape(50))
             .background(cardColor.copy(alpha = 0.86f))
             .border(1.dp, textColor.copy(alpha = 0.12f), RoundedCornerShape(50))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -910,11 +944,12 @@ private fun RunningBackgroundPill(
 ) {
     Row(
         modifier = Modifier
+            .heightIn(min = 36.dp)
             .clip(RoundedCornerShape(50))
             .background(cardColor.copy(alpha = 0.86f))
             .border(1.dp, accentColor.copy(alpha = 0.5f), RoundedCornerShape(50))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 5.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -1022,6 +1057,7 @@ private fun QuickChip(
     )
     Box(
         modifier = Modifier
+            .heightIn(min = 36.dp)
             .clip(RoundedCornerShape(50))
             .background(bg)
             .border(
@@ -1030,7 +1066,8 @@ private fun QuickChip(
                 shape = RoundedCornerShape(50)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,

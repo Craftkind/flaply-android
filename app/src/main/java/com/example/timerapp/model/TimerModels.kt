@@ -240,6 +240,11 @@ data class AppearanceSettings(
     val accentColor: Color get() = Color(customAccentColorHex)
 }
 
+fun shouldHideSystemBars(
+    isLandscape: Boolean,
+    hideSystemBarsInPortrait: Boolean
+): Boolean = isLandscape || hideSystemBarsInPortrait
+
 object DefaultPresets {
     val focusTags = listOf(
         "Deep Work",
