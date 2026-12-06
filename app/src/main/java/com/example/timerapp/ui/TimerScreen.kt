@@ -91,6 +91,7 @@ import com.example.timerapp.model.PomodoroPreset
 import com.example.timerapp.model.TimerFormatter
 import com.example.timerapp.model.TimerPreset
 import com.example.timerapp.model.TimerRunState
+import com.example.timerapp.model.contrastContentColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
@@ -388,15 +389,21 @@ fun TimerScreen(
             accentColor = state.appearance.accentColor,
             pomodoroPresets = state.pomodoro.presets,
             selectedPomodoro = state.pomodoro.selectedPreset,
+            hasRemovedBuiltInPomodoro = state.pomodoro.hasRemovedBuiltIns,
             timerPresets = state.timer.presets,
             selectedTimer = state.timer.selectedPreset,
+            hasRemovedBuiltInTimer = state.timer.hasRemovedBuiltIns,
             onSelectPomodoro = viewModel::selectPomodoroPreset,
             onAddPomodoro = viewModel::addCustomPomodoroPreset,
-            onDeletePomodoro = viewModel::deleteCustomPomodoroPreset,
+            onUpdatePomodoroColor = viewModel::setPomodoroPresetColor,
+            onDeletePomodoro = viewModel::deletePomodoroPreset,
+            onRestoreDefaultPomodoro = viewModel::restoreDefaultPomodoroPresets,
             onReorderPomodoro = viewModel::reorderPomodoroPresets,
             onSelectTimer = viewModel::selectTimerPreset,
             onSetCustomTimer = viewModel::setCustomTimerDuration,
-            onDeleteTimer = viewModel::deleteCustomTimerPreset,
+            onUpdateTimerColor = viewModel::setTimerPresetColor,
+            onDeleteTimer = viewModel::deleteTimerPreset,
+            onRestoreDefaultTimer = viewModel::restoreDefaultTimerPresets,
             onReorderTimer = viewModel::reorderTimerPresets,
             onDismiss = { showPomodoroPresetsSheet = false }
         )
@@ -408,15 +415,21 @@ fun TimerScreen(
             accentColor = state.appearance.accentColor,
             pomodoroPresets = state.pomodoro.presets,
             selectedPomodoro = state.pomodoro.selectedPreset,
+            hasRemovedBuiltInPomodoro = state.pomodoro.hasRemovedBuiltIns,
             timerPresets = state.timer.presets,
             selectedTimer = state.timer.selectedPreset,
+            hasRemovedBuiltInTimer = state.timer.hasRemovedBuiltIns,
             onSelectPomodoro = viewModel::selectPomodoroPreset,
             onAddPomodoro = viewModel::addCustomPomodoroPreset,
-            onDeletePomodoro = viewModel::deleteCustomPomodoroPreset,
+            onUpdatePomodoroColor = viewModel::setPomodoroPresetColor,
+            onDeletePomodoro = viewModel::deletePomodoroPreset,
+            onRestoreDefaultPomodoro = viewModel::restoreDefaultPomodoroPresets,
             onReorderPomodoro = viewModel::reorderPomodoroPresets,
             onSelectTimer = viewModel::selectTimerPreset,
             onSetCustomTimer = viewModel::setCustomTimerDuration,
-            onDeleteTimer = viewModel::deleteCustomTimerPreset,
+            onUpdateTimerColor = viewModel::setTimerPresetColor,
+            onDeleteTimer = viewModel::deleteTimerPreset,
+            onRestoreDefaultTimer = viewModel::restoreDefaultTimerPresets,
             onReorderTimer = viewModel::reorderTimerPresets,
             onDismiss = { showTimerPresetsSheet = false }
         )
@@ -616,6 +629,7 @@ private fun FullScreenPomodoroPage(
                             items = state.pomodoro.presets,
                             idOf = { it.id },
                             labelOf = { it.name },
+                            colorOf = { it.colorHex },
                             selectedId = state.pomodoro.selectedPreset.id,
                             accentColor = state.appearance.accentColor,
                             cardColor = state.appearance.cardColor,
@@ -706,7 +720,9 @@ private fun FullScreenTimerPage(
         TimerRunState.PAUSED -> "Tap sec to resume • Hold presets"
         else -> ""
     }
-    val showIdleChips = state.controlsVisible && state.timer.runState == TimerRunState.IDLE
+    val showIdleChips = state.controlsVisible &&
+        state.timer.runState == TimerRunState.IDLE &&
+        state.timer.presets.isNotEmpty()
     val bottomControlClearance =
         WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues()
             .calculateBottomPadding()
@@ -759,6 +775,7 @@ private fun FullScreenTimerPage(
                 items = state.timer.presets,
                 idOf = { it.id },
                 labelOf = { it.label },
+                colorOf = { it.colorHex },
                 selectedId = state.timer.selectedPreset.id,
                 accentColor = state.appearance.accentColor,
                 cardColor = state.appearance.cardColor,
@@ -852,6 +869,7 @@ private fun <T> DraggablePresetChipRow(
     items: List<T>,
     idOf: (T) -> String,
     labelOf: (T) -> String,
+    colorOf: (T) -> Long?,
     selectedId: String,
     accentColor: Color,
     cardColor: Color,
@@ -924,6 +942,7 @@ private fun <T> DraggablePresetChipRow(
                 QuickChip(
                     label = labelOf(item),
                     selected = id == selectedId || isDragging,
+                    presetColorHex = colorOf(item),
                     accentColor = accentColor,
                     cardColor = cardColor,
                     textColor = textColor,
@@ -1040,35 +1059,57 @@ private fun ActiveAlertBanner(
 private fun QuickChip(
     label: String,
     selected: Boolean,
+    presetColorHex: Long?,
     accentColor: Color,
     cardColor: Color,
     textColor: Color,
     onClick: () -> Unit
 ) {
+    val presetColor = presetColorHex?.let { Color(it) }
+    val resolvedAccent = presetColor ?: accentColor
     val bg by animateColorAsState(
-        targetValue = if (selected) accentColor else cardColor.copy(alpha = 0.85f),
+        targetValue = when {
+            selected -> resolvedAccent
+            presetColor != null -> presetColor.copy(alpha = 0.16f)
+            else -> cardColor.copy(alpha = 0.85f)
+        },
         animationSpec = tween(220),
         label = "chipBg"
     )
     val fg by animateColorAsState(
-        targetValue = if (selected) Color.Black else textColor.copy(alpha = 0.86f),
+        targetValue = if (selected) contrastContentColor(resolvedAccent) else textColor.copy(alpha = 0.90f),
         animationSpec = tween(220),
         label = "chipFg"
     )
-    Box(
+    val borderCol = when {
+        selected -> resolvedAccent
+        presetColor != null -> presetColor.copy(alpha = 0.55f)
+        else -> textColor.copy(alpha = 0.14f)
+    }
+    Row(
         modifier = Modifier
             .heightIn(min = 36.dp)
             .clip(RoundedCornerShape(50))
             .background(bg)
             .border(
                 width = 1.dp,
-                color = if (selected) accentColor else textColor.copy(alpha = 0.14f),
+                color = borderCol,
                 shape = RoundedCornerShape(50)
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        if (!selected && presetColor != null) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(presetColor)
+                    .border(0.8.dp, textColor.copy(alpha = 0.22f), CircleShape)
+            )
+        }
         Text(
             text = label,
             color = fg,

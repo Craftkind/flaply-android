@@ -11,6 +11,7 @@ import com.example.timerapp.model.CustomThemeEntry
 import com.example.timerapp.model.DailyFocusDay
 import com.example.timerapp.model.FlipFontStyle
 import com.example.timerapp.model.PomodoroPreset
+import com.example.timerapp.model.PresetCatalogLogic
 import com.example.timerapp.model.RotationMode
 import com.example.timerapp.model.TimerFormatter
 import com.example.timerapp.model.TimerPreset
@@ -242,11 +243,15 @@ class SettingsRepository(private val context: Context) {
             List(array.length()) { idx ->
                 val obj = array.getJSONObject(idx)
                 val sec = obj.getInt("durationSeconds")
+                val colorHex = if (obj.has("colorHex") && !obj.isNull("colorHex")) {
+                    obj.getLong("colorHex")
+                } else null
                 TimerPreset(
                     id = obj.getString("id"),
                     label = obj.optString("label", TimerFormatter.formatDurationReadable(sec)),
                     durationSeconds = sec,
-                    isCustom = true
+                    isCustom = true,
+                    colorHex = colorHex
                 )
             }
         }.getOrDefault(emptyList())
@@ -255,12 +260,14 @@ class SettingsRepository(private val context: Context) {
     fun saveCustomTimerPresets(presets: List<TimerPreset>) {
         val array = JSONArray()
         presets.filter { it.isCustom }.forEach { preset ->
-            array.put(
-                JSONObject()
-                    .put("id", preset.id)
-                    .put("label", preset.label)
-                    .put("durationSeconds", preset.durationSeconds)
-            )
+            val obj = JSONObject()
+                .put("id", preset.id)
+                .put("label", preset.label)
+                .put("durationSeconds", preset.durationSeconds)
+            if (preset.colorHex != null) {
+                obj.put("colorHex", preset.colorHex)
+            }
+            array.put(obj)
         }
         prefs.edit().putString("custom_timer_presets", array.toString()).apply()
     }
@@ -271,6 +278,9 @@ class SettingsRepository(private val context: Context) {
             val array = JSONArray(raw)
             List(array.length()) { idx ->
                 val obj = array.getJSONObject(idx)
+                val colorHex = if (obj.has("colorHex") && !obj.isNull("colorHex")) {
+                    obj.getLong("colorHex")
+                } else null
                 PomodoroPreset(
                     id = obj.getString("id"),
                     name = obj.getString("name"),
@@ -278,7 +288,8 @@ class SettingsRepository(private val context: Context) {
                     shortBreakMinutes = obj.getInt("shortBreakMinutes"),
                     longBreakMinutes = obj.getInt("longBreakMinutes"),
                     cyclesBeforeLongBreak = obj.optInt("cyclesBeforeLongBreak", 4),
-                    isCustom = true
+                    isCustom = true,
+                    colorHex = colorHex
                 )
             }
         }.getOrDefault(emptyList())
@@ -287,15 +298,17 @@ class SettingsRepository(private val context: Context) {
     fun saveCustomPomodoroPresets(presets: List<PomodoroPreset>) {
         val array = JSONArray()
         presets.filter { it.isCustom }.forEach { preset ->
-            array.put(
-                JSONObject()
-                    .put("id", preset.id)
-                    .put("name", preset.name)
-                    .put("focusMinutes", preset.focusMinutes)
-                    .put("shortBreakMinutes", preset.shortBreakMinutes)
-                    .put("longBreakMinutes", preset.longBreakMinutes)
-                    .put("cyclesBeforeLongBreak", preset.cyclesBeforeLongBreak)
-            )
+            val obj = JSONObject()
+                .put("id", preset.id)
+                .put("name", preset.name)
+                .put("focusMinutes", preset.focusMinutes)
+                .put("shortBreakMinutes", preset.shortBreakMinutes)
+                .put("longBreakMinutes", preset.longBreakMinutes)
+                .put("cyclesBeforeLongBreak", preset.cyclesBeforeLongBreak)
+            if (preset.colorHex != null) {
+                obj.put("colorHex", preset.colorHex)
+            }
+            array.put(obj)
         }
         prefs.edit().putString("custom_pomo_presets", array.toString()).apply()
     }
@@ -375,14 +388,80 @@ class SettingsRepository(private val context: Context) {
         return runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
     }
 
-    fun getAllPomodoroPresets(): List<PomodoroPreset> {
-        val base = loadCustomPomodoroPresets().reversed() + DefaultPresets.pomodoroPresets
-        return applyOrder(base, loadOrderList("pomo_preset_order")) { it.id }
+    fun getAllPomodoroPresets(): List<PomodoroPreset> =
+        PresetCatalogLogic.buildPomodoroPresets(
+            builtIns = DefaultPresets.pomodoroPresets,
+            custom = loadCustomPomodoroPresets(),
+            removedBuiltInIds = loadRemovedBuiltInPomodoroIds(),
+            colorOverrides = loadPresetColorMap("pomo_preset_colors"),
+            savedOrder = loadOrderList("pomo_preset_order")
+        )
+
+    fun getAllTimerPresets(): List<TimerPreset> =
+        PresetCatalogLogic.buildTimerPresets(
+            builtIns = DefaultPresets.timerPresets,
+            custom = loadCustomTimerPresets(),
+            removedBuiltInIds = loadRemovedBuiltInTimerIds(),
+            colorOverrides = loadPresetColorMap("timer_preset_colors"),
+            savedOrder = loadOrderList("timer_preset_order")
+        )
+
+    fun loadRemovedBuiltInPomodoroIds(): Set<String> =
+        loadOrderList("removed_builtin_pomo_ids").toSet()
+
+    fun loadRemovedBuiltInTimerIds(): Set<String> =
+        loadOrderList("removed_builtin_timer_ids").toSet()
+
+    fun deletePomodoroPreset(preset: PomodoroPreset) {
+        if (preset.isCustom) {
+            val updatedCustom = loadCustomPomodoroPresets().filterNot { it.id == preset.id }
+            saveCustomPomodoroPresets(updatedCustom)
+        } else {
+            val removed = loadRemovedBuiltInPomodoroIds() + preset.id
+            saveOrderList("removed_builtin_pomo_ids", removed.toList())
+        }
+        savePomodoroPresetColor(preset.id, null)
+        savePomodoroPresetOrder(loadOrderList("pomo_preset_order").filterNot { it == preset.id })
     }
 
-    fun getAllTimerPresets(): List<TimerPreset> {
-        val base = loadCustomTimerPresets().reversed() + DefaultPresets.timerPresets
-        return applyOrder(base, loadOrderList("timer_preset_order")) { it.id }
+    fun deleteTimerPreset(preset: TimerPreset) {
+        if (preset.isCustom) {
+            val updatedCustom = loadCustomTimerPresets().filterNot { it.id == preset.id }
+            saveCustomTimerPresets(updatedCustom)
+        } else {
+            val removed = loadRemovedBuiltInTimerIds() + preset.id
+            saveOrderList("removed_builtin_timer_ids", removed.toList())
+        }
+        saveTimerPresetColor(preset.id, null)
+        saveTimerPresetOrder(loadOrderList("timer_preset_order").filterNot { it == preset.id })
+    }
+
+    fun restoreDefaultPomodoroPresets() {
+        prefs.edit().remove("removed_builtin_pomo_ids").apply()
+    }
+
+    fun restoreDefaultTimerPresets() {
+        prefs.edit().remove("removed_builtin_timer_ids").apply()
+    }
+
+    fun savePomodoroPresetColor(presetId: String, colorHex: Long?) {
+        savePresetColorEntry("pomo_preset_colors", presetId, colorHex)
+        val custom = loadCustomPomodoroPresets()
+        if (custom.any { it.id == presetId }) {
+            saveCustomPomodoroPresets(custom.map {
+                if (it.id == presetId) it.copy(colorHex = colorHex) else it
+            })
+        }
+    }
+
+    fun saveTimerPresetColor(presetId: String, colorHex: Long?) {
+        savePresetColorEntry("timer_preset_colors", presetId, colorHex)
+        val custom = loadCustomTimerPresets()
+        if (custom.any { it.id == presetId }) {
+            saveCustomTimerPresets(custom.map {
+                if (it.id == presetId) it.copy(colorHex = colorHex) else it
+            })
+        }
     }
 
     fun savePomodoroPresetOrder(ids: List<String>) {
@@ -399,10 +478,18 @@ class SettingsRepository(private val context: Context) {
         prefs.edit().putString("last_pomo_preset_id", id).apply()
     }
 
+    fun clearLastPomodoroPresetId() {
+        prefs.edit().remove("last_pomo_preset_id").apply()
+    }
+
     fun loadLastTimerPresetId(): String? = prefs.getString("last_timer_preset_id", null)
 
     fun saveLastTimerPresetId(id: String) {
         prefs.edit().putString("last_timer_preset_id", id).apply()
+    }
+
+    fun clearLastTimerPresetId() {
+        prefs.edit().remove("last_timer_preset_id").apply()
     }
 
     fun loadCustomThemes(): List<CustomThemeEntry> {
@@ -482,6 +569,34 @@ class SettingsRepository(private val context: Context) {
         saveTimerPresetOrder(listOf(id) + current)
     }
 
+    private fun loadPresetColorMap(key: String): Map<String, Long> {
+        val raw = prefs.getString(key, null) ?: return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            buildMap {
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val id = keys.next()
+                    if (!obj.isNull(id)) {
+                        put(id, obj.getLong(id))
+                    }
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun savePresetColorEntry(key: String, presetId: String, colorHex: Long?) {
+        val obj = runCatching {
+            JSONObject(prefs.getString(key, null) ?: "{}")
+        }.getOrDefault(JSONObject())
+        if (colorHex == null) {
+            obj.remove(presetId)
+        } else {
+            obj.put(presetId, colorHex)
+        }
+        prefs.edit().putString(key, obj.toString()).apply()
+    }
+
     private fun loadOrderList(key: String): List<String> {
         val raw = prefs.getString(key, null) ?: return emptyList()
         return runCatching {
@@ -494,25 +609,5 @@ class SettingsRepository(private val context: Context) {
         val arr = JSONArray()
         ids.forEach { arr.put(it) }
         prefs.edit().putString(key, arr.toString()).apply()
-    }
-
-    private fun <T> applyOrder(items: List<T>, savedOrder: List<String>, idOf: (T) -> String): List<T> {
-        if (savedOrder.isEmpty()) return items
-        val byId = items.associateBy(idOf)
-        val ordered = mutableListOf<T>()
-        val seen = HashSet<String>()
-        savedOrder.forEach { id ->
-            val item = byId[id]
-            if (item != null && seen.add(id)) {
-                ordered.add(item)
-            }
-        }
-        items.forEach { item ->
-            val id = idOf(item)
-            if (seen.add(id)) {
-                ordered.add(item)
-            }
-        }
-        return ordered
     }
 }

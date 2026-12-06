@@ -25,6 +25,7 @@ import com.example.timerapp.model.DefaultPresets
 import com.example.timerapp.model.FlipClockDisplay
 import com.example.timerapp.model.PomodoroPhase
 import com.example.timerapp.model.PomodoroPreset
+import com.example.timerapp.model.PresetCatalogLogic
 import com.example.timerapp.model.SystemSoundItem
 import com.example.timerapp.model.TimerFormatter
 import com.example.timerapp.model.TimerPreset
@@ -48,6 +49,7 @@ import java.util.Locale
 data class PomodoroSessionState(
     val presets: List<PomodoroPreset> = DefaultPresets.pomodoroPresets,
     val selectedPreset: PomodoroPreset = DefaultPresets.pomodoroPresets.first(),
+    val hasRemovedBuiltIns: Boolean = false,
     val phase: PomodoroPhase = PomodoroPhase.FOCUS,
     val cycleIndex: Int = 1,
     val totalSeconds: Long = 25 * 60L,
@@ -62,6 +64,7 @@ data class PomodoroSessionState(
 data class TimerSessionState(
     val presets: List<TimerPreset> = DefaultPresets.timerPresets,
     val selectedPreset: TimerPreset = DefaultPresets.timerPresets[4], // 15m
+    val hasRemovedBuiltIns: Boolean = false,
     val totalSeconds: Long = 15 * 60L,
     val remainingSeconds: Long = 15 * 60L,
     val runState: TimerRunState = TimerRunState.IDLE
@@ -204,22 +207,23 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         val appearance = repo.loadAppearance()
         val pomoPresets = repo.getAllPomodoroPresets()
         val lastPomoId = repo.loadLastPomodoroPresetId()
-        val defaultPomo = pomoPresets.firstOrNull { it.id == lastPomoId } ?: pomoPresets.first()
+        val defaultPomo = PresetCatalogLogic.resolveInitialPomodoroPreset(pomoPresets, lastPomoId)
         val timerPresets = repo.getAllTimerPresets()
         val lastTimerId = repo.loadLastTimerPresetId()
-        val defaultTimer = timerPresets.firstOrNull { it.id == lastTimerId }
-            ?: timerPresets.getOrElse(4) { timerPresets.first() }
+        val defaultTimer = PresetCatalogLogic.resolveInitialTimerPreset(timerPresets, lastTimerId)
         return TimerUiState(
             currentPage = AppPage.CLOCK,
             pomodoro = PomodoroSessionState(
                 presets = pomoPresets,
                 selectedPreset = defaultPomo,
+                hasRemovedBuiltIns = repo.loadRemovedBuiltInPomodoroIds().isNotEmpty(),
                 totalSeconds = defaultPomo.focusMinutes * 60L,
                 remainingSeconds = defaultPomo.focusMinutes * 60L
             ),
             timer = TimerSessionState(
                 presets = timerPresets,
                 selectedPreset = defaultTimer,
+                hasRemovedBuiltIns = repo.loadRemovedBuiltInTimerIds().isNotEmpty(),
                 totalSeconds = defaultTimer.durationSeconds.toLong(),
                 remainingSeconds = defaultTimer.durationSeconds.toLong()
             ),
@@ -340,7 +344,8 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         focusMinutes: Int,
         shortBreakMinutes: Int,
         longBreakMinutes: Int,
-        cycles: Int
+        cycles: Int,
+        colorHex: Long? = null
     ) {
         val cleanName = name.trim().ifEmpty { "Custom $focusMinutes/$shortBreakMinutes" }
         val preset = PomodoroPreset(
@@ -350,14 +355,37 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             shortBreakMinutes = shortBreakMinutes.coerceIn(1, 60),
             longBreakMinutes = longBreakMinutes.coerceIn(1, 90),
             cyclesBeforeLongBreak = cycles.coerceIn(1, 10),
-            isCustom = true
+            isCustom = true,
+            colorHex = colorHex
         )
-        val updated = listOf(preset) + _uiState.value.pomodoro.presets
+        val updated = listOf(preset) + repo.loadCustomPomodoroPresets()
         repo.saveCustomPomodoroPresets(updated)
+        if (colorHex != null) {
+            repo.savePomodoroPresetColor(preset.id, colorHex)
+        }
         repo.prependToPomodoroOrder(preset.id)
         val ordered = repo.getAllPomodoroPresets()
         _uiState.update { it.copy(pomodoro = it.pomodoro.copy(presets = ordered)) }
         selectPomodoroPreset(preset)
+    }
+
+    fun setPomodoroPresetColor(presetId: String, colorHex: Long?) {
+        repo.savePomodoroPresetColor(presetId, colorHex)
+        val ordered = repo.getAllPomodoroPresets()
+        _uiState.update { state ->
+            val updatedSelected = if (state.pomodoro.selectedPreset.id == presetId) {
+                ordered.firstOrNull { it.id == presetId }
+                    ?: state.pomodoro.selectedPreset.copy(colorHex = colorHex)
+            } else {
+                state.pomodoro.selectedPreset
+            }
+            state.copy(
+                pomodoro = state.pomodoro.copy(
+                    presets = ordered,
+                    selectedPreset = updatedSelected
+                )
+            )
+        }
     }
 
     fun reorderPomodoroPresets(ids: List<String>) {
@@ -366,14 +394,49 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(pomodoro = it.pomodoro.copy(presets = ordered)) }
     }
 
-    fun deleteCustomPomodoroPreset(presetId: String) {
+    fun deletePomodoroPreset(presetId: String) {
         val current = _uiState.value.pomodoro
-        val updated = current.presets.filterNot { it.id == presetId && it.isCustom }
-        repo.saveCustomPomodoroPresets(updated)
-        repo.savePomodoroPresetOrder(updated.map { it.id })
-        _uiState.update { it.copy(pomodoro = it.pomodoro.copy(presets = updated)) }
+        val target = current.presets.firstOrNull { it.id == presetId }
+            ?: DefaultPresets.pomodoroPresets.firstOrNull { it.id == presetId }
+            ?: return
+        repo.deletePomodoroPreset(target)
+        val updated = repo.getAllPomodoroPresets()
+        val removedAny = repo.loadRemovedBuiltInPomodoroIds().isNotEmpty()
+        _uiState.update {
+            it.copy(
+                pomodoro = it.pomodoro.copy(
+                    presets = updated,
+                    hasRemovedBuiltIns = removedAny
+                )
+            )
+        }
         if (current.selectedPreset.id == presetId) {
-            selectPomodoroPreset(updated.first())
+            if (updated.isNotEmpty()) {
+                selectPomodoroPreset(updated.first())
+            } else {
+                repo.clearLastPomodoroPresetId()
+                val fallback = PresetCatalogLogic.resolvePomodoroAfterDelete(
+                    remaining = updated,
+                    currentSelected = current.selectedPreset,
+                    deletedId = presetId
+                )
+                _uiState.update {
+                    it.copy(pomodoro = it.pomodoro.copy(selectedPreset = fallback))
+                }
+            }
+        }
+    }
+
+    fun restoreDefaultPomodoroPresets() {
+        repo.restoreDefaultPomodoroPresets()
+        val ordered = repo.getAllPomodoroPresets()
+        _uiState.update {
+            it.copy(
+                pomodoro = it.pomodoro.copy(
+                    presets = ordered,
+                    hasRemovedBuiltIns = false
+                )
+            )
         }
     }
 
@@ -597,7 +660,13 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         syncAmbientAudio()
     }
 
-    fun setCustomTimerDuration(hours: Int, minutes: Int, seconds: Int, saveAsPresetName: String? = null) {
+    fun setCustomTimerDuration(
+        hours: Int,
+        minutes: Int,
+        seconds: Int,
+        saveAsPresetName: String? = null,
+        colorHex: Long? = null
+    ) {
         val total = (hours.coerceIn(0, 99) * 3600) +
             (minutes.coerceIn(0, 59) * 60) +
             seconds.coerceIn(0, 59)
@@ -610,16 +679,21 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
 
         val label = saveAsPresetName?.trim()?.takeIf { it.isNotEmpty() }
             ?: TimerFormatter.formatDurationReadable(total)
+        val isSaved = saveAsPresetName != null
         val customPreset = TimerPreset(
-            id = if (saveAsPresetName != null) "custom_timer_${System.currentTimeMillis()}" else "custom_inline",
+            id = if (isSaved) "custom_timer_${System.currentTimeMillis()}" else "custom_inline",
             label = label,
             durationSeconds = total,
-            isCustom = saveAsPresetName != null
+            isCustom = isSaved,
+            colorHex = if (isSaved) colorHex else null
         )
 
-        val updatedPresets = if (saveAsPresetName != null) {
-            val list = listOf(customPreset) + _uiState.value.timer.presets
+        val updatedPresets = if (isSaved) {
+            val list = listOf(customPreset) + repo.loadCustomTimerPresets()
             repo.saveCustomTimerPresets(list)
+            if (colorHex != null) {
+                repo.saveTimerPresetColor(customPreset.id, colorHex)
+            }
             repo.prependToTimerOrder(customPreset.id)
             repo.saveLastTimerPresetId(customPreset.id)
             repo.getAllTimerPresets()
@@ -642,20 +716,74 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         syncAmbientAudio()
     }
 
+    fun setTimerPresetColor(presetId: String, colorHex: Long?) {
+        repo.saveTimerPresetColor(presetId, colorHex)
+        val ordered = repo.getAllTimerPresets()
+        _uiState.update { state ->
+            val updatedSelected = if (state.timer.selectedPreset.id == presetId) {
+                ordered.firstOrNull { it.id == presetId }
+                    ?: state.timer.selectedPreset.copy(colorHex = colorHex)
+            } else {
+                state.timer.selectedPreset
+            }
+            state.copy(
+                timer = state.timer.copy(
+                    presets = ordered,
+                    selectedPreset = updatedSelected
+                )
+            )
+        }
+    }
+
     fun reorderTimerPresets(ids: List<String>) {
         repo.saveTimerPresetOrder(ids)
         val ordered = repo.getAllTimerPresets()
         _uiState.update { it.copy(timer = it.timer.copy(presets = ordered)) }
     }
 
-    fun deleteCustomTimerPreset(presetId: String) {
+    fun deleteTimerPreset(presetId: String) {
         val current = _uiState.value.timer
-        val updated = current.presets.filterNot { it.id == presetId && it.isCustom }
-        repo.saveCustomTimerPresets(updated)
-        repo.saveTimerPresetOrder(updated.map { it.id })
-        _uiState.update { it.copy(timer = it.timer.copy(presets = updated)) }
+        val target = current.presets.firstOrNull { it.id == presetId }
+            ?: DefaultPresets.timerPresets.firstOrNull { it.id == presetId }
+            ?: return
+        repo.deleteTimerPreset(target)
+        val updated = repo.getAllTimerPresets()
+        val removedAny = repo.loadRemovedBuiltInTimerIds().isNotEmpty()
+        _uiState.update {
+            it.copy(
+                timer = it.timer.copy(
+                    presets = updated,
+                    hasRemovedBuiltIns = removedAny
+                )
+            )
+        }
         if (current.selectedPreset.id == presetId) {
-            selectTimerPreset(updated.first())
+            if (updated.isNotEmpty()) {
+                selectTimerPreset(updated.first())
+            } else {
+                repo.clearLastTimerPresetId()
+                val fallback = PresetCatalogLogic.resolveTimerAfterDelete(
+                    remaining = updated,
+                    currentSelected = current.selectedPreset,
+                    deletedId = presetId
+                )
+                _uiState.update {
+                    it.copy(timer = it.timer.copy(selectedPreset = fallback))
+                }
+            }
+        }
+    }
+
+    fun restoreDefaultTimerPresets() {
+        repo.restoreDefaultTimerPresets()
+        val ordered = repo.getAllTimerPresets()
+        _uiState.update {
+            it.copy(
+                timer = it.timer.copy(
+                    presets = ordered,
+                    hasRemovedBuiltIns = false
+                )
+            )
         }
     }
 

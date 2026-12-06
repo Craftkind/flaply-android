@@ -1,6 +1,8 @@
 package com.example.timerapp.model
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontFamily
 import java.util.Calendar
 
@@ -137,14 +139,16 @@ data class PomodoroPreset(
     val shortBreakMinutes: Int,
     val longBreakMinutes: Int,
     val cyclesBeforeLongBreak: Int = 4,
-    val isCustom: Boolean = false
+    val isCustom: Boolean = false,
+    val colorHex: Long? = null
 )
 
 data class TimerPreset(
     val id: String,
     val label: String,
     val durationSeconds: Int,
-    val isCustom: Boolean = false
+    val isCustom: Boolean = false,
+    val colorHex: Long? = null
 )
 
 enum class BackgroundStyleType {
@@ -245,7 +249,130 @@ fun shouldHideSystemBars(
     hideSystemBarsInPortrait: Boolean
 ): Boolean = isLandscape || hideSystemBarsInPortrait
 
+fun contrastContentColor(background: Color): Color =
+    if (background.luminance() > 0.28f) Color.Black else Color.White
+
+fun readableAccentOnSurface(accent: Color, isLightSurface: Boolean): Color = when {
+    isLightSurface && accent.luminance() > 0.48f -> lerp(accent, Color.Black, 0.34f)
+    !isLightSurface && accent.luminance() < 0.16f -> lerp(accent, Color.White, 0.35f)
+    else -> accent
+}
+
+object PresetCatalogLogic {
+    val fallbackPomodoroPreset = PomodoroPreset(
+        id = "custom_inline",
+        name = "Focus 25/5",
+        focusMinutes = 25,
+        shortBreakMinutes = 5,
+        longBreakMinutes = 15,
+        cyclesBeforeLongBreak = 4
+    )
+
+    val fallbackTimerPreset = TimerPreset(
+        id = "custom_inline",
+        label = "15m",
+        durationSeconds = 15 * 60
+    )
+
+    fun buildPomodoroPresets(
+        builtIns: List<PomodoroPreset>,
+        custom: List<PomodoroPreset>,
+        removedBuiltInIds: Set<String>,
+        colorOverrides: Map<String, Long>,
+        savedOrder: List<String>
+    ): List<PomodoroPreset> {
+        val visibleBuiltIns = builtIns.filterNot { it.id in removedBuiltInIds }
+        val merged = (custom.reversed() + visibleBuiltIns).map { preset ->
+            val overrideColor = colorOverrides[preset.id]
+            if (overrideColor != null) preset.copy(colorHex = overrideColor) else preset
+        }
+        return applyOrder(merged, savedOrder) { it.id }
+    }
+
+    fun buildTimerPresets(
+        builtIns: List<TimerPreset>,
+        custom: List<TimerPreset>,
+        removedBuiltInIds: Set<String>,
+        colorOverrides: Map<String, Long>,
+        savedOrder: List<String>
+    ): List<TimerPreset> {
+        val visibleBuiltIns = builtIns.filterNot { it.id in removedBuiltInIds }
+        val merged = (custom.reversed() + visibleBuiltIns).map { preset ->
+            val overrideColor = colorOverrides[preset.id]
+            if (overrideColor != null) preset.copy(colorHex = overrideColor) else preset
+        }
+        return applyOrder(merged, savedOrder) { it.id }
+    }
+
+    fun resolveInitialPomodoroPreset(
+        presets: List<PomodoroPreset>,
+        preferredId: String?
+    ): PomodoroPreset =
+        presets.firstOrNull { it.id == preferredId }
+            ?: presets.firstOrNull()
+            ?: fallbackPomodoroPreset
+
+    fun resolveInitialTimerPreset(
+        presets: List<TimerPreset>,
+        preferredId: String?
+    ): TimerPreset =
+        presets.firstOrNull { it.id == preferredId }
+            ?: presets.firstOrNull { it.id == "15m" }
+            ?: presets.firstOrNull()
+            ?: fallbackTimerPreset
+
+    fun resolvePomodoroAfterDelete(
+        remaining: List<PomodoroPreset>,
+        currentSelected: PomodoroPreset,
+        deletedId: String
+    ): PomodoroPreset = when {
+        currentSelected.id != deletedId -> currentSelected
+        remaining.isNotEmpty() -> remaining.first()
+        else -> currentSelected.copy(id = "custom_inline", isCustom = false)
+    }
+
+    fun resolveTimerAfterDelete(
+        remaining: List<TimerPreset>,
+        currentSelected: TimerPreset,
+        deletedId: String
+    ): TimerPreset = when {
+        currentSelected.id != deletedId -> currentSelected
+        remaining.isNotEmpty() -> remaining.first()
+        else -> currentSelected.copy(id = "custom_inline", isCustom = false)
+    }
+
+    fun <T> applyOrder(items: List<T>, savedOrder: List<String>, idOf: (T) -> String): List<T> {
+        if (savedOrder.isEmpty()) return items
+        val byId = items.associateBy(idOf)
+        val ordered = mutableListOf<T>()
+        val seen = HashSet<String>()
+        savedOrder.forEach { id ->
+            val item = byId[id]
+            if (item != null && seen.add(id)) {
+                ordered.add(item)
+            }
+        }
+        items.forEach { item ->
+            val id = idOf(item)
+            if (seen.add(id)) {
+                ordered.add(item)
+            }
+        }
+        return ordered
+    }
+}
+
 object DefaultPresets {
+    val presetColorChoices = listOf(
+        0xFFFF6B4AL, // Coral
+        0xFF38BDF8L, // Sky Blue
+        0xFF34D399L, // Emerald
+        0xFFFBBF24L, // Amber
+        0xFFA78BFAL, // Lavender
+        0xFFF472B6L, // Rose
+        0xFFFB7185L, // Crimson
+        0xFF2DD4BFL  // Teal
+    )
     val focusTags = listOf(
         "Deep Work",
         "Coding",
