@@ -266,11 +266,10 @@ fun TimerScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val s = 0.94f + 0.06f * smooth
+                        val s = 0.97f + 0.03f * smooth
                         scaleX = s
                         scaleY = s
-                        alpha = 0.55f + 0.45f * smooth
-                        translationX = signedOffset * size.width * 0.10f
+                        alpha = 0.70f + 0.30f * smooth
                     }
             ) {
                 when (AppPage.entries[pageIndex]) {
