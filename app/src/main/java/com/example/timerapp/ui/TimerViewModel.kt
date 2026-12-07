@@ -18,7 +18,6 @@ import com.example.timerapp.model.AmbientSoundType
 import com.example.timerapp.model.AppPage
 import com.example.timerapp.model.AppearanceSettings
 import com.example.timerapp.model.BackgroundStyleType
-import com.example.timerapp.model.BackgroundThemePreset
 import com.example.timerapp.model.CustomThemeEntry
 import com.example.timerapp.model.DailyFocusDay
 import com.example.timerapp.model.DefaultPresets
@@ -169,12 +168,16 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     private var timerJob: Job? = null
     private var timerEndElapsedMs: Long = 0L
 
+    private var autoThemeCycleJob: Job? = null
+    private var isAppVisible: Boolean = true
+
     init {
         OverlayAlertBridge.activeAlarmHelper = alarmHelper
         AlarmScheduler.syncAllAlarms(getApplication(), _uiState.value.alarms)
         startClockTicker()
         loadSystemSoundsAsync()
         syncAmbientAudio()
+        syncAutoThemeCycle()
         observeOverlayActions()
     }
 
@@ -259,7 +262,9 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onAppForegroundChanged(visible: Boolean) {
+        isAppVisible = visible
         OverlayAlertBridge.isAppVisible = visible
+        syncAutoThemeCycle()
         val state = _uiState.value
         if (visible) {
             TimerOverlayService.hideOverlayOnly(getApplication())
@@ -305,6 +310,44 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     fun markPomodoroIntroSeen() {
         if (!_uiState.value.appearance.hasSeenPomodoroIntro) {
             updateAppearance { it.copy(hasSeenPomodoroIntro = true) }
+        }
+    }
+
+    fun markGestureGuideSeen() {
+        if (!_uiState.value.appearance.hasSeenGestureGuide) {
+            updateAppearance { it.copy(hasSeenGestureGuide = true) }
+        }
+    }
+
+    fun setAutoCycleThemes(enabled: Boolean) {
+        updateAppearance { it.copy(autoCycleThemes = enabled) }
+        syncAutoThemeCycle()
+    }
+
+    fun setClockScale(scale: Float) {
+        val clamped = scale.coerceIn(0.70f, 1.18f)
+        updateAppearance { it.copy(clockScale = clamped) }
+    }
+
+    fun setScreenBrightness(brightness: Float) {
+        val normalized = if (brightness < 0f) -1f else brightness.coerceIn(0.02f, 1.0f)
+        updateAppearance { it.copy(screenBrightness = normalized) }
+    }
+
+    private fun syncAutoThemeCycle() {
+        autoThemeCycleJob?.cancel()
+        val shouldCycle = isAppVisible && _uiState.value.appearance.autoCycleThemes
+        if (!shouldCycle) return
+        autoThemeCycleJob = viewModelScope.launch {
+            while (isActive) {
+                delay(30_000L)
+                val wallpapers = DefaultPresets.minimalistWallpapers
+                if (wallpapers.isEmpty()) continue
+                val currentId = _uiState.value.appearance.wallpaperId
+                val curIdx = wallpapers.indexOfFirst { it.id == currentId }
+                val next = wallpapers[(curIdx + 1) % wallpapers.size]
+                applyWallpaperPreset(next)
+            }
         }
     }
 
@@ -1018,18 +1061,53 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun applyThemePreset(preset: BackgroundThemePreset) {
-        updateAppearance {
-            it.copy(
-                selectedThemeId = preset.id,
-                styleType = preset.styleType,
-                wallpaperId = null,
-                customBgColorHex = preset.primaryColorHex,
-                customBgSecondaryHex = preset.secondaryColorHex,
-                customCardColorHex = preset.cardColorHex,
-                customDigitColorHex = preset.digitColorHex,
-                customAccentColorHex = preset.accentColorHex
-            )
+    fun deleteCustomTheme(themeId: String) {
+        val target = _uiState.value.customThemes.firstOrNull { it.id == themeId }
+        repo.deleteThemeImage(target?.imagePath)
+        val updated = _uiState.value.customThemes.filterNot { it.id == themeId }
+        repo.saveCustomThemes(updated)
+        _uiState.update { it.copy(customThemes = updated) }
+        if (_uiState.value.appearance.selectedThemeId == themeId) {
+            applyWallpaperPreset(DefaultPresets.defaultWallpaper)
+        }
+    }
+
+    fun applyWallpaperPreset(wallpaper: WallpaperPreset) {
+        updateAppearance { it.withWallpaperLocked(wallpaper) }
+    }
+
+    fun setCustomBackgroundImage(uri: Uri) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val savedPath = repo.copyBackgroundImage(uri) ?: return@withContext null
+                val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+                val bmp = BitmapFactory.decodeFile(savedPath, opts)
+                val palette = bmp?.let {
+                    try {
+                        BackgroundColorExtractor.extractPalette(it)
+                    } finally {
+                        it.recycle()
+                    }
+                }
+                savedPath to palette
+            }
+            if (result != null) {
+                val (savedPath, palette) = result
+                updateAppearance { current ->
+                    current.copy(
+                        selectedThemeId = "custom_photo",
+                        styleType = BackgroundStyleType.CUSTOM_IMAGE,
+                        wallpaperId = null,
+                        customImagePath = savedPath,
+                        customBgColorHex = palette?.primaryBgHex ?: current.customBgColorHex,
+                        customBgSecondaryHex = palette?.secondaryBgHex ?: current.customBgSecondaryHex,
+                        customCardColorHex = palette?.cardColorHex ?: current.customCardColorHex,
+                        customDigitColorHex = palette?.digitColorHex ?: current.customDigitColorHex,
+                        customAccentColorHex = palette?.accentColorHex ?: current.customAccentColorHex,
+                        cardOpacity = current.cardOpacity.coerceAtMost(0.88f)
+                    )
+                }
+            }
         }
     }
 
@@ -1081,72 +1159,10 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deleteCustomTheme(themeId: String) {
-        val target = _uiState.value.customThemes.firstOrNull { it.id == themeId }
-        repo.deleteThemeImage(target?.imagePath)
-        val updated = _uiState.value.customThemes.filterNot { it.id == themeId }
-        repo.saveCustomThemes(updated)
-        _uiState.update { it.copy(customThemes = updated) }
-        if (_uiState.value.appearance.selectedThemeId == themeId) {
-            applyThemePreset(DefaultPresets.backgroundThemes.first())
-        }
-    }
-
-    fun applyWallpaperPreset(wallpaper: WallpaperPreset) {
-        updateAppearance {
-            it.copy(
-                selectedThemeId = wallpaper.id,
-                styleType = BackgroundStyleType.WALLPAPER,
-                wallpaperId = wallpaper.id,
-                customBgColorHex = wallpaper.primaryColorHex,
-                customBgSecondaryHex = wallpaper.secondaryColorHex,
-                customCardColorHex = wallpaper.cardColorHex,
-                customDigitColorHex = wallpaper.digitColorHex,
-                customAccentColorHex = wallpaper.accentColorHex,
-                cardOpacity = it.cardOpacity.coerceAtMost(0.88f)
-            )
-        }
-    }
-
-    fun setCustomBackgroundImage(uri: Uri) {
-        viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                val savedPath = repo.copyBackgroundImage(uri) ?: return@withContext null
-                val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
-                val bmp = BitmapFactory.decodeFile(savedPath, opts)
-                val palette = bmp?.let {
-                    try {
-                        BackgroundColorExtractor.extractPalette(it)
-                    } finally {
-                        it.recycle()
-                    }
-                }
-                savedPath to palette
-            }
-            if (result != null) {
-                val (savedPath, palette) = result
-                updateAppearance { current ->
-                    current.copy(
-                        selectedThemeId = "custom_photo",
-                        styleType = BackgroundStyleType.CUSTOM_IMAGE,
-                        wallpaperId = null,
-                        customImagePath = savedPath,
-                        customBgColorHex = palette?.primaryBgHex ?: current.customBgColorHex,
-                        customBgSecondaryHex = palette?.secondaryBgHex ?: current.customBgSecondaryHex,
-                        customCardColorHex = palette?.cardColorHex ?: current.customCardColorHex,
-                        customDigitColorHex = palette?.digitColorHex ?: current.customDigitColorHex,
-                        customAccentColorHex = palette?.accentColorHex ?: current.customAccentColorHex,
-                        cardOpacity = current.cardOpacity.coerceAtMost(0.88f)
-                    )
-                }
-            }
-        }
-    }
-
     fun clearCustomBackgroundImage() {
         val oldPath = _uiState.value.appearance.customImagePath
         repo.clearBackgroundImage(oldPath)
-        applyThemePreset(DefaultPresets.backgroundThemes.first())
+        applyWallpaperPreset(DefaultPresets.defaultWallpaper)
     }
 
     fun updateAmbientSound(type: AmbientSoundType) {
@@ -1191,6 +1207,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         pomodoroJob?.cancel()
         timerJob?.cancel()
+        autoThemeCycleJob?.cancel()
         alarmHelper.stopAll()
         audioEngine.release()
         super.onCleared()

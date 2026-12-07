@@ -68,6 +68,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,6 +98,7 @@ import com.example.timerapp.model.TimerRunState
 import com.example.timerapp.model.contrastContentColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.absoluteValue
 
 @Composable
@@ -118,6 +120,28 @@ fun TimerScreen(
     var showPomodoroPresetsSheet by remember { mutableStateOf(false) }
     var showTimerPresetsSheet by remember { mutableStateOf(false) }
     var showAudioAndTagSheet by remember { mutableStateOf(false) }
+    var replayGestureGuide by remember { mutableStateOf(false) }
+
+    var brightnessHudPulse by remember { mutableIntStateOf(0) }
+    var showBrightnessHud by remember { mutableStateOf(false) }
+    var scaleHudPulse by remember { mutableIntStateOf(0) }
+    var showScaleHud by remember { mutableStateOf(false) }
+
+    LaunchedEffect(brightnessHudPulse) {
+        if (brightnessHudPulse > 0) {
+            showBrightnessHud = true
+            delay(1800L)
+            showBrightnessHud = false
+        }
+    }
+
+    LaunchedEffect(scaleHudPulse) {
+        if (scaleHudPulse > 0) {
+            showScaleHud = true
+            delay(1500L)
+            showScaleHud = false
+        }
+    }
 
     fun maybePromptOverlayPermission() {
         if (!state.appearance.hasSeenOverlayPrompt && !TimerOverlayService.canDrawOverlays(context)) {
@@ -159,10 +183,35 @@ fun TimerScreen(
         rootSize = rootSize
     )
 
+    val isClockBoardPage = pagerState.currentPage in listOf(
+        AppPage.CLOCK.index,
+        AppPage.POMODORO.index,
+        AppPage.TIMER.index
+    )
+    val guideVisible = !state.showLaunchSplash &&
+        (!state.appearance.hasSeenGestureGuide || replayGestureGuide)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .onSizeChanged { rootSize = it }
+            .twoFingerBrightnessAndPinch(
+                enabled = isClockBoardPage && !guideVisible,
+                currentBrightness = state.appearance.screenBrightness,
+                currentScale = state.appearance.clockScale,
+                onBrightnessChange = { value ->
+                    viewModel.setScreenBrightness(value)
+                    brightnessHudPulse++
+                },
+                onScaleChange = { value ->
+                    val prev = state.appearance.clockScale
+                    if ((prev < 1.0f && value >= 1.0f) || (prev > 1.0f && value <= 1.0f)) {
+                        performTapHaptic()
+                    }
+                    viewModel.setClockScale(value)
+                    scaleHudPulse++
+                }
+            )
     ) {
         AnimatedBackgroundLayer(backdrop = backdropState)
 
@@ -195,7 +244,6 @@ fun TimerScreen(
                     AppPage.SETTINGS -> {
                         FullScreenSettingsPage(
                             state = state,
-                            onApplyTheme = viewModel::applyThemePreset,
                             onApplyWallpaper = viewModel::applyWallpaperPreset,
                             onApplyCustomTheme = viewModel::applyCustomTheme,
                             onSaveCustomTheme = viewModel::saveCurrentAsCustomTheme,
@@ -203,6 +251,20 @@ fun TimerScreen(
                             onPickImage = viewModel::setCustomBackgroundImage,
                             onClearImage = viewModel::clearCustomBackgroundImage,
                             onUpdateAppearance = viewModel::updateAppearance,
+                            onToggleAutoCycleThemes = viewModel::setAutoCycleThemes,
+                            onResetClockScale = {
+                                performTapHaptic()
+                                viewModel.setClockScale(1.0f)
+                            },
+                            onResetBrightness = {
+                                performTapHaptic()
+                                viewModel.setScreenBrightness(-1f)
+                            },
+                            onReplayGestureGuide = {
+                                performTapHaptic()
+                                replayGestureGuide = true
+                                scope.launch { pagerState.animateScrollToPage(AppPage.CLOCK.index) }
+                            },
                             onSelectAmbientSound = viewModel::updateAmbientSound,
                             onAmbientVolumeChange = viewModel::updateAmbientVolume,
                             onPreviewSound = viewModel::previewSystemSound,
@@ -348,6 +410,49 @@ fun TimerScreen(
             trigger = state.pomodoro.runState == TimerRunState.FINISHED ||
                 state.timer.runState == TimerRunState.FINISHED,
             accentColor = state.appearance.accentColor
+        )
+
+        BrightnessHudCapsule(
+            visible = showBrightnessHud,
+            brightness = state.appearance.screenBrightness,
+            accentColor = state.appearance.accentColor,
+            cardColor = state.appearance.cardColor,
+            textColor = state.appearance.digitColor,
+            onResetAuto = {
+                performTapHaptic()
+                viewModel.setScreenBrightness(-1f)
+                brightnessHudPulse++
+            },
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .safeDrawingPadding()
+                .padding(end = 18.dp)
+        )
+
+        ClockScaleHudPill(
+            visible = showScaleHud,
+            scale = state.appearance.clockScale,
+            accentColor = state.appearance.accentColor,
+            cardColor = state.appearance.cardColor,
+            textColor = state.appearance.digitColor,
+            onResetScale = {
+                performTapHaptic()
+                viewModel.setClockScale(1.0f)
+                scaleHudPulse++
+            },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .safeDrawingPadding()
+                .padding(top = 14.dp)
+        )
+
+        FirstTimeGestureGuideOverlay(
+            visible = guideVisible,
+            accentColor = state.appearance.accentColor,
+            onDismiss = {
+                replayGestureGuide = false
+                viewModel.markGestureGuideSeen()
+            }
         )
 
         if (state.showLaunchSplash) {
@@ -832,6 +937,96 @@ private fun FocusTagChip(
             fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
+    }
+}
+
+private enum class TwoFingerMode {
+    NONE,
+    BRIGHTNESS,
+    RESIZE
+}
+
+@Composable
+private fun Modifier.twoFingerBrightnessAndPinch(
+    enabled: Boolean,
+    currentBrightness: Float,
+    currentScale: Float,
+    onBrightnessChange: (Float) -> Unit,
+    onScaleChange: (Float) -> Unit
+): Modifier {
+    val latestBrightness by rememberUpdatedState(currentBrightness)
+    val latestScale by rememberUpdatedState(currentScale)
+    if (!enabled) return this
+
+    return pointerInput(Unit) {
+        awaitPointerEventScope {
+            var mode = TwoFingerMode.NONE
+            var prevCentroidY: Float? = null
+            var prevSpan: Float? = null
+            var accumPanY = 0f
+            var accumPinch = 0f
+            var workingBrightness = 0.5f
+            var workingScale = 1.0f
+
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val pressed = event.changes.filter { it.pressed }
+                if (pressed.size == 2) {
+                    val p0 = pressed[0]
+                    val p1 = pressed[1]
+                    val centroidY = (p0.position.y + p1.position.y) * 0.5f
+                    val span = (p0.position - p1.position).getDistance()
+
+                    val lastY = prevCentroidY
+                    val lastSpan = prevSpan
+                    if (lastY == null || lastSpan == null) {
+                        prevCentroidY = centroidY
+                        prevSpan = span
+                        accumPanY = 0f
+                        accumPinch = 0f
+                        mode = TwoFingerMode.NONE
+                        workingBrightness = if (latestBrightness < 0f) 0.5f else latestBrightness
+                        workingScale = latestScale
+                    } else {
+                        val dy = centroidY - lastY
+                        val dSpan = span - lastSpan
+                        prevCentroidY = centroidY
+                        prevSpan = span
+
+                        if (mode == TwoFingerMode.NONE) {
+                            accumPanY += dy
+                            accumPinch += dSpan
+                            if (abs(accumPanY) > 18f || abs(accumPinch) > 18f) {
+                                mode = if (abs(accumPanY) > abs(accumPinch) * 1.15f) {
+                                    TwoFingerMode.BRIGHTNESS
+                                } else {
+                                    TwoFingerMode.RESIZE
+                                }
+                            }
+                        }
+
+                        if (mode != TwoFingerMode.NONE) {
+                            p0.consume()
+                            p1.consume()
+                            if (mode == TwoFingerMode.BRIGHTNESS) {
+                                val travelPx = (size.height.toFloat().coerceAtLeast(600f) * 0.45f)
+                                workingBrightness = (workingBrightness - (dy / travelPx)).coerceIn(0.02f, 1.0f)
+                                onBrightnessChange(workingBrightness)
+                            } else if (mode == TwoFingerMode.RESIZE && lastSpan > 12f) {
+                                workingScale = (workingScale * (span / lastSpan)).coerceIn(0.70f, 1.18f)
+                                onScaleChange(workingScale)
+                            }
+                        }
+                    }
+                } else {
+                    mode = TwoFingerMode.NONE
+                    prevCentroidY = null
+                    prevSpan = null
+                    accumPanY = 0f
+                    accumPinch = 0f
+                }
+            }
+        }
     }
 }
 

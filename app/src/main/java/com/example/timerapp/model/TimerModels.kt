@@ -169,17 +169,6 @@ data class WallpaperPreset(
     val accentColorHex: Long
 )
 
-data class BackgroundThemePreset(
-    val id: String,
-    val name: String,
-    val styleType: BackgroundStyleType,
-    val primaryColorHex: Long,
-    val secondaryColorHex: Long,
-    val cardColorHex: Long,
-    val digitColorHex: Long,
-    val accentColorHex: Long
-)
-
 data class CustomThemeEntry(
     val id: String,
     val name: String,
@@ -202,17 +191,20 @@ data class DailyFocusDay(
 )
 
 data class AppearanceSettings(
-    val selectedThemeId: String = "amoled_flip",
-    val styleType: BackgroundStyleType = BackgroundStyleType.SOLID,
-    val customBgColorHex: Long = 0xFF000000,
-    val customBgSecondaryHex: Long = 0xFF0A0A0A,
-    val customCardColorHex: Long = 0xFF141414,
-    val customDigitColorHex: Long = 0xFFF5F5F7,
-    val customAccentColorHex: Long = 0xFFFF6B4A,
-    val wallpaperId: String? = null,
+    val selectedThemeId: String = "wall_crescent_tide",
+    val styleType: BackgroundStyleType = BackgroundStyleType.WALLPAPER,
+    val customBgColorHex: Long = 0xFF05080D,
+    val customBgSecondaryHex: Long = 0xFF0B1A2B,
+    val customCardColorHex: Long = 0xFF0B131E,
+    val customDigitColorHex: Long = 0xFFEEFAFF,
+    val customAccentColorHex: Long = 0xFF3EE0E8,
+    val wallpaperId: String? = "wall_crescent_tide",
     val customImagePath: String? = null,
-    val imageDimAlpha: Float = 0.40f,
-    val cardOpacity: Float = 1.0f,
+    val imageDimAlpha: Float = DefaultPresets.LOCKED_WALLPAPER_DIM,
+    val cardOpacity: Float = DefaultPresets.LOCKED_WALLPAPER_CARD_OPACITY,
+    val autoCycleThemes: Boolean = false,
+    val clockScale: Float = 1.0f,
+    val screenBrightness: Float = -1f,
     val animateBackground: Boolean = true,
     val ambientOrbsEnabled: Boolean = true,
     val showFlipCrease: Boolean = true,
@@ -234,13 +226,27 @@ data class AppearanceSettings(
     val ambientVolume: Float = 0.45f,
     val dailyGoalSessions: Int = 4,
     val hasSeenPomodoroIntro: Boolean = false,
-    val hasSeenOverlayPrompt: Boolean = false
+    val hasSeenOverlayPrompt: Boolean = false,
+    val hasSeenGestureGuide: Boolean = false
 ) {
     val backgroundPrimary: Color get() = Color(customBgColorHex)
     val backgroundSecondary: Color get() = Color(customBgSecondaryHex)
     val cardColor: Color get() = Color(customCardColorHex)
     val digitColor: Color get() = Color(customDigitColorHex)
     val accentColor: Color get() = Color(customAccentColorHex)
+
+    fun withWallpaperLocked(wp: WallpaperPreset): AppearanceSettings = copy(
+        selectedThemeId = wp.id,
+        styleType = BackgroundStyleType.WALLPAPER,
+        wallpaperId = wp.id,
+        customBgColorHex = wp.primaryColorHex,
+        customBgSecondaryHex = wp.secondaryColorHex,
+        customCardColorHex = wp.cardColorHex,
+        customDigitColorHex = wp.digitColorHex,
+        customAccentColorHex = wp.accentColorHex,
+        imageDimAlpha = DefaultPresets.LOCKED_WALLPAPER_DIM,
+        cardOpacity = DefaultPresets.LOCKED_WALLPAPER_CARD_OPACITY
+    )
 }
 
 fun contrastContentColor(background: Color): Color =
@@ -423,130 +429,11 @@ object DefaultPresets {
         TimerPreset("60m", "60m", 60 * 60)
     )
 
-    val backgroundThemes = listOf(
-        BackgroundThemePreset(
-            id = "amoled_flip",
-            name = "AMOLED Flip",
-            styleType = BackgroundStyleType.SOLID,
-            primaryColorHex = 0xFF000000,
-            secondaryColorHex = 0xFF0A0A0A,
-            cardColorHex = 0xFF141414,
-            digitColorHex = 0xFFF5F5F7,
-            accentColorHex = 0xFFFF6B4A
-        ),
-        BackgroundThemePreset(
-            id = "slate_desk",
-            name = "Matte Slate",
-            styleType = BackgroundStyleType.SOLID,
-            primaryColorHex = 0xFF11141B,
-            secondaryColorHex = 0xFF1A1F2B,
-            cardColorHex = 0xFF1E2430,
-            digitColorHex = 0xFFEFF3FA,
-            accentColorHex = 0xFF56CCF2
-        ),
-        BackgroundThemePreset(
-            id = "warm_espresso",
-            name = "Espresso",
-            styleType = BackgroundStyleType.GRADIENT,
-            primaryColorHex = 0xFF19110E,
-            secondaryColorHex = 0xFF332018,
-            cardColorHex = 0xFF251914,
-            digitColorHex = 0xFFF9EFE6,
-            accentColorHex = 0xFFF2994A
-        ),
-        BackgroundThemePreset(
-            id = "aurora_night",
-            name = "Aurora Night",
-            styleType = BackgroundStyleType.GRADIENT,
-            primaryColorHex = 0xFF0B132B,
-            secondaryColorHex = 0xFF1C2541,
-            cardColorHex = 0xFF162038,
-            digitColorHex = 0xFFEAF4FF,
-            accentColorHex = 0xFF5CE1E6
-        ),
-        BackgroundThemePreset(
-            id = "sunset_dusk",
-            name = "Sunset Dusk",
-            styleType = BackgroundStyleType.GRADIENT,
-            primaryColorHex = 0xFF240B36,
-            secondaryColorHex = 0xFF6B1D4A,
-            cardColorHex = 0xFF2E1437,
-            digitColorHex = 0xFFFFF3F0,
-            accentColorHex = 0xFFFF8A65
-        ),
-        BackgroundThemePreset(
-            id = "forest_moss",
-            name = "Forest Calm",
-            styleType = BackgroundStyleType.GRADIENT,
-            primaryColorHex = 0xFF0C1B15,
-            secondaryColorHex = 0xFF1B3B2B,
-            cardColorHex = 0xFF142A20,
-            digitColorHex = 0xFFEBF7EF,
-            accentColorHex = 0xFF6FCF97
-        ),
-        BackgroundThemePreset(
-            id = "nordic_light",
-            name = "Paper Light",
-            styleType = BackgroundStyleType.SOLID,
-            primaryColorHex = 0xFFF2EFE9,
-            secondaryColorHex = 0xFFE6E1D8,
-            cardColorHex = 0xFFFFFFFF,
-            digitColorHex = 0xFF18181B,
-            accentColorHex = 0xFFE05A3A
-        )
-    )
+    const val LOCKED_WALLPAPER_DIM = 0.30f
+    const val LOCKED_WALLPAPER_CARD_OPACITY = 0.40f
+    const val DEFAULT_WALLPAPER_ID = "wall_crescent_tide"
 
     val minimalistWallpapers = listOf(
-        WallpaperPreset(
-            id = "wall_terracotta",
-            name = "Terracotta",
-            drawableName = "wall_terracotta_arch",
-            primaryColorHex = 0xFF16100F,
-            secondaryColorHex = 0xFF221714,
-            cardColorHex = 0xFF1E1412,
-            digitColorHex = 0xFFFFF4EE,
-            accentColorHex = 0xFFFF6B4A
-        ),
-        WallpaperPreset(
-            id = "wall_midnight",
-            name = "Horizon",
-            drawableName = "wall_midnight_horizon",
-            primaryColorHex = 0xFF070B18,
-            secondaryColorHex = 0xFF0D1834,
-            cardColorHex = 0xFF10192E,
-            digitColorHex = 0xFFEBF6FF,
-            accentColorHex = 0xFF56CCF2
-        ),
-        WallpaperPreset(
-            id = "wall_moss",
-            name = "Zen Moss",
-            drawableName = "wall_moss_waves",
-            primaryColorHex = 0xFF0B1612,
-            secondaryColorHex = 0xFF132A20,
-            cardColorHex = 0xFF12231B,
-            digitColorHex = 0xFFECF8F0,
-            accentColorHex = 0xFF6FCF97
-        ),
-        WallpaperPreset(
-            id = "wall_eclipse",
-            name = "Eclipse",
-            drawableName = "wall_solar_eclipse",
-            primaryColorHex = 0xFF100A18,
-            secondaryColorHex = 0xFF1D1028,
-            cardColorHex = 0xFF191124,
-            digitColorHex = 0xFFFFF7E8,
-            accentColorHex = 0xFFF2C94C
-        ),
-        WallpaperPreset(
-            id = "wall_monolith",
-            name = "Monolith",
-            drawableName = "wall_monolith_mono",
-            primaryColorHex = 0xFF0A0A0C,
-            secondaryColorHex = 0xFF14151A,
-            cardColorHex = 0xFF16171C,
-            digitColorHex = 0xFFF5F6FA,
-            accentColorHex = 0xFFD9DEE9
-        ),
         WallpaperPreset(
             id = "wall_stone_lotus",
             name = "Stone Lotus",
@@ -648,4 +535,7 @@ object DefaultPresets {
             accentColorHex = 0xFF3EE0E8
         )
     )
+
+    val defaultWallpaper: WallpaperPreset
+        get() = minimalistWallpapers.first { it.id == DEFAULT_WALLPAPER_ID }
 }

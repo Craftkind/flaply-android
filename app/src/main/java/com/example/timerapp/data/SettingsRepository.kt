@@ -31,9 +31,10 @@ class SettingsRepository(private val context: Context) {
     private val dayLabelFormat = SimpleDateFormat("EEE", Locale.getDefault())
 
     fun loadAppearance(): AppearanceSettings {
-        val styleName = prefs.getString("style_type", BackgroundStyleType.SOLID.name)
-        val styleType = runCatching { BackgroundStyleType.valueOf(styleName ?: "") }
-            .getOrDefault(BackgroundStyleType.SOLID)
+        val defaultWp = DefaultPresets.defaultWallpaper
+        val styleName = prefs.getString("style_type", BackgroundStyleType.WALLPAPER.name)
+        val rawStyleType = runCatching { BackgroundStyleType.valueOf(styleName ?: "") }
+            .getOrDefault(BackgroundStyleType.WALLPAPER)
 
         val fontName = prefs.getString("font_style", FlipFontStyle.OUTFIT.name)
         val fontStyle = when (fontName) {
@@ -57,24 +58,27 @@ class SettingsRepository(private val context: Context) {
             .getOrDefault(AmbientSoundType.NONE)
 
         val imagePath = prefs.getString("custom_image_path", null)?.takeIf { File(it).exists() }
-        val wallpaperId = prefs.getString("wallpaper_id", null)
+        val savedThemeId = prefs.getString("theme_id", defaultWp.id) ?: defaultWp.id
+        val savedWallpaperId = prefs.getString("wallpaper_id", defaultWp.id)
+        val isValidCustomPhoto = rawStyleType == BackgroundStyleType.CUSTOM_IMAGE && imagePath != null
+        val isUserSavedTheme = savedThemeId.startsWith("user_theme_")
+        val savedBrightness = prefs.getFloat("screen_brightness", -1f)
 
-        return AppearanceSettings(
-            selectedThemeId = prefs.getString("theme_id", "amoled_flip") ?: "amoled_flip",
-            styleType = when {
-                styleType == BackgroundStyleType.CUSTOM_IMAGE && imagePath == null -> BackgroundStyleType.SOLID
-                styleType == BackgroundStyleType.WALLPAPER && wallpaperId == null -> BackgroundStyleType.SOLID
-                else -> styleType
-            },
-            customBgColorHex = prefs.getLong("bg_color", 0xFF000000),
-            customBgSecondaryHex = prefs.getLong("bg_secondary", 0xFF0A0A0A),
-            customCardColorHex = prefs.getLong("card_color", 0xFF141414),
-            customDigitColorHex = prefs.getLong("digit_color", 0xFFF5F5F7),
-            customAccentColorHex = prefs.getLong("accent_color", 0xFFFF6B4A),
-            wallpaperId = wallpaperId,
+        val base = AppearanceSettings(
+            selectedThemeId = savedThemeId,
+            styleType = if (isValidCustomPhoto) BackgroundStyleType.CUSTOM_IMAGE else BackgroundStyleType.WALLPAPER,
+            customBgColorHex = prefs.getLong("bg_color", defaultWp.primaryColorHex),
+            customBgSecondaryHex = prefs.getLong("bg_secondary", defaultWp.secondaryColorHex),
+            customCardColorHex = prefs.getLong("card_color", defaultWp.cardColorHex),
+            customDigitColorHex = prefs.getLong("digit_color", defaultWp.digitColorHex),
+            customAccentColorHex = prefs.getLong("accent_color", defaultWp.accentColorHex),
+            wallpaperId = savedWallpaperId,
             customImagePath = imagePath,
-            imageDimAlpha = prefs.getFloat("image_dim", 0.40f),
-            cardOpacity = prefs.getFloat("card_opacity", 1.0f),
+            imageDimAlpha = prefs.getFloat("image_dim", DefaultPresets.LOCKED_WALLPAPER_DIM),
+            cardOpacity = prefs.getFloat("card_opacity", DefaultPresets.LOCKED_WALLPAPER_CARD_OPACITY),
+            autoCycleThemes = prefs.getBoolean("auto_cycle_themes", false),
+            clockScale = prefs.getFloat("clock_scale", 1.0f).coerceIn(0.70f, 1.18f),
+            screenBrightness = if (savedBrightness < 0f) -1f else savedBrightness.coerceIn(0.02f, 1.0f),
             animateBackground = prefs.getBoolean("animate_bg", true),
             ambientOrbsEnabled = prefs.getBoolean("ambient_orbs", true),
             showFlipCrease = prefs.getBoolean("show_crease", true),
@@ -97,8 +101,20 @@ class SettingsRepository(private val context: Context) {
             ambientVolume = prefs.getFloat("ambient_volume", 0.45f),
             dailyGoalSessions = prefs.getInt("daily_goal", 4),
             hasSeenPomodoroIntro = prefs.getBoolean("seen_pomo_intro", false),
-            hasSeenOverlayPrompt = prefs.getBoolean("seen_overlay_prompt", false)
+            hasSeenOverlayPrompt = prefs.getBoolean("seen_overlay_prompt", false),
+            hasSeenGestureGuide = prefs.getBoolean("seen_gesture_guide", false)
         )
+
+        if (isValidCustomPhoto || (isUserSavedTheme && rawStyleType != BackgroundStyleType.WALLPAPER)) {
+            return base.copy(styleType = rawStyleType)
+        }
+
+        // Built-in themes are strictly the 10 locked image themes (30% dim, 40% card opacity),
+        // defaulting to Crescent Tide on fresh install or when migrating from removed old themes.
+        val resolvedWp = DefaultPresets.minimalistWallpapers.firstOrNull { it.id == savedWallpaperId }
+            ?: DefaultPresets.minimalistWallpapers.firstOrNull { it.id == savedThemeId }
+            ?: defaultWp
+        return base.withWallpaperLocked(resolvedWp)
     }
 
     fun saveAppearance(settings: AppearanceSettings) {
@@ -114,6 +130,9 @@ class SettingsRepository(private val context: Context) {
             .putString("custom_image_path", settings.customImagePath)
             .putFloat("image_dim", settings.imageDimAlpha)
             .putFloat("card_opacity", settings.cardOpacity)
+            .putBoolean("auto_cycle_themes", settings.autoCycleThemes)
+            .putFloat("clock_scale", settings.clockScale)
+            .putFloat("screen_brightness", settings.screenBrightness)
             .putBoolean("animate_bg", settings.animateBackground)
             .putBoolean("ambient_orbs", settings.ambientOrbsEnabled)
             .putBoolean("show_crease", settings.showFlipCrease)
@@ -136,6 +155,7 @@ class SettingsRepository(private val context: Context) {
             .putInt("daily_goal", settings.dailyGoalSessions)
             .putBoolean("seen_pomo_intro", settings.hasSeenPomodoroIntro)
             .putBoolean("seen_overlay_prompt", settings.hasSeenOverlayPrompt)
+            .putBoolean("seen_gesture_guide", settings.hasSeenGestureGuide)
             .apply()
     }
 

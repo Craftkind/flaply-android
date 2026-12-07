@@ -1,10 +1,12 @@
 package com.example.timerapp
 
 import android.content.pm.ActivityInfo
+import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.DisposableEffect
@@ -29,7 +31,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         configureDisplayCutoutMode()
         applySystemBarPolicy()
 
@@ -67,6 +75,18 @@ class MainActivity : ComponentActivity() {
                         RotationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
                         RotationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                         RotationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                    }
+                }
+
+                LaunchedEffect(state.appearance.screenBrightness) {
+                    val target = state.appearance.screenBrightness
+                    val value = if (target < 0f) {
+                        WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    } else {
+                        target.coerceIn(0.02f, 1.0f)
+                    }
+                    window.attributes = window.attributes.apply {
+                        screenBrightness = value
                     }
                 }
 
@@ -117,9 +137,10 @@ class MainActivity : ComponentActivity() {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightStatusBars = currentIsLightBackground
         controller.isAppearanceLightNavigationBars = currentIsLightBackground
-        // BEHAVIOR_DEFAULT avoids sticky-immersive "Swipe up again to exit" so a single
-        // swipe switches apps or goes Home, while bars still stay hidden whenever focused.
+        // Hide only the status bar and keep navigation bars active & transparent so
+        // ColorOS/Android never triggers "Swipe/do back again to exit" on single swipe.
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
-        controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.hide(WindowInsetsCompat.Type.statusBars())
+        controller.show(WindowInsetsCompat.Type.navigationBars())
     }
 }

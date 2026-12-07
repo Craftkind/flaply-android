@@ -106,7 +106,6 @@ import com.example.timerapp.alarm.TimerOverlayService
 import com.example.timerapp.model.AmbientSoundType
 import com.example.timerapp.model.AppearanceSettings
 import com.example.timerapp.model.BackgroundStyleType
-import com.example.timerapp.model.BackgroundThemePreset
 import com.example.timerapp.model.ClockVisualStyle
 import com.example.timerapp.model.CustomThemeEntry
 import com.example.timerapp.model.DefaultPresets
@@ -122,7 +121,6 @@ import kotlinx.coroutines.withContext
 @Composable
 fun FullScreenSettingsPage(
     state: TimerUiState,
-    onApplyTheme: (BackgroundThemePreset) -> Unit,
     onApplyWallpaper: (WallpaperPreset) -> Unit,
     onApplyCustomTheme: (CustomThemeEntry) -> Unit,
     onSaveCustomTheme: (String) -> Unit,
@@ -130,6 +128,10 @@ fun FullScreenSettingsPage(
     onPickImage: (Uri) -> Unit,
     onClearImage: () -> Unit,
     onUpdateAppearance: ((AppearanceSettings) -> AppearanceSettings) -> Unit,
+    onToggleAutoCycleThemes: (Boolean) -> Unit,
+    onResetClockScale: () -> Unit,
+    onResetBrightness: () -> Unit,
+    onReplayGestureGuide: () -> Unit,
     onSelectAmbientSound: (AmbientSoundType) -> Unit,
     onAmbientVolumeChange: (Float) -> Unit,
     onPreviewSound: (String?) -> Unit,
@@ -145,7 +147,6 @@ fun FullScreenSettingsPage(
     val dividerColor = textColor.copy(alpha = 0.08f)
 
     var showSoundPicker by remember { mutableStateOf(false) }
-    var showGestureTips by remember { mutableStateOf(false) }
     var showSaveThemeDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -169,10 +170,6 @@ fun FullScreenSettingsPage(
         if (uri != null) onPickImage(uri)
     }
 
-    val customColorChoices = listOf(
-        0xFF000000L, 0xFF10131A, 0xFF1E1B2E, 0xFF28161C,
-        0xFF0E2924, 0xFF162742, 0xFF312214, 0xFFF2EFE9
-    )
     val accentChoices = listOf(
         0xFFFF6B4AL, 0xFF56CCF2, 0xFF6FCF97, 0xFFF2C94C,
         0xFFBB6BD9, 0xFFFF85A1, 0xFFFFFFFF
@@ -217,7 +214,7 @@ fun FullScreenSettingsPage(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 IconButton(
-                    onClick = { showGestureTips = true },
+                    onClick = onReplayGestureGuide,
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
@@ -280,15 +277,24 @@ fun FullScreenSettingsPage(
 
             HorizontalDivider(color = dividerColor)
 
-            Text("Themes", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Themes", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Text(
+                    text = "Locked · 30% dim · 40% card",
+                    color = accent.copy(alpha = 0.85f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // User-saved custom themes appear first
-                state.customThemes.forEach { customTheme ->
+                items(state.customThemes, key = { it.id }) { customTheme ->
                     val selected = appearance.selectedThemeId == customTheme.id
                     CustomThemeSwatchTile(
                         theme = customTheme,
@@ -299,58 +305,6 @@ fun FullScreenSettingsPage(
                         onDelete = { onDeleteCustomTheme(customTheme.id) }
                     )
                 }
-
-                DefaultPresets.backgroundThemes.forEach { theme ->
-                    val selected = appearance.selectedThemeId == theme.id
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onApplyTheme(theme) }
-                            .padding(2.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(54.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(
-                                            Color(theme.primaryColorHex),
-                                            Color(theme.secondaryColorHex)
-                                        )
-                                    )
-                                )
-                                .border(
-                                    width = if (selected) 2.5.dp else 1.dp,
-                                    color = if (selected) Color(theme.accentColorHex) else textColor.copy(alpha = 0.18f),
-                                    shape = RoundedCornerShape(14.dp)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "06",
-                                color = Color(theme.digitColorHex),
-                                fontWeight = FontWeight.Black,
-                                fontSize = 17.sp
-                            )
-                        }
-                        Spacer(Modifier.height(5.dp))
-                        Text(
-                            text = theme.name,
-                            color = if (selected) accent else textColor.copy(alpha = 0.8f),
-                            fontSize = 11.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    }
-                }
-            }
-
-            Text("Scene Themes", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
                 items(DefaultPresets.minimalistWallpapers, key = { it.id }) { wp ->
                     val selected = appearance.styleType == BackgroundStyleType.WALLPAPER &&
                         appearance.wallpaperId == wp.id
@@ -363,6 +317,16 @@ fun FullScreenSettingsPage(
                     )
                 }
             }
+
+            SettingsSwitchRow(
+                label = "Auto-scroll themes",
+                subtitle = "Switch background every 30s",
+                textColor = textColor,
+                accent = accent,
+                onAccent = onAccent,
+                checked = appearance.autoCycleThemes,
+                onCheckedChange = onToggleAutoCycleThemes
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -382,9 +346,7 @@ fun FullScreenSettingsPage(
                     Spacer(Modifier.width(6.dp))
                     Text("Custom Photo", fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
-                if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE ||
-                    appearance.selectedThemeId == "custom_solid"
-                ) {
+                if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE) {
                     Button(
                         onClick = { showSaveThemeDialog = true },
                         colors = ButtonDefaults.buttonColors(
@@ -397,17 +359,13 @@ fun FullScreenSettingsPage(
                         Spacer(Modifier.width(5.dp))
                         Text("Save Theme", fontWeight = FontWeight.Bold, maxLines = 1)
                     }
-                }
-                if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE) {
                     TextButton(onClick = onClearImage) {
                         Text("Reset", color = accent, fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
-            if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE ||
-                appearance.styleType == BackgroundStyleType.WALLPAPER
-            ) {
+            if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE) {
                 LabeledSlider(
                     label = "Dimness",
                     valueText = "${(appearance.imageDimAlpha * 100).toInt()}%",
@@ -417,57 +375,19 @@ fun FullScreenSettingsPage(
                     textColor = textColor,
                     onValueChange = { v -> onUpdateAppearance { it.copy(imageDimAlpha = v) } }
                 )
-            }
 
-            LabeledSlider(
-                label = "Card Opacity",
-                valueText = "${(appearance.cardOpacity * 100).toInt()}%",
-                value = appearance.cardOpacity,
-                range = 0.35f..1.0f,
-                accent = accent,
-                textColor = textColor,
-                onValueChange = { v -> onUpdateAppearance { it.copy(cardOpacity = v) } }
-            )
+                LabeledSlider(
+                    label = "Card Opacity",
+                    valueText = "${(appearance.cardOpacity * 100).toInt()}%",
+                    value = appearance.cardOpacity,
+                    range = 0.35f..1.0f,
+                    accent = accent,
+                    textColor = textColor,
+                    onValueChange = { v -> onUpdateAppearance { it.copy(cardOpacity = v) } }
+                )
+            }
 
             HorizontalDivider(color = dividerColor)
-
-            Text("Background", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                customColorChoices.forEach { hex ->
-                    val selected = appearance.styleType == BackgroundStyleType.SOLID &&
-                        appearance.customBgColorHex == hex
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(Color(hex))
-                            .border(
-                                width = if (selected) 2.5.dp else 1.dp,
-                                color = if (selected) accent else textColor.copy(alpha = 0.25f),
-                                shape = CircleShape
-                            )
-                            .clickable {
-                                val isLight = hex == 0xFFF2EFE9L
-                                onUpdateAppearance {
-                                    it.copy(
-                                        selectedThemeId = "custom_solid",
-                                        styleType = BackgroundStyleType.SOLID,
-                                        wallpaperId = null,
-                                        customBgColorHex = hex,
-                                        customBgSecondaryHex = hex,
-                                        customCardColorHex = if (isLight) 0xFFFFFFFF else 0xFF141414,
-                                        customDigitColorHex = if (isLight) 0xFF18181B else 0xFFF5F5F7
-                                    )
-                                }
-                            }
-                    )
-                }
-            }
 
             Text("Accent", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             Row(
@@ -680,6 +600,32 @@ fun FullScreenSettingsPage(
             SettingsSwitchRow("Auto-start next phase", textColor, accent, onAccent, appearance.autoStartNextPhase) { v ->
                 onUpdateAppearance { it.copy(autoStartNextPhase = v) }
             }
+            if (kotlin.math.abs(appearance.clockScale - 1.0f) > 0.02f || appearance.screenBrightness >= 0f) {
+                HorizontalDivider(color = dividerColor)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (kotlin.math.abs(appearance.clockScale - 1.0f) > 0.02f) {
+                        OutlinedButton(
+                            onClick = onResetClockScale,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Reset Size (${(appearance.clockScale * 100).toInt()}%)", fontSize = 12.sp)
+                        }
+                    }
+                    if (appearance.screenBrightness >= 0f) {
+                        OutlinedButton(
+                            onClick = onResetBrightness,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Auto Brightness", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
         }
 
         // 4. Focus Momentum
@@ -816,13 +762,6 @@ fun FullScreenSettingsPage(
             onStopPreview = onStopSoundPreview,
             onSelectSound = onSelectAlertSound,
             onDismiss = { showSoundPicker = false }
-        )
-    }
-
-    if (showGestureTips) {
-        GestureTipsDialog(
-            accentColor = accent,
-            onDismiss = { showGestureTips = false }
         )
     }
 

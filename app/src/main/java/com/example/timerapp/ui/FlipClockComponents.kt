@@ -1,8 +1,10 @@
 package com.example.timerapp.ui
 
+import android.content.Context
 import android.graphics.BitmapFactory
 import android.os.Build
-import androidx.compose.animation.AnimatedContent
+import android.util.LruCache
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -17,11 +19,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -88,8 +85,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -130,12 +127,14 @@ private val BottomHalfShape = GenericShape { size, _ ->
     addRect(Rect(0f, size.height * 0.5f, size.width, size.height))
 }
 
-internal val TopFlapGravityEasing = CubicBezierEasing(0.42f, 0.0f, 0.78f, 0.58f)
-internal val BottomFlapDropEasing = CubicBezierEasing(0.22f, 0.62f, 0.30f, 1.0f)
+internal val TopFlapGravityEasing = CubicBezierEasing(0.38f, 0.0f, 0.78f, 0.58f)
+internal val BottomFlapDropEasing = CubicBezierEasing(0.18f, 0.58f, 0.36f, 1.0f)
 internal val AirySlideEasing = CubicBezierEasing(0.22f, 0.65f, 0.25f, 1.0f)
 internal val AirDropEasing = CubicBezierEasing(0.22f, 0.62f, 0.30f, 1.0f)
 
 private const val SPLIT_FLAP_MIDPOINT = 0.50f
+
+private val wallpaperBitmapCache = object : LruCache<Int, ImageBitmap>(4) {}
 
 @Stable
 class ClockBackdropState(
@@ -146,6 +145,8 @@ class ClockBackdropState(
     val accentColor: State<Color>,
     val orbShift: State<Float>,
     val finishPulse: State<Float>,
+    val wallpaperResId: Int,
+    val wallpaperBitmap: ImageBitmap?,
     val customBitmap: ImageBitmap?,
     val rootSize: IntSize
 )
@@ -204,6 +205,39 @@ fun rememberClockBackdropState(
         remember { mutableFloatStateOf(0f) }
     }
 
+    val context = LocalContext.current
+    val resolvedWallpaperResId = remember(appearance.styleType, appearance.wallpaperId) {
+        if (appearance.styleType == BackgroundStyleType.WALLPAPER) {
+            val wp = DefaultPresets.minimalistWallpapers.firstOrNull { it.id == appearance.wallpaperId }
+                ?: DefaultPresets.defaultWallpaper
+            wallpaperDrawableId(wp.drawableName)
+        } else 0
+    }
+
+    var wallpaperBitmap by remember {
+        mutableStateOf(
+            if (resolvedWallpaperResId != 0) wallpaperBitmapCache.get(resolvedWallpaperResId) else null
+        )
+    }
+    LaunchedEffect(resolvedWallpaperResId) {
+        if (resolvedWallpaperResId == 0) {
+            wallpaperBitmap = null
+            return@LaunchedEffect
+        }
+        val cached = wallpaperBitmapCache.get(resolvedWallpaperResId)
+        if (cached != null) {
+            wallpaperBitmap = cached
+            return@LaunchedEffect
+        }
+        val decoded = withContext(Dispatchers.IO) {
+            decodeWallpaperResourceBitmap(context, resolvedWallpaperResId, maxEdgePx = 1920)
+        }
+        if (decoded != null) {
+            wallpaperBitmapCache.put(resolvedWallpaperResId, decoded)
+            wallpaperBitmap = decoded
+        }
+    }
+
     val bitmap by produceState<ImageBitmap?>(initialValue = null, appearance.customImagePath) {
         value = withContext(Dispatchers.IO) {
             val path = appearance.customImagePath ?: return@withContext null
@@ -211,7 +245,7 @@ fun rememberClockBackdropState(
         }
     }
 
-    return remember(appearance, isFinished, bitmap, rootSize) {
+    return remember(appearance, isFinished, resolvedWallpaperResId, wallpaperBitmap, bitmap, rootSize) {
         ClockBackdropState(
             appearance = appearance,
             isFinished = isFinished,
@@ -220,6 +254,8 @@ fun rememberClockBackdropState(
             accentColor = accent,
             orbShift = orbShift,
             finishPulse = finishPulse,
+            wallpaperResId = resolvedWallpaperResId,
+            wallpaperBitmap = wallpaperBitmap,
             customBitmap = bitmap,
             rootSize = rootSize
         )
@@ -251,14 +287,26 @@ fun AnimatedBackgroundLayer(
     Box(modifier = modifier.fillMaxSize()) {
         when {
             appearance.styleType == BackgroundStyleType.WALLPAPER -> {
-                val wp = DefaultPresets.minimalistWallpapers.firstOrNull { it.id == appearance.wallpaperId }
-                    ?: DefaultPresets.minimalistWallpapers.first()
-                Image(
-                    painter = painterResource(id = wallpaperDrawableId(wp.drawableName)),
-                    contentDescription = wp.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+                Crossfade(
+                    targetState = backdrop.wallpaperBitmap,
+                    animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing),
+                    label = "wallpaperCrossfade"
+                ) { wpBitmap ->
+                    if (wpBitmap != null) {
+                        Image(
+                            bitmap = wpBitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(backdrop.primaryColor.value)
+                        )
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -357,12 +405,23 @@ private fun decodeDownsampledBitmap(path: String, maxEdgePx: Int): android.graph
         BitmapFactory.decodeFile(path, opts)
     }.getOrNull()
 
+private fun decodeWallpaperResourceBitmap(
+    context: Context,
+    resId: Int,
+    maxEdgePx: Int
+): ImageBitmap? = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeResource(context.resources, resId, bounds)
+    val maxSide = max(bounds.outWidth, bounds.outHeight)
+    var sample = 1
+    while (maxSide / sample > maxEdgePx) {
+        sample *= 2
+    }
+    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+    BitmapFactory.decodeResource(context.resources, resId, opts)?.asImageBitmap()
+}.getOrNull()
+
 fun wallpaperDrawableId(drawableName: String): Int = when (drawableName) {
-    "wall_terracotta_arch" -> R.drawable.wall_terracotta_arch
-    "wall_midnight_horizon" -> R.drawable.wall_midnight_horizon
-    "wall_moss_waves" -> R.drawable.wall_moss_waves
-    "wall_solar_eclipse" -> R.drawable.wall_solar_eclipse
-    "wall_monolith_mono" -> R.drawable.wall_monolith_mono
     "wall_stone_lotus" -> R.drawable.wall_stone_lotus
     "wall_breakwater_swell" -> R.drawable.wall_breakwater_swell
     "wall_nordic_fjord" -> R.drawable.wall_nordic_fjord
@@ -373,7 +432,7 @@ fun wallpaperDrawableId(drawableName: String): Int = when (drawableName) {
     "wall_kelp_beams" -> R.drawable.wall_kelp_beams
     "wall_glacial_cavern" -> R.drawable.wall_glacial_cavern
     "wall_crescent_tide" -> R.drawable.wall_crescent_tide
-    else -> R.drawable.wall_terracotta_arch
+    else -> R.drawable.wall_crescent_tide
 }
 
 @Composable
@@ -439,13 +498,22 @@ fun FlipClockBoard(
         label = "oledStepShift"
     )
 
-    val leftFlipMs = 420
-    val rightFlipMs = if (isFastTicking) 280 else 420
+    val leftFlipMs = 400
+    val rightFlipMs = if (isFastTicking) 300 else 400
     val resolvedFontFamily = appearance.fontStyle.toFontFamily()
+    val scaleModifier = if (appearance.clockScale != 1f) {
+        Modifier.graphicsLayer {
+            scaleX = appearance.clockScale
+            scaleY = appearance.clockScale
+        }
+    } else {
+        Modifier
+    }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
+            .then(scaleModifier)
             .offset { shiftOffset }
     ) {
         val isLandscape = maxWidth >= maxHeight
@@ -770,6 +838,7 @@ fun FlipCard(
 
     val isTranslucentStyle = visualStyle == ClockVisualStyle.FROSTED_GLASS ||
         visualStyle == ClockVisualStyle.AIRY_MINIMAL
+    val isOpaqueCardPanel = !isTranslucentStyle && effCardColor.alpha >= 0.98f
     val cardShape = RoundedCornerShape(effCornerRadius)
 
     val borderModifier = when {
@@ -886,7 +955,7 @@ fun FlipCard(
                 scaleX = s
                 scaleY = s
                 rotationX = airDropTilt.value
-                cameraDistance = 24f * localDensity.density
+                cameraDistance = 14f
             }
             .then(outerShadowModifier)
             .clip(cardShape)
@@ -992,7 +1061,8 @@ fun FlipCard(
         }
 
         // Digit transition layer: stable panel tree + zero per-frame Compose recompositions
-        val panelCardColor = if (isTranslucentStyle) Color.Transparent else effCardColor
+        // Card surface background is drawn once behind the panels unless panels are opaque.
+        val panelCardColor = if (isOpaqueCardPanel) effCardColor else Color.Transparent
         if (visualStyle == ClockVisualStyle.AIRY_MINIMAL) {
             FlipHalfPanel(
                 text = previousValue,
@@ -1048,10 +1118,10 @@ fun FlipCard(
                     }
             )
         } else {
-            // Stable 4-layer two-stage gravity split-flap (zero end-of-flip tree swaps, continuous cast shadow):
+            // Stable 4-layer two-stage gravity split-flap (zero end-of-flip tree swaps, zero double-alpha):
             // Stage 1 (0..0.50): top flap accelerates into center hinge (0° -> -90°) casting continuous shadow
             // Stage 2 (0.50..1.0): bottom flap drops (90° -> 0°) with cushioned mechanical settle
-            val maxCastShadow = if (isTranslucentStyle) 0.14f else 0.28f
+            val maxCastShadow = if (isOpaqueCardPanel) 0.28f else 0.14f
 
             // Panel 1: Exposed static top half (targetValue)
             FlipHalfPanel(
@@ -1066,7 +1136,7 @@ fun FlipCard(
                     .graphicsLayer {
                         clip = true
                         shape = TopHalfShape
-                        if (isTranslucentStyle) {
+                        if (!isOpaqueCardPanel) {
                             val uTop = (flipAnim.value / SPLIT_FLAP_MIDPOINT).coerceIn(0f, 1f)
                             alpha = TopFlapGravityEasing.transform(uTop)
                         }
@@ -1089,8 +1159,8 @@ fun FlipCard(
                         val p = flipAnim.value.coerceIn(0f, 1f)
                         val uBot = ((p - SPLIT_FLAP_MIDPOINT) / (1f - SPLIT_FLAP_MIDPOINT)).coerceIn(0f, 1f)
                         alpha = when {
+                            !isOpaqueCardPanel -> 1f - BottomFlapDropEasing.transform(uBot)
                             p >= 1f -> 0f
-                            isTranslucentStyle -> 1f - BottomFlapDropEasing.transform(uBot)
                             else -> 1f
                         }
                     }
@@ -1131,18 +1201,19 @@ fun FlipCard(
                         val topEased = TopFlapGravityEasing.transform(uTop)
                         rotationX = -90f * topEased
                         alpha = if (p < SPLIT_FLAP_MIDPOINT) {
-                            if (isTranslucentStyle) 1f - topEased * 0.85f else 1f
+                            if (isOpaqueCardPanel) 1f else (1f - topEased).coerceIn(0f, 1f)
                         } else {
                             0f
                         }
-                        cameraDistance = (size.height * 0.044f).coerceAtLeast(18f * density.density)
+                        cameraDistance = 12f
                     }
                     .drawWithContent {
                         drawContent()
                         val p = flipAnim.value.coerceIn(0f, 1f)
-                        if (p < SPLIT_FLAP_MIDPOINT && !isTranslucentStyle) {
+                        if (p < SPLIT_FLAP_MIDPOINT) {
                             val uTop = (p / SPLIT_FLAP_MIDPOINT).coerceIn(0f, 1f)
-                            val shade = TopFlapGravityEasing.transform(uTop) * 0.28f
+                            val shade = TopFlapGravityEasing.transform(uTop) *
+                                (if (isOpaqueCardPanel) 0.28f else 0.12f)
                             if (shade > 0.004f) {
                                 drawRect(Color.Black.copy(alpha = shade))
                             }
@@ -1169,18 +1240,19 @@ fun FlipCard(
                         val botEased = BottomFlapDropEasing.transform(uBot)
                         rotationX = 90f * (1f - botEased)
                         alpha = if (p >= SPLIT_FLAP_MIDPOINT) {
-                            if (isTranslucentStyle) botEased else 1f
+                            if (isOpaqueCardPanel) 1f else botEased
                         } else {
                             0f
                         }
-                        cameraDistance = (size.height * 0.044f).coerceAtLeast(18f * density.density)
+                        cameraDistance = 12f
                     }
                     .drawWithContent {
                         drawContent()
                         val p = flipAnim.value.coerceIn(0f, 1f)
-                        if (p >= SPLIT_FLAP_MIDPOINT && p < 1f && !isTranslucentStyle) {
+                        if (p >= SPLIT_FLAP_MIDPOINT && p < 1f) {
                             val uBot = ((p - SPLIT_FLAP_MIDPOINT) / (1f - SPLIT_FLAP_MIDPOINT)).coerceIn(0f, 1f)
-                            val shade = (1f - BottomFlapDropEasing.transform(uBot)) * 0.28f
+                            val shade = (1f - BottomFlapDropEasing.transform(uBot)) *
+                                (if (isOpaqueCardPanel) 0.28f else 0.12f)
                             if (shade > 0.004f) {
                                 drawRect(Color.Black.copy(alpha = shade))
                             }
@@ -1644,36 +1716,15 @@ fun FlipCard(
                     Spacer(Modifier.weight(1f))
                 }
                 if (bottomRightText.isNotEmpty()) {
-                    if (animateBottomRight) {
-                        AnimatedContent(
-                            targetState = bottomRightText,
-                            transitionSpec = {
-                                (fadeIn(tween(180)) + slideInVertically { it / 3 })
-                                    .togetherWith(fadeOut(tween(150)) + slideOutVertically { -it / 3 })
-                            },
-                            label = "cornerSecAnim"
-                        ) { sec ->
-                            Text(
-                                text = sec,
-                                color = effCornerTextColor,
-                                fontSize = cornerSp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                softWrap = false,
-                                style = TextStyle(fontFeatureSettings = "tnum")
-                            )
-                        }
-                    } else {
-                        Text(
-                            text = bottomRightText,
-                            color = effCornerTextColor,
-                            fontSize = cornerSp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false,
-                            style = TextStyle(fontFeatureSettings = "tnum")
-                        )
-                    }
+                    Text(
+                        text = bottomRightText,
+                        color = effCornerTextColor,
+                        fontSize = cornerSp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        style = TextStyle(fontFeatureSettings = "tnum")
+                    )
                 }
             }
         }
