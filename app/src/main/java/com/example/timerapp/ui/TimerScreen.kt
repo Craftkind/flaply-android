@@ -59,6 +59,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -77,9 +78,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -149,23 +152,31 @@ fun TimerScreen(
         animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
         label = "launchContentScale"
     )
+    var rootSize by remember { mutableStateOf(IntSize.Zero) }
+    val backdropState = rememberClockBackdropState(
+        appearance = state.appearance,
+        isFinished = isRinging,
+        rootSize = rootSize
+    )
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        AnimatedBackgroundLayer(
-            appearance = state.appearance,
-            isFinished = isRinging
-        )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onSizeChanged { rootSize = it }
+    ) {
+        AnimatedBackgroundLayer(backdrop = backdropState)
 
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = contentScale
-                    scaleY = contentScale
-                },
-            beyondViewportPageCount = 1
-        ) { pageIndex ->
+        CompositionLocalProvider(LocalClockBackdrop provides backdropState) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = contentScale
+                        scaleY = contentScale
+                    },
+                beyondViewportPageCount = 1
+            ) { pageIndex ->
             val pageOffset = ((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction)
                 .absoluteValue.coerceIn(0f, 1f)
             val pageScale = 1f - (0.05f * pageOffset)
@@ -302,6 +313,7 @@ fun TimerScreen(
                     }
                 }
             }
+        }
         }
 
         // Global Ringing Alert Overlay (works across all pages!)

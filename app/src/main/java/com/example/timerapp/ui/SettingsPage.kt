@@ -77,6 +77,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -968,15 +972,15 @@ private fun VisualStyleOptionTile(
 ) {
     val previewBg = when (style) {
         ClockVisualStyle.SPLIT_FLAP -> cardColor
-        ClockVisualStyle.FROSTED_GLASS -> cardColor.copy(alpha = 0.45f)
+        ClockVisualStyle.FROSTED_GLASS -> cardColor.copy(alpha = 0.36f)
         ClockVisualStyle.BRUTALIST -> cardColor
-        ClockVisualStyle.E_INK -> Color(0xFFF3F0E8)
-        ClockVisualStyle.NIXIE_GLOW -> Color(0xFF0C0908)
+        ClockVisualStyle.E_INK -> Color(0xFFF2EFE7)
+        ClockVisualStyle.NIXIE_GLOW -> Color(0xFF0A0706)
         ClockVisualStyle.AIRY_MINIMAL -> Color.Transparent
     }
     val previewFg = when (style) {
-        ClockVisualStyle.E_INK -> Color(0xFF18181B)
-        ClockVisualStyle.NIXIE_GLOW -> Color(0xFFFF8638)
+        ClockVisualStyle.E_INK -> Color(0xFF17171A)
+        ClockVisualStyle.NIXIE_GLOW -> Color(0xFFFF8A3D)
         else -> digitColor
     }
     val corner = when (style) {
@@ -984,12 +988,47 @@ private fun VisualStyleOptionTile(
         ClockVisualStyle.E_INK -> 10.dp
         else -> 14.dp
     }
-    val borderCol = when {
-        selected -> accent
-        style == ClockVisualStyle.BRUTALIST -> digitColor.copy(alpha = 0.6f)
-        style == ClockVisualStyle.NIXIE_GLOW -> Color(0xFFFF8638).copy(alpha = 0.35f)
-        else -> digitColor.copy(alpha = 0.16f)
+    val borderMod = when {
+        selected -> Modifier.border(2.2.dp, accent, RoundedCornerShape(corner))
+        style == ClockVisualStyle.FROSTED_GLASS -> Modifier.border(
+            width = 1.2.dp,
+            brush = Brush.linearGradient(
+                0.0f to Color.White.copy(alpha = 0.55f),
+                0.5f to Color.White.copy(alpha = 0.16f),
+                1.0f to Color.White.copy(alpha = 0.06f)
+            ),
+            shape = RoundedCornerShape(corner)
+        )
+        style == ClockVisualStyle.BRUTALIST -> Modifier.border(
+            width = 1.6.dp,
+            color = digitColor.copy(alpha = 0.72f),
+            shape = RoundedCornerShape(corner)
+        )
+        style == ClockVisualStyle.NIXIE_GLOW -> Modifier.border(
+            width = 1.dp,
+            color = Color(0xFFFF8638).copy(alpha = 0.42f),
+            shape = RoundedCornerShape(corner)
+        )
+        style == ClockVisualStyle.AIRY_MINIMAL -> Modifier.border(
+            width = 1.dp,
+            color = digitColor.copy(alpha = 0.12f),
+            shape = RoundedCornerShape(corner)
+        )
+        else -> Modifier.border(1.dp, digitColor.copy(alpha = 0.16f), RoundedCornerShape(corner))
     }
+
+    val shadowMod = if (style == ClockVisualStyle.BRUTALIST) {
+        Modifier.drawBehind {
+            val offsetPx = 3.dp.toPx()
+            val cr = corner.toPx()
+            drawRoundRect(
+                color = accent.copy(alpha = 0.38f),
+                topLeft = Offset(offsetPx, offsetPx),
+                size = size,
+                cornerRadius = CornerRadius(cr, cr)
+            )
+        }
+    } else Modifier
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1001,27 +1040,115 @@ private fun VisualStyleOptionTile(
         Box(
             modifier = Modifier
                 .size(width = 64.dp, height = 52.dp)
+                .then(shadowMod)
                 .clip(RoundedCornerShape(corner))
                 .background(previewBg)
-                .border(
-                    width = if (selected) 2.2.dp else 1.dp,
-                    color = borderCol,
-                    shape = RoundedCornerShape(corner)
-                ),
+                .then(borderMod),
             contentAlignment = Alignment.Center
         ) {
+            when (style) {
+                ClockVisualStyle.FROSTED_GLASS -> {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(accent.copy(alpha = 0.42f), Color.Transparent),
+                                center = Offset(size.width * 0.28f, size.height * 0.30f),
+                                radius = size.maxDimension * 0.65f
+                            ),
+                            center = Offset(size.width * 0.28f, size.height * 0.30f),
+                            radius = size.maxDimension * 0.65f
+                        )
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                0.0f to Color.White.copy(alpha = 0.26f),
+                                0.45f to Color.White.copy(alpha = 0.05f),
+                                1.0f to Color.White.copy(alpha = 0.10f)
+                            )
+                        )
+                    }
+                }
+                ClockVisualStyle.NIXIE_GLOW -> {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0xFFFF6E1A).copy(alpha = 0.28f), Color.Transparent),
+                                center = Offset(size.width * 0.5f, size.height * 0.5f),
+                                radius = size.maxDimension * 0.55f
+                            )
+                        )
+                        drawRect(
+                            color = Color(0xFF4A2112).copy(alpha = 0.75f),
+                            topLeft = Offset(0f, size.height - 3.dp.toPx()),
+                            size = Size(size.width, 3.dp.toPx())
+                        )
+                    }
+                    Text(
+                        text = "88",
+                        color = Color(0xFF421C0B).copy(alpha = 0.45f),
+                        style = TextStyle(
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Black,
+                            fontFamily = com.example.timerapp.ui.theme.OutfitFontFamily
+                        )
+                    )
+                }
+                ClockVisualStyle.E_INK -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(3.5.dp)
+                            .border(0.75.dp, Color(0xFF17171A).copy(alpha = 0.16f), RoundedCornerShape(7.dp))
+                    )
+                }
+                ClockVisualStyle.SPLIT_FLAP -> {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.0f to Color.White.copy(alpha = 0.05f),
+                                0.50f to Color.Transparent,
+                                0.51f to Color.Black.copy(alpha = 0.12f),
+                                1.0f to Color.Black.copy(alpha = 0.06f)
+                            )
+                        )
+                    }
+                }
+                ClockVisualStyle.BRUTALIST -> {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val m = 4.dp.toPx()
+                        val t = 4.dp.toPx()
+                        val c = previewFg.copy(alpha = 0.5f)
+                        drawLine(c, Offset(m, m), Offset(m + t, m), 1.dp.toPx())
+                        drawLine(c, Offset(m, m), Offset(m, m + t), 1.dp.toPx())
+                        drawLine(c, Offset(size.width - m, size.height - m), Offset(size.width - m - t, size.height - m), 1.dp.toPx())
+                        drawLine(c, Offset(size.width - m, size.height - m), Offset(size.width - m, size.height - m - t), 1.dp.toPx())
+                    }
+                }
+                ClockVisualStyle.AIRY_MINIMAL -> {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent),
+                                center = Offset(size.width * 0.5f, size.height * 0.5f),
+                                radius = size.minDimension * 0.6f
+                            )
+                        )
+                    }
+                }
+            }
+
             Text(
                 text = "06",
                 color = previewFg,
                 style = TextStyle(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Black,
-                    fontFamily = if (style == ClockVisualStyle.BRUTALIST) JetBrainsMonoFontFamily else style.let {
-                        com.example.timerapp.ui.theme.OutfitFontFamily
-                    },
-                    shadow = if (style == ClockVisualStyle.NIXIE_GLOW) {
-                        Shadow(color = Color(0xFFFF5E14).copy(alpha = 0.85f), blurRadius = 16f)
-                    } else null
+                    fontFamily = if (style == ClockVisualStyle.BRUTALIST) JetBrainsMonoFontFamily
+                    else com.example.timerapp.ui.theme.OutfitFontFamily,
+                    shadow = when (style) {
+                        ClockVisualStyle.NIXIE_GLOW -> Shadow(color = Color(0xFFFF5E14).copy(alpha = 0.90f), blurRadius = 18f)
+                        ClockVisualStyle.AIRY_MINIMAL -> Shadow(color = Color.Black.copy(alpha = 0.40f), blurRadius = 10f)
+                        else -> null
+                    }
                 )
             )
             if (style == ClockVisualStyle.SPLIT_FLAP || style == ClockVisualStyle.BRUTALIST) {
