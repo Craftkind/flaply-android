@@ -11,8 +11,15 @@ enum class AppPage(val index: Int, val label: String) {
     CLOCK(1, "Clock"),
     POMODORO(2, "Pomodoro"),
     TIMER(3, "Timer"),
-    ALARM(4, "Alarm")
+    STOPWATCH(4, "Stopwatch"),
+    ALARM(5, "Alarm")
 }
+
+data class StopwatchLap(
+    val index: Int,
+    val lapMillis: Long,
+    val totalMillis: Long
+)
 
 enum class PomodoroPhase(val label: String) {
     FOCUS("FOCUS"),

@@ -83,4 +83,23 @@ class TimerFormatterTest {
         assertEquals(7, resultCal.get(Calendar.HOUR_OF_DAY))
         assertEquals(15, resultCal.get(Calendar.MINUTE))
     }
+
+    @Test
+    fun splitStopwatch_underAndOverOneHour_formatsCorrectly() {
+        val (m, s, c) = TimerFormatter.splitStopwatch(65_430L)
+        assertEquals("01", m)
+        assertEquals("05", s)
+        assertEquals(".43", c)
+
+        val (h, m2, s2) = TimerFormatter.splitStopwatch(3_665_120L)
+        assertEquals("01", h)
+        assertEquals("01", m2)
+        assertEquals(":05", s2)
+    }
+
+    @Test
+    fun formatStopwatchCompact_formatsCleanly() {
+        assertEquals("00:12.45", TimerFormatter.formatStopwatchCompact(12_450L))
+        assertEquals("1:01:05", TimerFormatter.formatStopwatchCompact(3_665_000L))
+    }
 }

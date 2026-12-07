@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -196,10 +197,11 @@ fun FullScreenSettingsPage(
 
     val scrollState = rememberScrollState()
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .widthIn(max = 680.dp)
                 .safeDrawingPadding()
                 .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp, vertical = 14.dp),
@@ -830,14 +832,14 @@ fun FullScreenSettingsPage(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Built by Yahya",
+                        text = "Flaply",
                         color = textColor,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 14.sp
+                        fontSize = 15.sp
                     )
                     Text(
-                        text = "Flaply • Ad-free & offline",
-                        color = textColor.copy(alpha = 0.62f),
+                        text = "Flip Clock & Focus • Built by Yahya",
+                        color = textColor.copy(alpha = 0.64f),
                         fontSize = 12.sp
                     )
                 }

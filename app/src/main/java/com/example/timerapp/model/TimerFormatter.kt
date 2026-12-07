@@ -65,4 +65,32 @@ object TimerFormatter {
             if (s > 0 || (h == 0 && m == 0)) append("${s}s")
         }.trim()
     }
+
+    fun splitStopwatch(elapsedMillis: Long): Triple<String, String, String> {
+        val safe = elapsedMillis.coerceAtLeast(0L)
+        val totalSeconds = safe / 1000L
+        val hours = (totalSeconds / 3600L).toInt()
+        val minutes = ((totalSeconds % 3600L) / 60L).toInt()
+        val seconds = (totalSeconds % 60L).toInt()
+        val centis = ((safe % 1000L) / 10L).toInt()
+        return if (hours > 0) {
+            Triple(formatTwoDigits(hours), formatTwoDigits(minutes), ":${formatTwoDigits(seconds)}")
+        } else {
+            Triple(formatTwoDigits(minutes), formatTwoDigits(seconds), ".${formatTwoDigits(centis)}")
+        }
+    }
+
+    fun formatStopwatchCompact(elapsedMillis: Long): String {
+        val safe = elapsedMillis.coerceAtLeast(0L)
+        val totalSeconds = safe / 1000L
+        val hours = (totalSeconds / 3600L).toInt()
+        val minutes = ((totalSeconds % 3600L) / 60L).toInt()
+        val seconds = (totalSeconds % 60L).toInt()
+        val centis = ((safe % 1000L) / 10L).toInt()
+        return if (hours > 0) {
+            "${hours}:${formatTwoDigits(minutes)}:${formatTwoDigits(seconds)}"
+        } else {
+            "${formatTwoDigits(minutes)}:${formatTwoDigits(seconds)}.${formatTwoDigits(centis)}"
+        }
+    }
 }

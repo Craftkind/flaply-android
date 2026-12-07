@@ -42,6 +42,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
@@ -199,11 +201,10 @@ fun TimerScreen(
         rootSize = rootSize
     )
 
-    val isClockBoardPage = pagerState.currentPage in listOf(
-        AppPage.CLOCK.index,
-        AppPage.POMODORO.index,
-        AppPage.TIMER.index
-    )
+    val isClockBoardPage = when (AppPage.entries[pagerState.currentPage]) {
+        AppPage.CLOCK, AppPage.POMODORO, AppPage.TIMER, AppPage.STOPWATCH -> true
+        AppPage.SETTINGS, AppPage.ALARM -> false
+    }
     val guideVisible = !state.showLaunchSplash &&
         (!state.appearance.hasSeenGestureGuide || replayGestureGuide)
 
@@ -258,18 +259,16 @@ fun TimerScreen(
                     },
                 beyondViewportPageCount = 1
             ) { pageIndex ->
-            val signedOffset = (pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction
-            val absOffset = signedOffset.absoluteValue.coerceIn(0f, 1f)
-            val smooth = 1f - absOffset
-
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val s = 0.97f + 0.03f * smooth
+                        val signedOffset = (pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction
+                        val smooth = 1f - signedOffset.absoluteValue.coerceIn(0f, 1f)
+                        val s = 0.96f + 0.04f * smooth
                         scaleX = s
                         scaleY = s
-                        alpha = 0.70f + 0.30f * smooth
+                        alpha = 0.65f + 0.35f * smooth
                     }
             ) {
                 when (AppPage.entries[pageIndex]) {
@@ -399,6 +398,27 @@ fun TimerScreen(
                             onReset = {
                                 performTapHaptic()
                                 viewModel.resetTimer()
+                            }
+                        )
+                    }
+
+                    AppPage.STOPWATCH -> {
+                        FullScreenStopwatchPage(
+                            state = state,
+                            clockScaleProvider = { liveScaleState.floatValue },
+                            onDigitFlip = viewModel::onDigitFlip,
+                            onToggleControls = viewModel::toggleControlsVisibility,
+                            onToggleStartPause = {
+                                performTapHaptic()
+                                viewModel.startOrPauseStopwatch()
+                            },
+                            onLapOrReset = {
+                                performTapHaptic()
+                                if (state.stopwatch.running) {
+                                    viewModel.lapStopwatch()
+                                } else if (state.stopwatch.elapsedMillis > 0L) {
+                                    viewModel.resetStopwatch()
+                                }
                             }
                         )
                     }
@@ -649,7 +669,8 @@ private fun FullScreenClockPage(
 
         val pomoRunning = state.pomodoro.runState == TimerRunState.RUNNING
         val timerRunning = state.timer.runState == TimerRunState.RUNNING
-        if (pomoRunning || timerRunning) {
+        val swRunning = state.stopwatch.running
+        if (pomoRunning || timerRunning || swRunning) {
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -679,6 +700,16 @@ private fun FullScreenClockPage(
                         cardColor = state.appearance.cardColor,
                         textColor = state.appearance.digitColor,
                         onClick = { onJumpToPage(AppPage.TIMER) }
+                    )
+                }
+                if (swRunning) {
+                    val (l, r, _) = TimerFormatter.splitStopwatch(state.stopwatch.elapsedMillis)
+                    RunningBackgroundPill(
+                        label = "Stopwatch $l:$r",
+                        accentColor = state.appearance.accentColor,
+                        cardColor = state.appearance.cardColor,
+                        textColor = state.appearance.digitColor,
+                        onClick = { onJumpToPage(AppPage.STOPWATCH) }
                     )
                 }
             }
@@ -954,6 +985,139 @@ private fun FullScreenTimerPage(
 }
 
 @Composable
+private fun FullScreenStopwatchPage(
+    state: TimerUiState,
+    clockScaleProvider: () -> Float,
+    onDigitFlip: () -> Unit,
+    onToggleControls: () -> Unit,
+    onToggleStartPause: () -> Unit,
+    onLapOrReset: () -> Unit
+) {
+    val sw = state.stopwatch
+    val display = remember(sw.elapsedMillis, sw.running, sw.laps) {
+        state.stopwatchFlipDisplay()
+    }
+    val (showCardLabels, revealCardLabels) = rememberAutoHideLabels(isRunning = sw.running)
+
+    val leftHint = when {
+        sw.running -> "Tap for lap"
+        sw.elapsedMillis > 0L -> "Tap to reset"
+        else -> ""
+    }
+    val rightHint = when {
+        sw.running -> "Tap to pause"
+        sw.elapsedMillis > 0L -> "Tap to resume"
+        else -> "Tap to start"
+    }
+    val showLapStrip = sw.laps.isNotEmpty()
+    val bottomControlClearance = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+        .asPaddingValues().calculateBottomPadding()
+
+    val fastestLapMs = remember(sw.laps) {
+        if (sw.laps.size >= 3) sw.laps.minOfOrNull { it.lapMillis } else null
+    }
+    val slowestLapMs = remember(sw.laps) {
+        if (sw.laps.size >= 3) sw.laps.maxOfOrNull { it.lapMillis } else null
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .touchToReveal(enabled = sw.running, onTouch = revealCardLabels)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {
+                    if (sw.running) revealCardLabels() else onToggleControls()
+                }
+            )
+    ) {
+        FlipClockBoard(
+            display = display,
+            appearance = state.appearance,
+            progress = null,
+            isFinished = false,
+            isFastTicking = true,
+            onDigitFlip = onDigitFlip,
+            clockScaleProvider = clockScaleProvider,
+            onLeftCardTap = onLapOrReset,
+            onRightCardTap = onToggleStartPause,
+            leftBottomCenterHint = leftHint,
+            rightBottomCenterHint = rightHint,
+            rightBottomHintExtraInset = if (showLapStrip) 42.dp + bottomControlClearance else 0.dp,
+            showLabels = showCardLabels,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = 10.dp)
+        )
+
+        AnimatedVisibility(
+            visible = showLapStrip,
+            enter = fadeIn(tween(220)) + slideInVertically { it / 2 },
+            exit = fadeOut(tween(180)) + slideOutVertically { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                    )
+                )
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 4.dp)
+            ) {
+                items(sw.laps, key = { it.index }) { lap ->
+                    val isBest = fastestLapMs != null && lap.lapMillis == fastestLapMs
+                    val isWorst = slowestLapMs != null && lap.lapMillis == slowestLapMs
+                    val borderCol = when {
+                        isBest -> Color(0xFF6FCF97).copy(alpha = 0.72f)
+                        isWorst -> Color(0xFFFF6B6B).copy(alpha = 0.65f)
+                        else -> state.appearance.digitColor.copy(alpha = 0.14f)
+                    }
+                    val badgeCol = when {
+                        isBest -> Color(0xFF6FCF97)
+                        isWorst -> Color(0xFFFF6B6B)
+                        else -> state.appearance.accentColor
+                    }
+                    Row(
+                        modifier = Modifier
+                            .animateItem()
+                            .heightIn(min = 34.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(state.appearance.cardColor.copy(alpha = 0.86f))
+                            .border(1.dp, borderCol, RoundedCornerShape(50))
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "L${lap.index}",
+                            color = badgeCol,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "+${TimerFormatter.formatStopwatchCompact(lap.lapMillis)}",
+                            color = state.appearance.digitColor,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = TimerFormatter.formatStopwatchCompact(lap.totalMillis),
+                            color = state.appearance.digitColor.copy(alpha = 0.56f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun FocusTagChip(
     tag: String,
     accentColor: Color,
@@ -1009,7 +1173,7 @@ private fun Modifier.twoFingerBrightnessAndPinch(
     val latestScale by rememberUpdatedState(currentScale)
     if (!enabled) return this
 
-    return pointerInput(Unit) {
+    return pointerInput(enabled) {
         awaitPointerEventScope {
             var mode = TwoFingerMode.NONE
             var prevCentroidY: Float? = null

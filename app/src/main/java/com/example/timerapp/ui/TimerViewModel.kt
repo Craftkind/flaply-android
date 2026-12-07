@@ -26,6 +26,7 @@ import com.example.timerapp.model.FlipClockDisplay
 import com.example.timerapp.model.PomodoroPhase
 import com.example.timerapp.model.PomodoroPreset
 import com.example.timerapp.model.PresetCatalogLogic
+import com.example.timerapp.model.StopwatchLap
 import com.example.timerapp.model.SystemSoundItem
 import com.example.timerapp.model.TimerFormatter
 import com.example.timerapp.model.TimerPreset
@@ -74,11 +75,18 @@ data class TimerSessionState(
         else ((totalSeconds - remainingSeconds).toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f)
 }
 
+data class StopwatchSessionState(
+    val running: Boolean = false,
+    val elapsedMillis: Long = 0L,
+    val laps: List<StopwatchLap> = emptyList()
+)
+
 data class TimerUiState(
     val currentPage: AppPage = AppPage.CLOCK,
     val clockEpochMs: Long = System.currentTimeMillis(),
     val pomodoro: PomodoroSessionState = PomodoroSessionState(),
     val timer: TimerSessionState = TimerSessionState(),
+    val stopwatch: StopwatchSessionState = StopwatchSessionState(),
     val alarms: List<AlarmEntry> = emptyList(),
     val completedPomodoros: Int = 0,
     val focusTag: String = "Deep Work",
@@ -152,6 +160,31 @@ data class TimerUiState(
             bottomRightText = extraSec
         )
     }
+
+    fun stopwatchFlipDisplay(): FlipClockDisplay {
+        val (left, right, corner) = TimerFormatter.splitStopwatch(stopwatch.elapsedMillis)
+        val topLeft = when {
+            stopwatch.running -> "STOPWATCH · RUNNING"
+            stopwatch.elapsedMillis > 0L -> "STOPWATCH · PAUSED"
+            else -> "STOPWATCH"
+        }
+        val topRight = when {
+            stopwatch.laps.isNotEmpty() -> "LAP ${stopwatch.laps.size + if (stopwatch.running) 1 else 0}"
+            stopwatch.running -> "LIVE"
+            else -> "READY"
+        }
+        val bottomLeft = stopwatch.laps.firstOrNull()?.let { latest ->
+            "L${latest.index} +${TimerFormatter.formatStopwatchCompact(latest.lapMillis)}"
+        } ?: ""
+        return FlipClockDisplay(
+            leftDigits = left,
+            rightDigits = right,
+            topLeftText = topLeft,
+            topRightText = topRight,
+            bottomLeftText = bottomLeft,
+            bottomRightText = corner
+        )
+    }
 }
 
 class TimerViewModel(application: Application) : AndroidViewModel(application) {
@@ -168,6 +201,10 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
 
     private var timerJob: Job? = null
     private var timerEndElapsedMs: Long = 0L
+
+    private var stopwatchJob: Job? = null
+    private var stopwatchStartElapsedMs: Long = 0L
+    private var stopwatchAccumulatedMs: Long = 0L
 
     private var autoThemeCycleJob: Job? = null
     private var isAppVisible: Boolean = true
@@ -1212,7 +1249,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         val anyRunning = state.pomodoro.runState == TimerRunState.RUNNING ||
             state.timer.runState == TimerRunState.RUNNING
         val shouldPlay = when (state.currentPage) {
-            AppPage.CLOCK, AppPage.SETTINGS, AppPage.ALARM -> true
+            AppPage.CLOCK, AppPage.SETTINGS, AppPage.ALARM, AppPage.STOPWATCH -> true
             AppPage.POMODORO -> state.pomodoro.runState != TimerRunState.PAUSED || anyRunning
             AppPage.TIMER -> state.timer.runState != TimerRunState.PAUSED || anyRunning
         }
@@ -1223,9 +1260,75 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun startOrPauseStopwatch() {
+        val sw = _uiState.value.stopwatch
+        if (sw.running) {
+            val nowElapsed = SystemClock.elapsedRealtime()
+            val total = stopwatchAccumulatedMs + (nowElapsed - stopwatchStartElapsedMs).coerceAtLeast(0L)
+            stopwatchAccumulatedMs = total
+            stopwatchJob?.cancel()
+            stopwatchJob = null
+            _uiState.update {
+                it.copy(stopwatch = it.stopwatch.copy(running = false, elapsedMillis = total))
+            }
+        } else {
+            stopwatchStartElapsedMs = SystemClock.elapsedRealtime()
+            _uiState.update {
+                it.copy(stopwatch = it.stopwatch.copy(running = true))
+            }
+            stopwatchJob?.cancel()
+            stopwatchJob = viewModelScope.launch {
+                while (isActive) {
+                    val total = stopwatchAccumulatedMs +
+                        (SystemClock.elapsedRealtime() - stopwatchStartElapsedMs).coerceAtLeast(0L)
+                    _uiState.update {
+                        it.copy(stopwatch = it.stopwatch.copy(elapsedMillis = total))
+                    }
+                    delay(33L)
+                }
+            }
+        }
+    }
+
+    fun lapStopwatch() {
+        val sw = _uiState.value.stopwatch
+        val total = if (sw.running) {
+            stopwatchAccumulatedMs + (SystemClock.elapsedRealtime() - stopwatchStartElapsedMs).coerceAtLeast(0L)
+        } else {
+            sw.elapsedMillis
+        }
+        if (total <= 0L) return
+        val prevTotal = sw.laps.firstOrNull()?.totalMillis ?: 0L
+        val lapDelta = (total - prevTotal).coerceAtLeast(0L)
+        val newLap = StopwatchLap(
+            index = sw.laps.size + 1,
+            lapMillis = lapDelta,
+            totalMillis = total
+        )
+        _uiState.update {
+            it.copy(
+                stopwatch = it.stopwatch.copy(
+                    elapsedMillis = total,
+                    laps = listOf(newLap) + it.stopwatch.laps
+                )
+            )
+        }
+    }
+
+    fun resetStopwatch() {
+        stopwatchJob?.cancel()
+        stopwatchJob = null
+        stopwatchStartElapsedMs = 0L
+        stopwatchAccumulatedMs = 0L
+        _uiState.update {
+            it.copy(stopwatch = StopwatchSessionState())
+        }
+    }
+
     override fun onCleared() {
         pomodoroJob?.cancel()
         timerJob?.cancel()
+        stopwatchJob?.cancel()
         autoThemeCycleJob?.cancel()
         alarmHelper.stopAll()
         audioEngine.release()

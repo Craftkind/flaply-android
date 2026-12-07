@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -76,9 +77,11 @@ fun FullScreenAlarmPage(
     var editingAlarm by remember { mutableStateOf<AlarmEntry?>(null) }
     var showEditor by remember { mutableStateOf(false) }
 
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .widthIn(max = 680.dp)
             .safeDrawingPadding()
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -216,6 +219,7 @@ fun FullScreenAlarmPage(
                 }
             }
         }
+    }
     }
 
     if (showEditor) {

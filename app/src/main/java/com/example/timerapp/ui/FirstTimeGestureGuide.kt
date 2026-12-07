@@ -228,7 +228,7 @@ private fun PageSwipeHelperVisual(
         )
 
         Text(
-            text = "Swipe left for\nFocus, Timer & Alarms",
+            text = "Swipe left for\nFocus, Timer, Stopwatch & Alarms",
             color = Color.White,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
