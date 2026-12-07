@@ -1,9 +1,12 @@
 package com.example.timerapp.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,14 +17,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.SelfImprovement
-import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -37,124 +39,226 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.timerapp.model.contrastContentColor
+import kotlinx.coroutines.launch
 
 @Composable
 fun PomodoroIntroDialog(
     accentColor: Color,
     onDismiss: () -> Unit
 ) {
-    val popScale = remember { Animatable(0.88f) }
+    val popScale = remember { Animatable(0.93f) }
+    val popAlpha = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        popScale.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMediumLow
+        launch {
+            popAlpha.animateTo(1f, animationSpec = tween(200, easing = FastOutSlowInEasing))
+        }
+        launch {
+            popScale.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(220, easing = FastOutSlowInEasing)
             )
-        )
+        }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            tonalElevation = 10.dp,
-            color = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.graphicsLayer {
-                scaleX = popScale.value
-                scaleY = popScale.value
-            }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .widthIn(max = 420.dp)
+                .graphicsLayer {
+                    scaleX = popScale.value
+                    scaleY = popScale.value
+                    alpha = popAlpha.value
+                }
+                .clip(RoundedCornerShape(26.dp))
+                .background(Color(0xFF14161C))
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(26.dp))
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(22.dp),
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(accentColor.copy(alpha = 0.16f))
-                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(accentColor.copy(alpha = 0.16f))
+                            .padding(horizontal = 11.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "FOCUS CONTROLS",
+                            color = accentColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.0.sp
+                        )
+                    }
                     Text(
-                        text = "FOCUS RHYTHM",
-                        color = accentColor,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.8.sp
+                        text = "Pomodoro",
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
 
-                Text(
-                    text = "Beat procrastination in 3 easy moves",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Black
-                )
-                Text(
-                    text = "Short bursts keep your mind sharp and prevent burnout—without watching the clock.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                // Visual 2-card control diagram matching the real Flaply board
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    MiniFlipCardGuideTile(
+                        digits = "25",
+                        title = "Tap to Reset",
+                        subtitle = "Minutes card",
+                        accentColor = Color.White.copy(alpha = 0.65f),
+                        highlighted = false,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MiniFlipCardGuideTile(
+                        digits = "00",
+                        title = "Tap · Start / Pause",
+                        subtitle = "Hold · Presets",
+                        accentColor = accentColor,
+                        highlighted = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
 
-                PomodoroStepRow(
-                    icon = Icons.Rounded.Bolt,
-                    accentColor = accentColor,
-                    title = "1. Deep Sprint (25 min)",
-                    subtitle = "Pick one task and lock in. No multitasking until the flip card hits zero."
-                )
-                PomodoroStepRow(
-                    icon = Icons.Rounded.Coffee,
-                    accentColor = Color(0xFF56CCF2),
-                    title = "2. Quick Breather (5 min)",
-                    subtitle = "Stretch, hydrate, or rest your eyes—guilt-free."
-                )
-                PomodoroStepRow(
-                    icon = Icons.Rounded.SelfImprovement,
-                    accentColor = Color(0xFF6FCF97),
-                    title = "3. Victory Recharge (15 min)",
-                    subtitle = "Finish 4 rounds and earn a longer break. Everything adjusts to your pace."
-                )
-
+                // Scannable focus rhythm strip
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                        .padding(12.dp),
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.05f))
+                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        Icons.Rounded.TouchApp,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = "Pro tip: Tap the seconds card to start or pause. Hold it anytime for presets!",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium
-                    )
+                    RhythmStepPill("25m", "Focus", accentColor, Modifier.weight(1f))
+                    Text("→", color = Color.White.copy(alpha = 0.35f), fontSize = 13.sp)
+                    RhythmStepPill("5m", "Break", Color(0xFF56CCF2), Modifier.weight(1f))
+                    Text("→", color = Color.White.copy(alpha = 0.35f), fontSize = 13.sp)
+                    RhythmStepPill("15m", "4th Round", Color(0xFF6FCF97), Modifier.weight(1f))
                 }
 
                 Button(
                     onClick = onDismiss,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = accentColor,
-                        contentColor = Color.Black
+                        contentColor = contrastContentColor(accentColor)
                     ),
                     shape = RoundedCornerShape(50),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
                 ) {
-                    Text("Got it, let's roll!", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                    Text("Start Focusing", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MiniFlipCardGuideTile(
+    digits: String,
+    title: String,
+    subtitle: String,
+    accentColor: Color,
+    highlighted: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color(0xFF1D2028))
+            .border(
+                width = if (highlighted) 1.5.dp else 1.dp,
+                color = if (highlighted) accentColor.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.10f),
+                shape = RoundedCornerShape(18.dp)
+            )
+            .padding(horizontal = 10.dp, vertical = 12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0xFF0E1015)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = digits,
+                color = Color.White,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Black
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.5.dp)
+                    .background(Color.Black.copy(alpha = 0.75f))
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = title,
+            color = if (highlighted) accentColor else Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = subtitle,
+            color = Color.White.copy(alpha = 0.58f),
+            fontSize = 11.sp,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun RhythmStepPill(
+    duration: String,
+    label: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+    ) {
+        Text(
+            text = duration,
+            color = color,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+        Text(
+            text = label,
+            color = Color.White.copy(alpha = 0.68f),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
 
@@ -306,38 +410,6 @@ fun OverlayPermissionDialog(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun PomodoroStepRow(
-    icon: ImageVector,
-    accentColor: Color,
-    title: String,
-    subtitle: String
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top
-    ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(accentColor.copy(alpha = 0.16f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }

@@ -179,10 +179,14 @@ fun TimerScreen(
         }
     }
 
-    LaunchedEffect(pagerState.currentPage) {
+    LaunchedEffect(pagerState.currentPage, pagerState.isScrollInProgress) {
         val page = AppPage.entries[pagerState.currentPage]
         viewModel.onPageChanged(page)
-        if (page == AppPage.POMODORO && !state.appearance.hasSeenPomodoroIntro) {
+        if (!pagerState.isScrollInProgress &&
+            page == AppPage.POMODORO &&
+            !state.appearance.hasSeenPomodoroIntro
+        ) {
+            delay(160L)
             showPomodoroIntro = true
         }
     }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -185,15 +186,18 @@ private fun PageSwipeHelperVisual(
     accentColor: Color
 ) {
     val fade = (1f - cycle).coerceIn(0f, 1f)
-    Box(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isCompactHeight = maxHeight < 340.dp
+        val trailCenterFraction = if (isCompactHeight) 0.62f else 0.54f
+
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val pillW = 72.dp.toPx()
-            val pillH = 38.dp.toPx()
-            val y = size.height * 0.48f
+            val pillW = 68.dp.toPx()
+            val pillH = 36.dp.toPx()
+            val y = size.height * trailCenterFraction
 
             // Left trail moving right -> Settings
             val leftStart = size.width * 0.06f
-            val leftTravel = size.width * 0.24f * cycle
+            val leftTravel = size.width * 0.22f * cycle
             drawCapsuleTrail(
                 start = Offset(leftStart, y - pillH / 2f),
                 end = Offset(leftStart + pillW + leftTravel, y + pillH / 2f),
@@ -203,9 +207,9 @@ private fun PageSwipeHelperVisual(
                 alpha = 0.92f * (0.35f + 0.65f * fade)
             )
 
-            // Right trail moving left -> Pomodoro / Timer / Alarms
+            // Right trail moving left -> Focus / Timer / Stopwatch / Alarms
             val rightEnd = size.width * 0.94f
-            val rightTravel = size.width * 0.24f * cycle
+            val rightTravel = size.width * 0.22f * cycle
             drawCapsuleTrail(
                 start = Offset(rightEnd - pillW - rightTravel, y - pillH / 2f),
                 end = Offset(rightEnd, y + pillH / 2f),
@@ -216,28 +220,33 @@ private fun PageSwipeHelperVisual(
             )
         }
 
-        Text(
-            text = "Swipe right\nfor Settings",
-            color = Color.White,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            lineHeight = 20.sp,
+        Row(
             modifier = Modifier
-                .align(Alignment.CenterStart)
-                .padding(bottom = 86.dp)
-        )
+                .fillMaxWidth()
+                .align(Alignment.Center)
+                .padding(bottom = if (isCompactHeight) 74.dp else 110.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Text(
+                text = "Swipe right\nfor Settings",
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 20.sp,
+                modifier = Modifier.weight(1f)
+            )
 
-        Text(
-            text = "Swipe left for\nFocus, Timer, Stopwatch & Alarms",
-            color = Color.White,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            lineHeight = 20.sp,
-            textAlign = TextAlign.End,
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(bottom = 86.dp)
-        )
+            Text(
+                text = "Swipe left for\nFocus, Timer & more",
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 20.sp,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 }
 
@@ -247,17 +256,20 @@ private fun TwoFingerBrightnessVisual(
     accentColor: Color
 ) {
     val osc = kotlin.math.sin(cycle * Math.PI.toFloat())
-    Box(
+    BoxWithConstraints(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
+        val isCompactHeight = maxHeight < 340.dp
+        val travelDp = if (isCompactHeight) 68.dp else 104.dp
+
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val pillW = 34.dp.toPx()
+            val pillW = 32.dp.toPx()
             val gap = 22.dp.toPx()
             val cx = size.width * 0.5f
-            val baseBottom = size.height * 0.54f
-            val travel = 110.dp.toPx() * osc
-            val topY = baseBottom - 44.dp.toPx() - travel
+            val baseBottom = size.height * (if (isCompactHeight) 0.52f else 0.54f)
+            val travel = travelDp.toPx() * osc
+            val topY = baseBottom - 40.dp.toPx() - travel
 
             // Left finger vertical trail
             drawCapsuleTrail(
@@ -281,15 +293,15 @@ private fun TwoFingerBrightnessVisual(
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(top = 155.dp)
+            modifier = Modifier.padding(top = if (isCompactHeight) 118.dp else 155.dp)
         ) {
             Text(
                 text = "Swipe up or down with two fingers\nto adjust screen brightness",
                 color = Color.White,
-                fontSize = 16.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
-                lineHeight = 22.sp
+                lineHeight = 21.sp
             )
         }
     }
@@ -301,16 +313,21 @@ private fun PinchResizeVisual(
     accentColor: Color
 ) {
     val osc = kotlin.math.sin(cycle * Math.PI.toFloat())
-    Box(
+    BoxWithConstraints(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
+        val isCompactHeight = maxHeight < 340.dp
+        val baseSpread = if (isCompactHeight) 46.dp else 76.dp
+        val extraSpread = if (isCompactHeight) 40.dp else 64.dp
+        val tailDp = if (isCompactHeight) 42.dp else 60.dp
+
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val pillW = 42.dp.toPx()
+            val pillW = 40.dp.toPx()
             val cx = size.width * 0.5f
             val cy = size.height * 0.5f
-            val spread = 78.dp.toPx() + 68.dp.toPx() * osc
-            val tail = 62.dp.toPx()
+            val spread = baseSpread.toPx() + extraSpread.toPx() * osc
+            val tail = tailDp.toPx()
 
             // Top finger trail (pinching down / expanding up)
             drawCapsuleTrail(
@@ -336,7 +353,7 @@ private fun PinchResizeVisual(
         Text(
             text = "Pinch in or out to resize clock",
             color = Color.White,
-            fontSize = 16.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center
         )
