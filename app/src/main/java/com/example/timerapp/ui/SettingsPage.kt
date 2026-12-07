@@ -277,19 +277,7 @@ fun FullScreenSettingsPage(
 
             HorizontalDivider(color = dividerColor)
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Themes", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                Text(
-                    text = "Locked · 30% dim · 40% card",
-                    color = accent.copy(alpha = 0.85f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+            Text("Themes", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)

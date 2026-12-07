@@ -31,13 +31,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.HourglassBottom
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -136,7 +131,7 @@ fun FirstTimeGestureGuideOverlay(
                 }
             }
 
-            // Bottom page-peek (step 0) + step dots + action hint
+            // Bottom step dots + action hint
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -144,10 +139,6 @@ fun FirstTimeGestureGuideOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                if (step == 0) {
-                    PageDockPreviewStrip(accentColor = accentColor)
-                }
-
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -344,58 +335,6 @@ private fun PinchResizeVisual(
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center
         )
-    }
-}
-
-@Composable
-private fun PageDockPreviewStrip(accentColor: Color) {
-    val items = listOf(
-        Icons.Rounded.Tune to "Settings",
-        Icons.Rounded.Schedule to "Clock",
-        Icons.Rounded.HourglassBottom to "Focus",
-        Icons.Rounded.Timer to "Timer",
-        Icons.Rounded.Alarm to "Alarm"
-    )
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(22.dp))
-            .background(Color.White.copy(alpha = 0.08f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        items.forEachIndexed { index, (icon, label) ->
-            val isCurrent = index == 1
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (isCurrent) accentColor.copy(alpha = 0.22f)
-                            else Color.White.copy(alpha = 0.06f)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        tint = if (isCurrent) accentColor else Color.White.copy(alpha = 0.52f),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Text(
-                    text = label,
-                    color = if (isCurrent) accentColor else Color.White.copy(alpha = 0.45f),
-                    fontSize = 9.sp,
-                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium
-                )
-            }
-        }
     }
 }
 
