@@ -1,13 +1,16 @@
 package com.example.timerapp.ui
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -40,6 +43,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -127,6 +131,34 @@ fun TimerScreen(
     var scaleHudPulse by remember { mutableIntStateOf(0) }
     var showScaleHud by remember { mutableStateOf(false) }
 
+    val liveScaleState = remember { mutableFloatStateOf(state.appearance.clockScale) }
+    val liveBrightnessState = remember { mutableFloatStateOf(state.appearance.screenBrightness) }
+    var isTwoFingerActive by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.appearance.clockScale, isTwoFingerActive) {
+        if (!isTwoFingerActive) {
+            liveScaleState.floatValue = state.appearance.clockScale
+        }
+    }
+
+    LaunchedEffect(state.appearance.screenBrightness, isTwoFingerActive) {
+        if (!isTwoFingerActive) {
+            liveBrightnessState.floatValue = state.appearance.screenBrightness
+        }
+    }
+
+    fun applyLiveWindowBrightness(value: Float) {
+        val window = (context as? Activity)?.window ?: return
+        val resolved = if (value < 0f) {
+            WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        } else {
+            value.coerceIn(0.02f, 1.0f)
+        }
+        window.attributes = window.attributes.apply {
+            screenBrightness = resolved
+        }
+    }
+
     LaunchedEffect(brightnessHudPulse) {
         if (brightnessHudPulse > 0) {
             showBrightnessHud = true
@@ -199,17 +231,25 @@ fun TimerScreen(
                 enabled = isClockBoardPage && !guideVisible,
                 currentBrightness = state.appearance.screenBrightness,
                 currentScale = state.appearance.clockScale,
+                onGestureActiveChanged = { active -> isTwoFingerActive = active },
                 onBrightnessChange = { value ->
-                    viewModel.setScreenBrightness(value)
+                    liveBrightnessState.floatValue = value
+                    applyLiveWindowBrightness(value)
                     brightnessHudPulse++
                 },
+                onBrightnessCommit = { value ->
+                    viewModel.setScreenBrightness(value)
+                },
                 onScaleChange = { value ->
-                    val prev = state.appearance.clockScale
+                    val prev = liveScaleState.floatValue
                     if ((prev < 1.0f && value >= 1.0f) || (prev > 1.0f && value <= 1.0f)) {
                         performTapHaptic()
                     }
-                    viewModel.setClockScale(value)
+                    liveScaleState.floatValue = value
                     scaleHudPulse++
+                },
+                onScaleCommit = { value ->
+                    viewModel.setClockScale(value)
                 }
             )
     ) {
@@ -218,6 +258,14 @@ fun TimerScreen(
         CompositionLocalProvider(LocalClockBackdrop provides backdropState) {
             HorizontalPager(
                 state = pagerState,
+                flingBehavior = PagerDefaults.flingBehavior(
+                    state = pagerState,
+                    snapPositionalThreshold = 0.22f,
+                    snapAnimationSpec = spring(
+                        dampingRatio = 0.86f,
+                        stiffness = 360f
+                    )
+                ),
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -226,24 +274,28 @@ fun TimerScreen(
                     },
                 beyondViewportPageCount = 1
             ) { pageIndex ->
-            val pageOffset = ((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction)
-                .absoluteValue.coerceIn(0f, 1f)
-            val pageScale = 1f - (0.05f * pageOffset)
-            val pageAlpha = 1f - (0.35f * pageOffset)
+            val signedOffset = (pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction
+            val absOffset = signedOffset.absoluteValue.coerceIn(0f, 1f)
+            val smooth = 1f - absOffset
 
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        scaleX = pageScale
-                        scaleY = pageScale
-                        alpha = pageAlpha
+                        val s = 0.92f + 0.08f * smooth
+                        scaleX = s
+                        scaleY = s
+                        alpha = 0.35f + 0.65f * smooth
+                        translationX = signedOffset * size.width * 0.14f
+                        rotationY = (signedOffset * -4.5f).coerceIn(-6f, 6f)
+                        cameraDistance = 18f * density
                     }
             ) {
                 when (AppPage.entries[pageIndex]) {
                     AppPage.SETTINGS -> {
                         FullScreenSettingsPage(
                             state = state,
+                            onApplyTheme = viewModel::applyThemePreset,
                             onApplyWallpaper = viewModel::applyWallpaperPreset,
                             onApplyCustomTheme = viewModel::applyCustomTheme,
                             onSaveCustomTheme = viewModel::saveCurrentAsCustomTheme,
@@ -254,10 +306,13 @@ fun TimerScreen(
                             onToggleAutoCycleThemes = viewModel::setAutoCycleThemes,
                             onResetClockScale = {
                                 performTapHaptic()
+                                liveScaleState.floatValue = 1.0f
                                 viewModel.setClockScale(1.0f)
                             },
                             onResetBrightness = {
                                 performTapHaptic()
+                                liveBrightnessState.floatValue = -1f
+                                applyLiveWindowBrightness(-1f)
                                 viewModel.setScreenBrightness(-1f)
                             },
                             onReplayGestureGuide = {
@@ -279,6 +334,7 @@ fun TimerScreen(
                     AppPage.CLOCK -> {
                         FullScreenClockPage(
                             state = state,
+                            clockScaleProvider = { liveScaleState.floatValue },
                             onDigitFlip = viewModel::onDigitFlip,
                             onToggleControls = viewModel::toggleControlsVisibility,
                             onJumpToPage = { target ->
@@ -291,6 +347,7 @@ fun TimerScreen(
                     AppPage.POMODORO -> {
                         FullScreenPomodoroPage(
                             state = state,
+                            clockScaleProvider = { liveScaleState.floatValue },
                             onDigitFlip = viewModel::onDigitFlip,
                             onToggleControls = viewModel::toggleControlsVisibility,
                             onToggleStartPause = {
@@ -335,6 +392,7 @@ fun TimerScreen(
                     AppPage.TIMER -> {
                         FullScreenTimerPage(
                             state = state,
+                            clockScaleProvider = { liveScaleState.floatValue },
                             onDigitFlip = viewModel::onDigitFlip,
                             onToggleControls = viewModel::toggleControlsVisibility,
                             onToggleStartPause = {
@@ -414,12 +472,14 @@ fun TimerScreen(
 
         BrightnessHudCapsule(
             visible = showBrightnessHud,
-            brightness = state.appearance.screenBrightness,
+            brightness = liveBrightnessState.floatValue,
             accentColor = state.appearance.accentColor,
             cardColor = state.appearance.cardColor,
             textColor = state.appearance.digitColor,
             onResetAuto = {
                 performTapHaptic()
+                liveBrightnessState.floatValue = -1f
+                applyLiveWindowBrightness(-1f)
                 viewModel.setScreenBrightness(-1f)
                 brightnessHudPulse++
             },
@@ -431,12 +491,13 @@ fun TimerScreen(
 
         ClockScaleHudPill(
             visible = showScaleHud,
-            scale = state.appearance.clockScale,
+            scale = liveScaleState.floatValue,
             accentColor = state.appearance.accentColor,
             cardColor = state.appearance.cardColor,
             textColor = state.appearance.digitColor,
             onResetScale = {
                 performTapHaptic()
+                liveScaleState.floatValue = 1.0f
                 viewModel.setClockScale(1.0f)
                 scaleHudPulse++
             },
@@ -570,6 +631,7 @@ fun TimerScreen(
 @Composable
 private fun FullScreenClockPage(
     state: TimerUiState,
+    clockScaleProvider: () -> Float,
     onDigitFlip: () -> Unit,
     onToggleControls: () -> Unit,
     onJumpToPage: (AppPage) -> Unit
@@ -598,6 +660,7 @@ private fun FullScreenClockPage(
             isFinished = false,
             isFastTicking = false,
             onDigitFlip = onDigitFlip,
+            clockScaleProvider = clockScaleProvider,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 10.dp, vertical = 10.dp)
@@ -645,6 +708,7 @@ private fun FullScreenClockPage(
 @Composable
 private fun FullScreenPomodoroPage(
     state: TimerUiState,
+    clockScaleProvider: () -> Float,
     onDigitFlip: () -> Unit,
     onToggleControls: () -> Unit,
     onToggleStartPause: () -> Unit,
@@ -704,6 +768,7 @@ private fun FullScreenPomodoroPage(
             isFinished = state.pomodoro.runState == TimerRunState.FINISHED,
             isFastTicking = state.pomodoro.totalSeconds < 3600L,
             onDigitFlip = onDigitFlip,
+            clockScaleProvider = clockScaleProvider,
             onLeftCardTap = onReset,
             onRightCardTap = onToggleStartPause,
             onRightCardLongPress = onLongPressPresets,
@@ -810,6 +875,7 @@ private fun FullScreenPomodoroPage(
 @Composable
 private fun FullScreenTimerPage(
     state: TimerUiState,
+    clockScaleProvider: () -> Float,
     onDigitFlip: () -> Unit,
     onToggleControls: () -> Unit,
     onToggleStartPause: () -> Unit,
@@ -864,6 +930,7 @@ private fun FullScreenTimerPage(
             isFinished = state.timer.runState == TimerRunState.FINISHED,
             isFastTicking = state.timer.totalSeconds < 3600L,
             onDigitFlip = onDigitFlip,
+            clockScaleProvider = clockScaleProvider,
             onLeftCardTap = onReset,
             onRightCardTap = onToggleStartPause,
             onRightCardLongPress = onLongPressPresets,
@@ -951,8 +1018,11 @@ private fun Modifier.twoFingerBrightnessAndPinch(
     enabled: Boolean,
     currentBrightness: Float,
     currentScale: Float,
+    onGestureActiveChanged: (Boolean) -> Unit,
     onBrightnessChange: (Float) -> Unit,
-    onScaleChange: (Float) -> Unit
+    onBrightnessCommit: (Float) -> Unit,
+    onScaleChange: (Float) -> Unit,
+    onScaleCommit: (Float) -> Unit
 ): Modifier {
     val latestBrightness by rememberUpdatedState(currentBrightness)
     val latestScale by rememberUpdatedState(currentScale)
@@ -967,6 +1037,7 @@ private fun Modifier.twoFingerBrightnessAndPinch(
             var accumPinch = 0f
             var workingBrightness = 0.5f
             var workingScale = 1.0f
+            var wasActive = false
 
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -996,12 +1067,14 @@ private fun Modifier.twoFingerBrightnessAndPinch(
                         if (mode == TwoFingerMode.NONE) {
                             accumPanY += dy
                             accumPinch += dSpan
-                            if (abs(accumPanY) > 18f || abs(accumPinch) > 18f) {
+                            if (abs(accumPanY) > 10f || abs(accumPinch) > 10f) {
                                 mode = if (abs(accumPanY) > abs(accumPinch) * 1.15f) {
                                     TwoFingerMode.BRIGHTNESS
                                 } else {
                                     TwoFingerMode.RESIZE
                                 }
+                                wasActive = true
+                                onGestureActiveChanged(true)
                             }
                         }
 
@@ -1019,6 +1092,15 @@ private fun Modifier.twoFingerBrightnessAndPinch(
                         }
                     }
                 } else {
+                    if (wasActive) {
+                        when (mode) {
+                            TwoFingerMode.BRIGHTNESS -> onBrightnessCommit(workingBrightness)
+                            TwoFingerMode.RESIZE -> onScaleCommit(workingScale)
+                            TwoFingerMode.NONE -> Unit
+                        }
+                        wasActive = false
+                        onGestureActiveChanged(false)
+                    }
                     mode = TwoFingerMode.NONE
                     prevCentroidY = null
                     prevSpan = null

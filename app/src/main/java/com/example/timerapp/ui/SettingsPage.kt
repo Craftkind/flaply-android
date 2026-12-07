@@ -106,6 +106,7 @@ import com.example.timerapp.alarm.TimerOverlayService
 import com.example.timerapp.model.AmbientSoundType
 import com.example.timerapp.model.AppearanceSettings
 import com.example.timerapp.model.BackgroundStyleType
+import com.example.timerapp.model.BackgroundThemePreset
 import com.example.timerapp.model.ClockVisualStyle
 import com.example.timerapp.model.CustomThemeEntry
 import com.example.timerapp.model.DefaultPresets
@@ -121,6 +122,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun FullScreenSettingsPage(
     state: TimerUiState,
+    onApplyTheme: (BackgroundThemePreset) -> Unit,
     onApplyWallpaper: (WallpaperPreset) -> Unit,
     onApplyCustomTheme: (CustomThemeEntry) -> Unit,
     onSaveCustomTheme: (String) -> Unit,
@@ -170,6 +172,10 @@ fun FullScreenSettingsPage(
         if (uri != null) onPickImage(uri)
     }
 
+    val customColorChoices = listOf(
+        0xFF000000L, 0xFF10131A, 0xFF1E1B2E, 0xFF28161C,
+        0xFF0E2924, 0xFF162742, 0xFF312214, 0xFFF2EFE9
+    )
     val accentChoices = listOf(
         0xFFFF6B4AL, 0xFF56CCF2, 0xFF6FCF97, 0xFFF2C94C,
         0xFFBB6BD9, 0xFFFF85A1, 0xFFFFFFFF
@@ -188,14 +194,17 @@ fun FullScreenSettingsPage(
         selectedBorderColor = accent.copy(alpha = 0.7f)
     )
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
+    val scrollState = rememberScrollState()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .verticalScroll(scrollState)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
         // Header
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -277,12 +286,14 @@ fun FullScreenSettingsPage(
 
             HorizontalDivider(color = dividerColor)
 
-            Text("Themes", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
+            Text("Gradient & Solid Themes", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(state.customThemes, key = { it.id }) { customTheme ->
+                state.customThemes.forEach { customTheme ->
                     val selected = appearance.selectedThemeId == customTheme.id
                     CustomThemeSwatchTile(
                         theme = customTheme,
@@ -293,6 +304,58 @@ fun FullScreenSettingsPage(
                         onDelete = { onDeleteCustomTheme(customTheme.id) }
                     )
                 }
+
+                DefaultPresets.backgroundThemes.forEach { theme ->
+                    val selected = appearance.selectedThemeId == theme.id
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onApplyTheme(theme) }
+                            .padding(2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(54.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            Color(theme.primaryColorHex),
+                                            Color(theme.secondaryColorHex)
+                                        )
+                                    )
+                                )
+                                .border(
+                                    width = if (selected) 2.5.dp else 1.dp,
+                                    color = if (selected) Color(theme.accentColorHex) else textColor.copy(alpha = 0.18f),
+                                    shape = RoundedCornerShape(14.dp)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "06",
+                                color = Color(theme.digitColorHex),
+                                fontWeight = FontWeight.Black,
+                                fontSize = 17.sp
+                            )
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            text = theme.name,
+                            color = if (selected) accent else textColor.copy(alpha = 0.8f),
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
+            }
+
+            Text("Wallpapers", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 items(DefaultPresets.minimalistWallpapers, key = { it.id }) { wp ->
                     val selected = appearance.styleType == BackgroundStyleType.WALLPAPER &&
                         appearance.wallpaperId == wp.id
@@ -307,7 +370,7 @@ fun FullScreenSettingsPage(
             }
 
             SettingsSwitchRow(
-                label = "Auto-scroll themes",
+                label = "Auto-scroll wallpapers",
                 subtitle = "Switch background every 30s",
                 textColor = textColor,
                 accent = accent,
@@ -334,7 +397,9 @@ fun FullScreenSettingsPage(
                     Spacer(Modifier.width(6.dp))
                     Text("Custom Photo", fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
-                if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE) {
+                if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE ||
+                    appearance.selectedThemeId == "custom_solid"
+                ) {
                     Button(
                         onClick = { showSaveThemeDialog = true },
                         colors = ButtonDefaults.buttonColors(
@@ -347,6 +412,8 @@ fun FullScreenSettingsPage(
                         Spacer(Modifier.width(5.dp))
                         Text("Save Theme", fontWeight = FontWeight.Bold, maxLines = 1)
                     }
+                }
+                if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE) {
                     TextButton(onClick = onClearImage) {
                         Text("Reset", color = accent, fontWeight = FontWeight.Bold)
                     }
@@ -363,7 +430,9 @@ fun FullScreenSettingsPage(
                     textColor = textColor,
                     onValueChange = { v -> onUpdateAppearance { it.copy(imageDimAlpha = v) } }
                 )
+            }
 
+            if (appearance.styleType != BackgroundStyleType.WALLPAPER) {
                 LabeledSlider(
                     label = "Card Opacity",
                     valueText = "${(appearance.cardOpacity * 100).toInt()}%",
@@ -376,6 +445,44 @@ fun FullScreenSettingsPage(
             }
 
             HorizontalDivider(color = dividerColor)
+
+            Text("Background", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                customColorChoices.forEach { hex ->
+                    val selected = appearance.styleType == BackgroundStyleType.SOLID &&
+                        appearance.customBgColorHex == hex
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(Color(hex))
+                            .border(
+                                width = if (selected) 2.5.dp else 1.dp,
+                                color = if (selected) accent else textColor.copy(alpha = 0.25f),
+                                shape = CircleShape
+                            )
+                            .clickable {
+                                val isLight = hex == 0xFFF2EFE9L
+                                onUpdateAppearance {
+                                    it.copy(
+                                        selectedThemeId = "custom_solid",
+                                        styleType = BackgroundStyleType.SOLID,
+                                        wallpaperId = null,
+                                        customBgColorHex = hex,
+                                        customBgSecondaryHex = hex,
+                                        customCardColorHex = if (isLight) 0xFFFFFFFF else 0xFF141414,
+                                        customDigitColorHex = if (isLight) 0xFF18181B else 0xFFF5F5F7
+                                    )
+                                }
+                            }
+                    )
+                }
+            }
 
             Text("Accent", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             Row(
@@ -737,7 +844,32 @@ fun FullScreenSettingsPage(
             }
         }
 
-        Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(48.dp))
+        }
+
+        if (scrollState.value > 140) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .safeDrawingPadding()
+                    .padding(end = 18.dp, bottom = 14.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(cardBg.copy(alpha = 0.94f))
+                    .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(50))
+                    .clickable(onClick = onBackToClock)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Clock", color = accent, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = "Back to Clock",
+                    tint = accent,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
     }
 
     if (showSoundPicker) {

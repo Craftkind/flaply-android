@@ -61,12 +61,16 @@ class SettingsRepository(private val context: Context) {
         val savedThemeId = prefs.getString("theme_id", defaultWp.id) ?: defaultWp.id
         val savedWallpaperId = prefs.getString("wallpaper_id", defaultWp.id)
         val isValidCustomPhoto = rawStyleType == BackgroundStyleType.CUSTOM_IMAGE && imagePath != null
-        val isUserSavedTheme = savedThemeId.startsWith("user_theme_")
+        val isGradientOrSolid = rawStyleType == BackgroundStyleType.SOLID || rawStyleType == BackgroundStyleType.GRADIENT
         val savedBrightness = prefs.getFloat("screen_brightness", -1f)
 
         val base = AppearanceSettings(
             selectedThemeId = savedThemeId,
-            styleType = if (isValidCustomPhoto) BackgroundStyleType.CUSTOM_IMAGE else BackgroundStyleType.WALLPAPER,
+            styleType = when {
+                isValidCustomPhoto -> BackgroundStyleType.CUSTOM_IMAGE
+                isGradientOrSolid -> rawStyleType
+                else -> BackgroundStyleType.WALLPAPER
+            },
             customBgColorHex = prefs.getLong("bg_color", defaultWp.primaryColorHex),
             customBgSecondaryHex = prefs.getLong("bg_secondary", defaultWp.secondaryColorHex),
             customCardColorHex = prefs.getLong("card_color", defaultWp.cardColorHex),
@@ -105,12 +109,12 @@ class SettingsRepository(private val context: Context) {
             hasSeenGestureGuide = prefs.getBoolean("seen_gesture_guide", false)
         )
 
-        if (isValidCustomPhoto || (isUserSavedTheme && rawStyleType != BackgroundStyleType.WALLPAPER)) {
-            return base.copy(styleType = rawStyleType)
+        if (isValidCustomPhoto || isGradientOrSolid) {
+            return base
         }
 
-        // Built-in themes are strictly the 10 locked image themes (30% dim, 40% card opacity),
-        // defaulting to Crescent Tide on fresh install or when migrating from removed old themes.
+        // Built-in image wallpapers are locked at 30% dimness and 40% card opacity,
+        // defaulting to Crescent Tide on fresh install or when migrating removed old wallpapers.
         val resolvedWp = DefaultPresets.minimalistWallpapers.firstOrNull { it.id == savedWallpaperId }
             ?: DefaultPresets.minimalistWallpapers.firstOrNull { it.id == savedThemeId }
             ?: defaultWp

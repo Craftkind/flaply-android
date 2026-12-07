@@ -18,6 +18,7 @@ import com.example.timerapp.model.AmbientSoundType
 import com.example.timerapp.model.AppPage
 import com.example.timerapp.model.AppearanceSettings
 import com.example.timerapp.model.BackgroundStyleType
+import com.example.timerapp.model.BackgroundThemePreset
 import com.example.timerapp.model.CustomThemeEntry
 import com.example.timerapp.model.DailyFocusDay
 import com.example.timerapp.model.DefaultPresets
@@ -1057,6 +1058,22 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 alertSoundUri = uriString,
                 alertSoundTitle = resolvedTitle
+            )
+        }
+    }
+
+    fun applyThemePreset(preset: BackgroundThemePreset) {
+        updateAppearance {
+            it.copy(
+                selectedThemeId = preset.id,
+                styleType = preset.styleType,
+                wallpaperId = null,
+                customBgColorHex = preset.primaryColorHex,
+                customBgSecondaryHex = preset.secondaryColorHex,
+                customCardColorHex = preset.cardColorHex,
+                customDigitColorHex = preset.digitColorHex,
+                customAccentColorHex = preset.accentColorHex,
+                cardOpacity = if (it.styleType == BackgroundStyleType.WALLPAPER) 0.92f else it.cardOpacity
             )
         }
     }

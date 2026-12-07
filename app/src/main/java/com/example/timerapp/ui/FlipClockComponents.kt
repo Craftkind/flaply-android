@@ -444,6 +444,7 @@ fun FlipClockBoard(
     isFastTicking: Boolean,
     onDigitFlip: () -> Unit,
     modifier: Modifier = Modifier,
+    clockScaleProvider: () -> Float = { appearance.clockScale },
     onLeftCardTap: (() -> Unit)? = null,
     onRightCardTap: (() -> Unit)? = null,
     onRightCardLongPress: (() -> Unit)? = null,
@@ -501,19 +502,15 @@ fun FlipClockBoard(
     val leftFlipMs = 400
     val rightFlipMs = if (isFastTicking) 300 else 400
     val resolvedFontFamily = appearance.fontStyle.toFontFamily()
-    val scaleModifier = if (appearance.clockScale != 1f) {
-        Modifier.graphicsLayer {
-            scaleX = appearance.clockScale
-            scaleY = appearance.clockScale
-        }
-    } else {
-        Modifier
-    }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .then(scaleModifier)
+            .graphicsLayer {
+                val s = clockScaleProvider()
+                scaleX = s
+                scaleY = s
+            }
             .offset { shiftOffset }
     ) {
         val isLandscape = maxWidth >= maxHeight

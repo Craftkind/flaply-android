@@ -24,6 +24,7 @@ class WallpaperCatalogTest {
 
     @Test
     fun defaultAppearance_opensCrescentTideWithLockedDimAndOpacity() {
+        assertEquals(7, DefaultPresets.backgroundThemes.size)
         val defaults = AppearanceSettings()
         assertEquals(DefaultPresets.DEFAULT_WALLPAPER_ID, defaults.selectedThemeId)
         assertEquals(DefaultPresets.DEFAULT_WALLPAPER_ID, defaults.wallpaperId)

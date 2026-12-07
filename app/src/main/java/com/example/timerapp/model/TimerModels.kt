@@ -169,6 +169,17 @@ data class WallpaperPreset(
     val accentColorHex: Long
 )
 
+data class BackgroundThemePreset(
+    val id: String,
+    val name: String,
+    val styleType: BackgroundStyleType,
+    val primaryColorHex: Long,
+    val secondaryColorHex: Long,
+    val cardColorHex: Long,
+    val digitColorHex: Long,
+    val accentColorHex: Long
+)
+
 data class CustomThemeEntry(
     val id: String,
     val name: String,
@@ -432,6 +443,79 @@ object DefaultPresets {
     const val LOCKED_WALLPAPER_DIM = 0.30f
     const val LOCKED_WALLPAPER_CARD_OPACITY = 0.40f
     const val DEFAULT_WALLPAPER_ID = "wall_crescent_tide"
+
+    val backgroundThemes = listOf(
+        BackgroundThemePreset(
+            id = "amoled_flip",
+            name = "AMOLED Flip",
+            styleType = BackgroundStyleType.SOLID,
+            primaryColorHex = 0xFF000000,
+            secondaryColorHex = 0xFF0A0A0A,
+            cardColorHex = 0xFF141414,
+            digitColorHex = 0xFFF5F5F7,
+            accentColorHex = 0xFFFF6B4A
+        ),
+        BackgroundThemePreset(
+            id = "slate_desk",
+            name = "Matte Slate",
+            styleType = BackgroundStyleType.SOLID,
+            primaryColorHex = 0xFF11141B,
+            secondaryColorHex = 0xFF1A1F2B,
+            cardColorHex = 0xFF1E2430,
+            digitColorHex = 0xFFEFF3FA,
+            accentColorHex = 0xFF56CCF2
+        ),
+        BackgroundThemePreset(
+            id = "warm_espresso",
+            name = "Espresso",
+            styleType = BackgroundStyleType.GRADIENT,
+            primaryColorHex = 0xFF19110E,
+            secondaryColorHex = 0xFF332018,
+            cardColorHex = 0xFF251914,
+            digitColorHex = 0xFFF9EFE6,
+            accentColorHex = 0xFFF2994A
+        ),
+        BackgroundThemePreset(
+            id = "aurora_night",
+            name = "Aurora Night",
+            styleType = BackgroundStyleType.GRADIENT,
+            primaryColorHex = 0xFF0B132B,
+            secondaryColorHex = 0xFF1C2541,
+            cardColorHex = 0xFF162038,
+            digitColorHex = 0xFFEAF4FF,
+            accentColorHex = 0xFF5CE1E6
+        ),
+        BackgroundThemePreset(
+            id = "sunset_dusk",
+            name = "Sunset Dusk",
+            styleType = BackgroundStyleType.GRADIENT,
+            primaryColorHex = 0xFF240B36,
+            secondaryColorHex = 0xFF6B1D4A,
+            cardColorHex = 0xFF2E1437,
+            digitColorHex = 0xFFFFF3F0,
+            accentColorHex = 0xFFFF8A65
+        ),
+        BackgroundThemePreset(
+            id = "forest_moss",
+            name = "Forest Calm",
+            styleType = BackgroundStyleType.GRADIENT,
+            primaryColorHex = 0xFF0C1B15,
+            secondaryColorHex = 0xFF1B3B2B,
+            cardColorHex = 0xFF142A20,
+            digitColorHex = 0xFFEBF7EF,
+            accentColorHex = 0xFF6FCF97
+        ),
+        BackgroundThemePreset(
+            id = "nordic_light",
+            name = "Paper Light",
+            styleType = BackgroundStyleType.SOLID,
+            primaryColorHex = 0xFFF2EFE9,
+            secondaryColorHex = 0xFFE6E1D8,
+            cardColorHex = 0xFFFFFFFF,
+            digitColorHex = 0xFF18181B,
+            accentColorHex = 0xFFE05A3A
+        )
+    )
 
     val minimalistWallpapers = listOf(
         WallpaperPreset(
