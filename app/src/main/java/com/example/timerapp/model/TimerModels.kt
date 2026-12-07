@@ -552,6 +552,106 @@ object DefaultPresets {
             cardColorHex = 0xFF16171C,
             digitColorHex = 0xFFF5F6FA,
             accentColorHex = 0xFFD9DEE9
+        ),
+        WallpaperPreset(
+            id = "wall_stone_lotus",
+            name = "Stone Lotus",
+            drawableName = "wall_stone_lotus",
+            primaryColorHex = 0xFF060C0E,
+            secondaryColorHex = 0xFF0E2326,
+            cardColorHex = 0xFF0E1A1D,
+            digitColorHex = 0xFFECF9F6,
+            accentColorHex = 0xFFFF7A70
+        ),
+        WallpaperPreset(
+            id = "wall_breakwater_swell",
+            name = "Breakwater",
+            drawableName = "wall_breakwater_swell",
+            primaryColorHex = 0xFF050C0B,
+            secondaryColorHex = 0xFF0D2520,
+            cardColorHex = 0xFF0C1A18,
+            digitColorHex = 0xFFE9FFF8,
+            accentColorHex = 0xFF3CE0A3
+        ),
+        WallpaperPreset(
+            id = "wall_nordic_fjord",
+            name = "Nordic Fjord",
+            drawableName = "wall_nordic_fjord",
+            primaryColorHex = 0xFF070C09,
+            secondaryColorHex = 0xFF12231B,
+            cardColorHex = 0xFF101B16,
+            digitColorHex = 0xFFFBF7EC,
+            accentColorHex = 0xFFE3A43B
+        ),
+        WallpaperPreset(
+            id = "wall_amethyst_gorge",
+            name = "Amethyst",
+            drawableName = "wall_amethyst_gorge",
+            primaryColorHex = 0xFF090A12,
+            secondaryColorHex = 0xFF15182B,
+            cardColorHex = 0xFF131524,
+            digitColorHex = 0xFFF5F0FF,
+            accentColorHex = 0xFFC56BFF
+        ),
+        WallpaperPreset(
+            id = "wall_slot_canyon",
+            name = "Slot Canyon",
+            drawableName = "wall_slot_canyon",
+            primaryColorHex = 0xFF120B08,
+            secondaryColorHex = 0xFF28160E,
+            cardColorHex = 0xFF1D120D,
+            digitColorHex = 0xFFFFF5EE,
+            accentColorHex = 0xFF39D9D2
+        ),
+        WallpaperPreset(
+            id = "wall_mineral_dunes",
+            name = "Mineral Dunes",
+            drawableName = "wall_mineral_dunes",
+            primaryColorHex = 0xFF110C08,
+            secondaryColorHex = 0xFF261910,
+            cardColorHex = 0xFF1B130E,
+            digitColorHex = 0xFFFFF6EC,
+            accentColorHex = 0xFFF0984B
+        ),
+        WallpaperPreset(
+            id = "wall_emerald_cliffs",
+            name = "Emerald Cliffs",
+            drawableName = "wall_emerald_cliffs",
+            primaryColorHex = 0xFF060E0C,
+            secondaryColorHex = 0xFF0D231E,
+            cardColorHex = 0xFF0B1A17,
+            digitColorHex = 0xFFECFFF8,
+            accentColorHex = 0xFF3BD6A7
+        ),
+        WallpaperPreset(
+            id = "wall_kelp_beams",
+            name = "Kelp Grove",
+            drawableName = "wall_kelp_beams",
+            primaryColorHex = 0xFF050B0C,
+            secondaryColorHex = 0xFF0C2022,
+            cardColorHex = 0xFF0A1719,
+            digitColorHex = 0xFFEBF9FA,
+            accentColorHex = 0xFF7AD6D2
+        ),
+        WallpaperPreset(
+            id = "wall_glacial_cavern",
+            name = "Glacial Night",
+            drawableName = "wall_glacial_cavern",
+            primaryColorHex = 0xFF060B15,
+            secondaryColorHex = 0xFF0E1E38,
+            cardColorHex = 0xFF0C172B,
+            digitColorHex = 0xFFECF6FF,
+            accentColorHex = 0xFF5EC8FF
+        ),
+        WallpaperPreset(
+            id = "wall_crescent_tide",
+            name = "Crescent Tide",
+            drawableName = "wall_crescent_tide",
+            primaryColorHex = 0xFF05080D,
+            secondaryColorHex = 0xFF0B1A2B,
+            cardColorHex = 0xFF0B131E,
+            digitColorHex = 0xFFEEFAFF,
+            accentColorHex = 0xFF3EE0E8
         )
     )
 }

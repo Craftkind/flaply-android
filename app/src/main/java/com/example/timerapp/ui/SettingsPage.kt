@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -110,6 +112,7 @@ import com.example.timerapp.model.CustomThemeEntry
 import com.example.timerapp.model.DefaultPresets
 import com.example.timerapp.model.FlipFontStyle
 import com.example.timerapp.model.RotationMode
+import com.example.timerapp.model.WallpaperPreset
 import com.example.timerapp.ui.theme.JetBrainsMonoFontFamily
 import com.example.timerapp.ui.theme.toFontFamily
 import kotlinx.coroutines.Dispatchers
@@ -120,6 +123,7 @@ import kotlinx.coroutines.withContext
 fun FullScreenSettingsPage(
     state: TimerUiState,
     onApplyTheme: (BackgroundThemePreset) -> Unit,
+    onApplyWallpaper: (WallpaperPreset) -> Unit,
     onApplyCustomTheme: (CustomThemeEntry) -> Unit,
     onSaveCustomTheme: (String) -> Unit,
     onDeleteCustomTheme: (String) -> Unit,
@@ -342,6 +346,24 @@ fun FullScreenSettingsPage(
                 }
             }
 
+            Text("Scene Themes", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(DefaultPresets.minimalistWallpapers, key = { it.id }) { wp ->
+                    val selected = appearance.styleType == BackgroundStyleType.WALLPAPER &&
+                        appearance.wallpaperId == wp.id
+                    WallpaperThemeTile(
+                        wallpaper = wp,
+                        selected = selected,
+                        textColor = textColor,
+                        accent = accent,
+                        onClick = { onApplyWallpaper(wp) }
+                    )
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -383,7 +405,9 @@ fun FullScreenSettingsPage(
                 }
             }
 
-            if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE) {
+            if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE ||
+                appearance.styleType == BackgroundStyleType.WALLPAPER
+            ) {
                 LabeledSlider(
                     label = "Dimness",
                     valueText = "${(appearance.imageDimAlpha * 100).toInt()}%",
@@ -822,6 +846,85 @@ fun FullScreenSettingsPage(
                 showSaveThemeDialog = false
             },
             onDismiss = { showSaveThemeDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun WallpaperThemeTile(
+    wallpaper: WallpaperPreset,
+    selected: Boolean,
+    textColor: Color,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val drawableId = wallpaperDrawableId(wallpaper.drawableName)
+    val thumb by produceState<ImageBitmap?>(initialValue = null, drawableId) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
+                BitmapFactory.decodeResource(context.resources, drawableId, opts)?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(2.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 80.dp, height = 54.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(wallpaper.primaryColorHex), Color(wallpaper.secondaryColorHex))
+                    )
+                )
+                .border(
+                    width = if (selected) 2.5.dp else 1.dp,
+                    color = if (selected) Color(wallpaper.accentColorHex) else textColor.copy(alpha = 0.22f),
+                    shape = RoundedCornerShape(14.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (thumb != null) {
+                Image(
+                    bitmap = thumb!!,
+                    contentDescription = wallpaper.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.16f))
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(Color(wallpaper.accentColorHex))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+            )
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = wallpaper.name,
+            color = if (selected) accent else textColor.copy(alpha = 0.84f),
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(80.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
     }
 }

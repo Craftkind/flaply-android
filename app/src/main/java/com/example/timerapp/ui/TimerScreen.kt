@@ -196,6 +196,7 @@ fun TimerScreen(
                         FullScreenSettingsPage(
                             state = state,
                             onApplyTheme = viewModel::applyThemePreset,
+                            onApplyWallpaper = viewModel::applyWallpaperPreset,
                             onApplyCustomTheme = viewModel::applyCustomTheme,
                             onSaveCustomTheme = viewModel::saveCurrentAsCustomTheme,
                             onDeleteCustomTheme = viewModel::deleteCustomTheme,

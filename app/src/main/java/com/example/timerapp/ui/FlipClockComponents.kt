@@ -357,13 +357,22 @@ private fun decodeDownsampledBitmap(path: String, maxEdgePx: Int): android.graph
         BitmapFactory.decodeFile(path, opts)
     }.getOrNull()
 
-@Composable
 fun wallpaperDrawableId(drawableName: String): Int = when (drawableName) {
     "wall_terracotta_arch" -> R.drawable.wall_terracotta_arch
     "wall_midnight_horizon" -> R.drawable.wall_midnight_horizon
     "wall_moss_waves" -> R.drawable.wall_moss_waves
     "wall_solar_eclipse" -> R.drawable.wall_solar_eclipse
     "wall_monolith_mono" -> R.drawable.wall_monolith_mono
+    "wall_stone_lotus" -> R.drawable.wall_stone_lotus
+    "wall_breakwater_swell" -> R.drawable.wall_breakwater_swell
+    "wall_nordic_fjord" -> R.drawable.wall_nordic_fjord
+    "wall_amethyst_gorge" -> R.drawable.wall_amethyst_gorge
+    "wall_slot_canyon" -> R.drawable.wall_slot_canyon
+    "wall_mineral_dunes" -> R.drawable.wall_mineral_dunes
+    "wall_emerald_cliffs" -> R.drawable.wall_emerald_cliffs
+    "wall_kelp_beams" -> R.drawable.wall_kelp_beams
+    "wall_glacial_cavern" -> R.drawable.wall_glacial_cavern
+    "wall_crescent_tide" -> R.drawable.wall_crescent_tide
     else -> R.drawable.wall_terracotta_arch
 }
 
