@@ -44,7 +44,7 @@ class TimerOverlayService : Service() {
         ensureChannels()
         when (intent?.action) {
             ACTION_KEEP_ALIVE -> {
-                val title = intent.getStringExtra(EXTRA_TITLE) ?: "Tock running"
+                val title = intent.getStringExtra(EXTRA_TITLE) ?: "Flaply running"
                 val subtitle = intent.getStringExtra(EXTRA_SUBTITLE) ?: "Tap to return"
                 startAsForeground(buildRunningNotification(title, subtitle))
             }
@@ -350,7 +350,7 @@ class TimerOverlayService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_RUNNING)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_flaply)
             .setContentTitle(title)
             .setContentText(subtitle)
             .setContentIntent(openIntent)
@@ -382,7 +382,7 @@ class TimerOverlayService : Service() {
         )
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ALERT)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_flaply)
             .setContentTitle(title)
             .setContentText("Tap Stop to silence")
             .setContentIntent(fullScreenIntent ?: openIntent)

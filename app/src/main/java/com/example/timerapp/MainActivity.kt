@@ -1,7 +1,6 @@
 package com.example.timerapp
 
 import android.content.pm.ActivityInfo
-import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -13,7 +12,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -22,44 +20,30 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.timerapp.model.RotationMode
-import com.example.timerapp.model.shouldHideSystemBars
 import com.example.timerapp.ui.TimerScreen
 import com.example.timerapp.ui.TimerViewModel
 import com.example.timerapp.ui.theme.TimerAppTheme
 
 class MainActivity : ComponentActivity() {
-    private var currentShouldHideSystemBars: Boolean = false
     private var currentIsLightBackground: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         configureDisplayCutoutMode()
-
-        currentShouldHideSystemBars =
-            resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        if (currentShouldHideSystemBars) {
-            applySystemBarPolicy()
-        }
+        applySystemBarPolicy()
 
         setContent {
             val vm: TimerViewModel = viewModel()
             val state by vm.uiState.collectAsState()
-            val isLandscape =
-                LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-            val hideBars = shouldHideSystemBars(
-                isLandscape = isLandscape,
-                hideSystemBarsInPortrait = state.appearance.hideSystemBars
-            )
             val isLightBg = state.appearance.backgroundPrimary.luminance() > 0.5f
 
-            currentShouldHideSystemBars = hideBars
             currentIsLightBackground = isLightBg
 
             TimerAppTheme(appearance = state.appearance) {
                 val lifecycleOwner = LocalLifecycleOwner.current
 
-                LaunchedEffect(hideBars, isLightBg) {
+                LaunchedEffect(isLightBg) {
                     applySystemBarPolicy()
                 }
 
@@ -133,14 +117,9 @@ class MainActivity : ComponentActivity() {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightStatusBars = currentIsLightBackground
         controller.isAppearanceLightNavigationBars = currentIsLightBackground
-        if (currentShouldHideSystemBars) {
-            controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsetsCompat.Type.systemBars())
-        } else {
-            controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
-            controller.show(WindowInsetsCompat.Type.systemBars())
-        }
+        // BEHAVIOR_DEFAULT avoids sticky-immersive "Swipe up again to exit" so a single
+        // swipe switches apps or goes Home, while bars still stay hidden whenever focused.
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+        controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 }

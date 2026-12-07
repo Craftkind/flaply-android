@@ -661,17 +661,6 @@ fun FullScreenSettingsPage(
                 onUpdateAppearance { it.copy(keepScreenOn = v) }
             }
             HorizontalDivider(color = dividerColor)
-            SettingsSwitchRow(
-                label = "Hide system bars",
-                textColor = textColor,
-                accent = accent,
-                onAccent = onAccent,
-                checked = appearance.hideSystemBars,
-                subtitle = "Always hidden in landscape; toggle to hide in portrait too"
-            ) { v ->
-                onUpdateAppearance { it.copy(hideSystemBars = v) }
-            }
-            HorizontalDivider(color = dividerColor)
             SettingsSwitchRow("OLED pixel shift", textColor, accent, onAccent, appearance.oledPixelShift) { v ->
                 onUpdateAppearance { it.copy(oledPixelShift = v) }
             }
@@ -806,7 +795,7 @@ fun FullScreenSettingsPage(
                         fontSize = 14.sp
                     )
                     Text(
-                        text = "Tock • Ad-free & offline",
+                        text = "Flaply • Ad-free & offline",
                         color = textColor.copy(alpha = 0.62f),
                         fontSize = 12.sp
                     )
@@ -1075,41 +1064,48 @@ private fun VisualStyleOptionTile(
 ) {
     val previewBg = when (style) {
         ClockVisualStyle.SPLIT_FLAP -> cardColor
-        ClockVisualStyle.FROSTED_GLASS -> cardColor.copy(alpha = 0.36f)
+        ClockVisualStyle.FROSTED_GLASS -> cardColor.copy(alpha = 0.34f)
         ClockVisualStyle.BRUTALIST -> cardColor
-        ClockVisualStyle.E_INK -> Color(0xFFF2EFE7)
-        ClockVisualStyle.NIXIE_GLOW -> Color(0xFF0A0706)
+        ClockVisualStyle.E_INK -> Color(0xFFEFECE2)
+        ClockVisualStyle.NIXIE_GLOW -> Color(0xFF070403)
         ClockVisualStyle.AIRY_MINIMAL -> Color.Transparent
     }
     val previewFg = when (style) {
-        ClockVisualStyle.E_INK -> Color(0xFF17171A)
-        ClockVisualStyle.NIXIE_GLOW -> Color(0xFFFF8A3D)
+        ClockVisualStyle.E_INK -> Color(0xFF141416)
+        ClockVisualStyle.NIXIE_GLOW -> Color(0xFFFFB266)
         else -> digitColor
     }
     val corner = when (style) {
-        ClockVisualStyle.BRUTALIST -> 4.dp
-        ClockVisualStyle.E_INK -> 10.dp
-        else -> 14.dp
+        ClockVisualStyle.BRUTALIST -> 2.dp
+        ClockVisualStyle.E_INK -> 8.dp
+        else -> 15.dp
     }
     val borderMod = when {
         selected -> Modifier.border(2.2.dp, accent, RoundedCornerShape(corner))
         style == ClockVisualStyle.FROSTED_GLASS -> Modifier.border(
             width = 1.2.dp,
             brush = Brush.linearGradient(
-                0.0f to Color.White.copy(alpha = 0.55f),
-                0.5f to Color.White.copy(alpha = 0.16f),
-                1.0f to Color.White.copy(alpha = 0.06f)
+                0.0f to Color.White.copy(alpha = 0.62f),
+                0.4f to accent.copy(alpha = 0.24f),
+                1.0f to Color.White.copy(alpha = 0.08f)
             ),
             shape = RoundedCornerShape(corner)
         )
         style == ClockVisualStyle.BRUTALIST -> Modifier.border(
-            width = 1.6.dp,
-            color = digitColor.copy(alpha = 0.72f),
+            width = 1.8.dp,
+            color = digitColor.copy(alpha = 0.84f),
+            shape = RoundedCornerShape(corner)
+        )
+        style == ClockVisualStyle.E_INK -> Modifier.border(
+            width = 2.dp,
+            color = Color(0xFF26262A),
             shape = RoundedCornerShape(corner)
         )
         style == ClockVisualStyle.NIXIE_GLOW -> Modifier.border(
-            width = 1.dp,
-            color = Color(0xFFFF8638).copy(alpha = 0.42f),
+            width = 1.1.dp,
+            brush = Brush.verticalGradient(
+                listOf(Color(0xFFFFA566).copy(alpha = 0.48f), Color(0xFF3A180B).copy(alpha = 0.72f))
+            ),
             shape = RoundedCornerShape(corner)
         )
         style == ClockVisualStyle.AIRY_MINIMAL -> Modifier.border(
@@ -1117,15 +1113,15 @@ private fun VisualStyleOptionTile(
             color = digitColor.copy(alpha = 0.12f),
             shape = RoundedCornerShape(corner)
         )
-        else -> Modifier.border(1.dp, digitColor.copy(alpha = 0.16f), RoundedCornerShape(corner))
+        else -> Modifier.border(1.2.dp, digitColor.copy(alpha = 0.16f), RoundedCornerShape(corner))
     }
 
     val shadowMod = if (style == ClockVisualStyle.BRUTALIST) {
         Modifier.drawBehind {
-            val offsetPx = 3.dp.toPx()
+            val offsetPx = 3.5.dp.toPx()
             val cr = corner.toPx()
             drawRoundRect(
-                color = accent.copy(alpha = 0.38f),
+                color = accent.copy(alpha = 0.85f),
                 topLeft = Offset(offsetPx, offsetPx),
                 size = size,
                 cornerRadius = CornerRadius(cr, cr)
@@ -1142,7 +1138,7 @@ private fun VisualStyleOptionTile(
     ) {
         Box(
             modifier = Modifier
-                .size(width = 64.dp, height = 52.dp)
+                .size(width = 68.dp, height = 56.dp)
                 .then(shadowMod)
                 .clip(RoundedCornerShape(corner))
                 .background(previewBg)
@@ -1154,16 +1150,16 @@ private fun VisualStyleOptionTile(
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(accent.copy(alpha = 0.42f), Color.Transparent),
-                                center = Offset(size.width * 0.28f, size.height * 0.30f),
+                                colors = listOf(accent.copy(alpha = 0.46f), Color.Transparent),
+                                center = Offset(size.width * 0.28f, size.height * 0.28f),
                                 radius = size.maxDimension * 0.65f
                             ),
-                            center = Offset(size.width * 0.28f, size.height * 0.30f),
+                            center = Offset(size.width * 0.28f, size.height * 0.28f),
                             radius = size.maxDimension * 0.65f
                         )
                         drawRect(
                             brush = Brush.linearGradient(
-                                0.0f to Color.White.copy(alpha = 0.26f),
+                                0.0f to Color.White.copy(alpha = 0.28f),
                                 0.45f to Color.White.copy(alpha = 0.05f),
                                 1.0f to Color.White.copy(alpha = 0.10f)
                             )
@@ -1174,20 +1170,20 @@ private fun VisualStyleOptionTile(
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         drawRect(
                             brush = Brush.radialGradient(
-                                colors = listOf(Color(0xFFFF6E1A).copy(alpha = 0.28f), Color.Transparent),
+                                colors = listOf(Color(0xFFFF6E1A).copy(alpha = 0.30f), Color.Transparent),
                                 center = Offset(size.width * 0.5f, size.height * 0.5f),
                                 radius = size.maxDimension * 0.55f
                             )
                         )
                         drawRect(
-                            color = Color(0xFF4A2112).copy(alpha = 0.75f),
-                            topLeft = Offset(0f, size.height - 3.dp.toPx()),
-                            size = Size(size.width, 3.dp.toPx())
+                            color = Color(0xFF5A2712).copy(alpha = 0.85f),
+                            topLeft = Offset(0f, size.height - 4.dp.toPx()),
+                            size = Size(size.width, 4.dp.toPx())
                         )
                     }
                     Text(
                         text = "88",
-                        color = Color(0xFF421C0B).copy(alpha = 0.45f),
+                        color = Color(0xFF4B210E).copy(alpha = 0.48f),
                         style = TextStyle(
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Black,
@@ -1200,17 +1196,17 @@ private fun VisualStyleOptionTile(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(3.5.dp)
-                            .border(0.75.dp, Color(0xFF17171A).copy(alpha = 0.16f), RoundedCornerShape(7.dp))
+                            .border(0.75.dp, Color(0xFF141416).copy(alpha = 0.18f), RoundedCornerShape(5.dp))
                     )
                 }
                 ClockVisualStyle.SPLIT_FLAP -> {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         drawRect(
                             brush = Brush.verticalGradient(
-                                0.0f to Color.White.copy(alpha = 0.05f),
-                                0.50f to Color.Transparent,
-                                0.51f to Color.Black.copy(alpha = 0.12f),
-                                1.0f to Color.Black.copy(alpha = 0.06f)
+                                0.0f to Color.White.copy(alpha = 0.06f),
+                                0.49f to Color.Transparent,
+                                0.51f to Color.Black.copy(alpha = 0.16f),
+                                1.0f to Color.Black.copy(alpha = 0.08f)
                             )
                         )
                     }
@@ -1219,11 +1215,16 @@ private fun VisualStyleOptionTile(
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val m = 4.dp.toPx()
                         val t = 4.dp.toPx()
-                        val c = previewFg.copy(alpha = 0.5f)
+                        val c = previewFg.copy(alpha = 0.6f)
                         drawLine(c, Offset(m, m), Offset(m + t, m), 1.dp.toPx())
                         drawLine(c, Offset(m, m), Offset(m, m + t), 1.dp.toPx())
                         drawLine(c, Offset(size.width - m, size.height - m), Offset(size.width - m - t, size.height - m), 1.dp.toPx())
                         drawLine(c, Offset(size.width - m, size.height - m), Offset(size.width - m, size.height - m - t), 1.dp.toPx())
+                        drawRect(
+                            color = accent,
+                            topLeft = Offset((size.width - 8.dp.toPx()) * 0.5f, 3.dp.toPx()),
+                            size = Size(8.dp.toPx(), 2.dp.toPx())
+                        )
                     }
                 }
                 ClockVisualStyle.AIRY_MINIMAL -> {
@@ -1235,6 +1236,12 @@ private fun VisualStyleOptionTile(
                                 radius = size.minDimension * 0.6f
                             )
                         )
+                        drawLine(
+                            color = accent.copy(alpha = 0.65f),
+                            start = Offset(size.width * 0.35f, size.height - 4.dp.toPx()),
+                            end = Offset(size.width * 0.65f, size.height - 4.dp.toPx()),
+                            strokeWidth = 1.5.dp.toPx()
+                        )
                     }
                 }
             }
@@ -1244,11 +1251,11 @@ private fun VisualStyleOptionTile(
                 color = previewFg,
                 style = TextStyle(
                     fontSize = 18.sp,
-                    fontWeight = FontWeight.Black,
+                    fontWeight = if (style == ClockVisualStyle.AIRY_MINIMAL) FontWeight.Bold else FontWeight.Black,
                     fontFamily = if (style == ClockVisualStyle.BRUTALIST) JetBrainsMonoFontFamily
                     else com.example.timerapp.ui.theme.OutfitFontFamily,
                     shadow = when (style) {
-                        ClockVisualStyle.NIXIE_GLOW -> Shadow(color = Color(0xFFFF5E14).copy(alpha = 0.90f), blurRadius = 18f)
+                        ClockVisualStyle.NIXIE_GLOW -> Shadow(color = Color(0xFFFF5A10).copy(alpha = 0.94f), blurRadius = 20f)
                         ClockVisualStyle.AIRY_MINIMAL -> Shadow(color = Color.Black.copy(alpha = 0.40f), blurRadius = 10f)
                         else -> null
                     }
@@ -1259,8 +1266,8 @@ private fun VisualStyleOptionTile(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .fillMaxWidth()
-                        .height(1.dp)
-                        .background(previewFg.copy(alpha = 0.25f))
+                        .height(1.2.dp)
+                        .background(previewFg.copy(alpha = 0.28f))
                 )
             }
         }

@@ -135,9 +135,10 @@ fun TockSplashOverlay(
                     .border(1.dp, Color.White.copy(alpha = 0.08f), cardShape)
                     .background(Color(0xFF16161A))
             ) {
-                // Bottom half of T + dot
+                // Bottom half of split-flap F + dot
                 TockLogoTileHalf(
-                    accentColor = accentColor,
+                    glyphColor = Color(0xFF97A1AB),
+                    accentColor = Color(0xFFFF5C3D),
                     dotScale = dotScale.value,
                     modifier = Modifier
                         .fillMaxSize()
@@ -147,9 +148,10 @@ fun TockSplashOverlay(
                         }
                 )
 
-                // Top half of T folding down into place around center hinge
+                // Top half of split-flap F folding down into place around center hinge
                 TockLogoTileHalf(
-                    accentColor = accentColor,
+                    glyphColor = Color(0xFFFFFFFF),
+                    accentColor = Color(0xFFFF5C3D),
                     dotScale = dotScale.value,
                     modifier = Modifier
                         .fillMaxSize()
@@ -167,14 +169,14 @@ fun TockSplashOverlay(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .size(width = cardSize, height = 3.dp)
-                        .background(Color(0xFF0A0A0C))
+                        .background(Color(0xFF0A0B0D))
                 )
             }
 
             Spacer(Modifier.height(22.dp))
 
             Text(
-                text = "Tock",
+                text = "Flaply",
                 color = Color(0xFFF5F5F7),
                 fontSize = 30.sp,
                 fontWeight = FontWeight.Black,
@@ -185,7 +187,7 @@ fun TockSplashOverlay(
                 }
             )
             Text(
-                text = "CLOCK • FOCUS • TIMER",
+                text = "FLIP CLOCK & FOCUS",
                 color = Color(0xFFF5F5F7).copy(alpha = 0.48f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
@@ -216,44 +218,48 @@ fun TockSplashOverlay(
 
 @Composable
 private fun TockLogoTileHalf(
+    glyphColor: Color,
     accentColor: Color,
     dotScale: Float,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier.background(Color(0xFF16161A))) {
+    Canvas(modifier = modifier.background(Color(0xFF18191D))) {
         val w = size.width
         val h = size.height
 
-        // Top crossbar of geometric 'T'
-        val barLeft = w * 0.24f
-        val barTop = h * 0.24f
-        val barWidth = w * 0.52f
-        val barHeight = h * 0.14f
+        // Vertical stem of split-flap 'F' (matches flaply_icon.svg proportions)
+        val stemLeft = w * (158f / 512f)
+        val stemTop = h * (110f / 512f)
+        val glyphRadius = CornerRadius(w * (11f / 512f), w * (11f / 512f))
         drawRoundRect(
-            color = Color(0xFFF5F5F7),
-            topLeft = Offset(barLeft, barTop),
-            size = Size(barWidth, barHeight),
-            cornerRadius = CornerRadius(w * 0.025f, w * 0.025f)
+            color = glyphColor,
+            topLeft = Offset(stemLeft, stemTop),
+            size = Size(w * (69f / 512f), h * (292f / 512f)),
+            cornerRadius = glyphRadius
         )
 
-        // Vertical stem of geometric 'T'
-        val stemWidth = w * 0.145f
-        val stemLeft = (w - stemWidth) * 0.5f
-        val stemTop = barTop + barHeight * 0.7f
-        val stemHeight = h * 0.76f - stemTop
+        // Upper crossbar of 'F'
         drawRoundRect(
-            color = Color(0xFFF5F5F7),
+            color = glyphColor,
             topLeft = Offset(stemLeft, stemTop),
-            size = Size(stemWidth, stemHeight),
-            cornerRadius = CornerRadius(w * 0.025f, w * 0.025f)
+            size = Size(w * (196f / 512f), h * (62f / 512f)),
+            cornerRadius = glyphRadius
+        )
+
+        // Middle crossbar of 'F'
+        drawRoundRect(
+            color = glyphColor,
+            topLeft = Offset(stemLeft, h * (226f / 512f)),
+            size = Size(w * (179f / 512f), h * (58f / 512f)),
+            cornerRadius = glyphRadius
         )
 
         // Coral dot in bottom-right corner
         if (dotScale > 0.01f) {
             drawCircle(
                 color = accentColor,
-                radius = (w * 0.048f) * dotScale,
-                center = Offset(w * 0.74f, h * 0.74f)
+                radius = w * (26f / 512f) * dotScale,
+                center = Offset(w * (409f / 512f), h * (409f / 512f))
             )
         }
     }

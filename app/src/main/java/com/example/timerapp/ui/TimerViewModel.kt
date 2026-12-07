@@ -986,12 +986,12 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         when {
             pomoRunning -> TimerOverlayService.startKeepAlive(
                 context = getApplication(),
-                title = "Tock • Pomodoro running",
+                title = "Flaply • Pomodoro running",
                 subtitle = "Focus timer active in background"
             )
             timerRunning -> TimerOverlayService.startKeepAlive(
                 context = getApplication(),
-                title = "Tock • Timer running",
+                title = "Flaply • Timer running",
                 subtitle = "Countdown active in background"
             )
             else -> TimerOverlayService.stopAll(getApplication())

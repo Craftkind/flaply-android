@@ -233,7 +233,6 @@ data class AppearanceSettings(
     val ambientSound: AmbientSoundType = AmbientSoundType.NONE,
     val ambientVolume: Float = 0.45f,
     val dailyGoalSessions: Int = 4,
-    val hideSystemBars: Boolean = false,
     val hasSeenPomodoroIntro: Boolean = false,
     val hasSeenOverlayPrompt: Boolean = false
 ) {
@@ -243,11 +242,6 @@ data class AppearanceSettings(
     val digitColor: Color get() = Color(customDigitColorHex)
     val accentColor: Color get() = Color(customAccentColorHex)
 }
-
-fun shouldHideSystemBars(
-    isLandscape: Boolean,
-    hideSystemBarsInPortrait: Boolean
-): Boolean = isLandscape || hideSystemBarsInPortrait
 
 fun contrastContentColor(background: Color): Color =
     if (background.luminance() > 0.28f) Color.Black else Color.White

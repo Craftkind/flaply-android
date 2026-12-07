@@ -3,9 +3,7 @@ package com.example.timerapp
 import com.example.timerapp.alarm.AlarmScheduler
 import com.example.timerapp.model.AlarmEntry
 import com.example.timerapp.model.TimerFormatter
-import com.example.timerapp.model.shouldHideSystemBars
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Calendar
@@ -84,13 +82,5 @@ class TimerFormatterTest {
         assertEquals(Calendar.MONDAY, resultCal.get(Calendar.DAY_OF_WEEK))
         assertEquals(7, resultCal.get(Calendar.HOUR_OF_DAY))
         assertEquals(15, resultCal.get(Calendar.MINUTE))
-    }
-
-    @Test
-    fun shouldHideSystemBars_alwaysTrueInLandscapeAndFollowsSettingInPortrait() {
-        assertTrue(shouldHideSystemBars(isLandscape = true, hideSystemBarsInPortrait = false))
-        assertTrue(shouldHideSystemBars(isLandscape = true, hideSystemBarsInPortrait = true))
-        assertFalse(shouldHideSystemBars(isLandscape = false, hideSystemBarsInPortrait = false))
-        assertTrue(shouldHideSystemBars(isLandscape = false, hideSystemBarsInPortrait = true))
     }
 }

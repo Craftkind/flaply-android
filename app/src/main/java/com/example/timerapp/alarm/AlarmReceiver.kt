@@ -12,7 +12,7 @@ class AlarmReceiver : BroadcastReceiver() {
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val wakeLock = pm?.newWakeLock(
             PowerManager.PARTIAL_WAKE_LOCK,
-            "Tock:AlarmTriggerWakeLock"
+            "Flaply:AlarmTriggerWakeLock"
         )
         runCatching { wakeLock?.acquire(15_000L) }
 
