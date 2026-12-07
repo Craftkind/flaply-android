@@ -101,6 +101,7 @@ import com.example.timerapp.model.TimerPreset
 import com.example.timerapp.model.TimerRunState
 import com.example.timerapp.model.contrastContentColor
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.absoluteValue
@@ -126,10 +127,9 @@ fun TimerScreen(
     var showAudioAndTagSheet by remember { mutableStateOf(false) }
     var replayGestureGuide by remember { mutableStateOf(false) }
 
-    var brightnessHudPulse by remember { mutableIntStateOf(0) }
-    var showBrightnessHud by remember { mutableStateOf(false) }
-    var scaleHudPulse by remember { mutableIntStateOf(0) }
-    var showScaleHud by remember { mutableStateOf(false) }
+    // HUD triggers are shared flows so per-frame pinch updates never recompose TimerScreen.
+    val brightnessHudTrigger = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 8) }
+    val scaleHudTrigger = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 8) }
 
     val liveScaleState = remember { mutableFloatStateOf(state.appearance.clockScale) }
     val liveBrightnessState = remember { mutableFloatStateOf(state.appearance.screenBrightness) }
@@ -156,22 +156,6 @@ fun TimerScreen(
         }
         window.attributes = window.attributes.apply {
             screenBrightness = resolved
-        }
-    }
-
-    LaunchedEffect(brightnessHudPulse) {
-        if (brightnessHudPulse > 0) {
-            showBrightnessHud = true
-            delay(1800L)
-            showBrightnessHud = false
-        }
-    }
-
-    LaunchedEffect(scaleHudPulse) {
-        if (scaleHudPulse > 0) {
-            showScaleHud = true
-            delay(1500L)
-            showScaleHud = false
         }
     }
 
@@ -235,7 +219,7 @@ fun TimerScreen(
                 onBrightnessChange = { value ->
                     liveBrightnessState.floatValue = value
                     applyLiveWindowBrightness(value)
-                    brightnessHudPulse++
+                    brightnessHudTrigger.tryEmit(Unit)
                 },
                 onBrightnessCommit = { value ->
                     viewModel.setScreenBrightness(value)
@@ -246,7 +230,7 @@ fun TimerScreen(
                         performTapHaptic()
                     }
                     liveScaleState.floatValue = value
-                    scaleHudPulse++
+                    scaleHudTrigger.tryEmit(Unit)
                 },
                 onScaleCommit = { value ->
                     viewModel.setClockScale(value)
@@ -260,10 +244,10 @@ fun TimerScreen(
                 state = pagerState,
                 flingBehavior = PagerDefaults.flingBehavior(
                     state = pagerState,
-                    snapPositionalThreshold = 0.22f,
+                    snapPositionalThreshold = 0.10f,
                     snapAnimationSpec = spring(
-                        dampingRatio = 0.86f,
-                        stiffness = 360f
+                        dampingRatio = 1f,
+                        stiffness = 460f
                     )
                 ),
                 modifier = Modifier
@@ -282,13 +266,11 @@ fun TimerScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val s = 0.92f + 0.08f * smooth
+                        val s = 0.94f + 0.06f * smooth
                         scaleX = s
                         scaleY = s
-                        alpha = 0.35f + 0.65f * smooth
-                        translationX = signedOffset * size.width * 0.14f
-                        rotationY = (signedOffset * -4.5f).coerceIn(-6f, 6f)
-                        cameraDistance = 18f * density
+                        alpha = 0.55f + 0.45f * smooth
+                        translationX = signedOffset * size.width * 0.10f
                     }
             ) {
                 when (AppPage.entries[pageIndex]) {
@@ -471,8 +453,8 @@ fun TimerScreen(
         )
 
         BrightnessHudCapsule(
-            visible = showBrightnessHud,
-            brightness = liveBrightnessState.floatValue,
+            trigger = brightnessHudTrigger,
+            brightnessProvider = { liveBrightnessState.floatValue },
             accentColor = state.appearance.accentColor,
             cardColor = state.appearance.cardColor,
             textColor = state.appearance.digitColor,
@@ -481,7 +463,7 @@ fun TimerScreen(
                 liveBrightnessState.floatValue = -1f
                 applyLiveWindowBrightness(-1f)
                 viewModel.setScreenBrightness(-1f)
-                brightnessHudPulse++
+                brightnessHudTrigger.tryEmit(Unit)
             },
             modifier = Modifier
                 .align(Alignment.CenterEnd)
@@ -490,8 +472,8 @@ fun TimerScreen(
         )
 
         ClockScaleHudPill(
-            visible = showScaleHud,
-            scale = liveScaleState.floatValue,
+            trigger = scaleHudTrigger,
+            scaleProvider = { liveScaleState.floatValue },
             accentColor = state.appearance.accentColor,
             cardColor = state.appearance.cardColor,
             textColor = state.appearance.digitColor,
@@ -499,7 +481,7 @@ fun TimerScreen(
                 performTapHaptic()
                 liveScaleState.floatValue = 1.0f
                 viewModel.setClockScale(1.0f)
-                scaleHudPulse++
+                scaleHudTrigger.tryEmit(Unit)
             },
             modifier = Modifier
                 .align(Alignment.TopCenter)

@@ -23,6 +23,16 @@ class WallpaperCatalogTest {
     }
 
     @Test
+    fun gradientThemes_areRestoredAndAnimated() {
+        val gradients = DefaultPresets.backgroundThemes.filter {
+            it.styleType == BackgroundStyleType.GRADIENT
+        }
+        assertEquals(4, gradients.size)
+        assertEquals(gradients.size, gradients.map { it.id }.toSet().size)
+        assertTrue(AppearanceSettings().animateBackground)
+    }
+
+    @Test
     fun defaultAppearance_opensCrescentTideWithLockedDimAndOpacity() {
         assertEquals(7, DefaultPresets.backgroundThemes.size)
         val defaults = AppearanceSettings()

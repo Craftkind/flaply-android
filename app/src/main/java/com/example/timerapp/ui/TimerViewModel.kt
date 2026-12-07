@@ -1073,6 +1073,8 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                 customCardColorHex = preset.cardColorHex,
                 customDigitColorHex = preset.digitColorHex,
                 customAccentColorHex = preset.accentColorHex,
+                animateBackground = if (preset.styleType == BackgroundStyleType.GRADIENT) true else it.animateBackground,
+                ambientOrbsEnabled = if (preset.styleType == BackgroundStyleType.GRADIENT) true else it.ambientOrbsEnabled,
                 cardOpacity = if (it.styleType == BackgroundStyleType.WALLPAPER) 0.92f else it.cardOpacity
             )
         }
