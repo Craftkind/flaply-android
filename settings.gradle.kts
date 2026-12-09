@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Tock"
+rootProject.name = "Flaply"
 include(":app")

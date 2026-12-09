@@ -9,3 +9,8 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+keystore.properties
+*.jks
+release-keys/
+
