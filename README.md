@@ -4,9 +4,11 @@
 
 A split-flap desk clock that actually feels like hardware: spring-driven flipping tiles, ambient wallpapers, focus sessions, countdown timers, a stopwatch, and alarms in one quiet app.
 
-![Flaply demo](assets/demo.gif)
+[![Flaply demo](assets/demo.gif)](assets/demo.mp4)
 
-[Watch the full demo (26s, sound off)](assets/demo.mp4)
+<video src="https://raw.githubusercontent.com/Yahhhyya/flaply-android/main/assets/demo.mp4" poster="https://raw.githubusercontent.com/Yahhhyya/flaply-android/main/assets/screenshot-clock.png" controls muted playsinline width="320"></video>
+
+[Full demo, 26s](assets/demo.mp4)
 
 ## Download
 
