@@ -1,50 +1,67 @@
 # Flaply
 
-**A distraction-free AMOLED flip clock and Pomodoro timer for Android. No ads, no subscriptions.**
+### A flip clock that makes your phone feel like hardware.
 
-A split-flap desk clock that actually feels like hardware: spring-driven flipping tiles, ambient wallpapers, focus sessions, countdown timers, a stopwatch, and alarms in one quiet app.
+Split-flap tiles, real hinge flips, a Pomodoro, a timer, a stopwatch and alarms. One calm Android app. No ads, no account, no subscription, works offline.
+
+[![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/Yahhhyya/flaply-android/releases/latest)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://developer.android.com/jetpack/compose)
+[![APK](https://img.shields.io/badge/APK-4.4%20MB-3EE0E8)](https://github.com/Yahhhyya/flaply-android/releases/latest)
+[![No ads](https://img.shields.io/badge/Ads-none-FF7A70)]()
 
 <p align="center">
-  <a href="https://github.com/Yahhhyya/flaply-android/blob/main/assets/demo.mp4">
-    <img src="assets/demo-poster.png" alt="Flaply 26 second demo" width="270">
+  <a href="https://github.com/Yahhhyya/flaply-android/releases/latest">
+    <img src="assets/demo-poster.png" alt="Flaply flip clock demo" width="270">
   </a>
 </p>
 
-<p align="center"><a href="https://github.com/Yahhhyya/flaply-android/blob/main/assets/demo.mp4"><b>&#9654; Open the 26 s demo</b></a> <sub>(MP4, 7 MB)</sub></p>
+<p align="center">
+  <a href="https://github.com/Yahhhyya/flaply-android/releases/latest"><b>Download the APK</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/Yahhhyya/flaply-android/blob/main/assets/demo.mp4">Watch the 26 s demo</a>
+</p>
 
-## Download
+## Why people keep it on the desk
 
-Grab the signed APK from [Releases](https://github.com/Yahhhyya/flaply-android/releases/latest).
-
-> Android 7.0+ (API 24). Install it directly; no Play Store account needed.
-
-## Features
-
-- **Split-flap clock** with real hinge-flip motion, multiple clock styles (Split-Flap, Glass, Brutalist, E-Ink, Nixie, Minimal) and five type families.
-- **Pomodoro focus** with focus/break rounds, presets, daily focus stats.
-- **Countdown timer** with presets and a stock-style flip readout.
-- **Stopwatch** with laps, fastest/slowest highlighting, and centisecond precision.
-- **Alarms** with custom sounds and a full-screen ring screen.
-- **Themes and wallpapers**: 10 AMOLED-friendly wallpapers, gradient themes, ambient orbs, adjustable dim and card opacity.
-- **Gesture-first navigation**: swipe between pages, pinch to resize the clock, two-finger vertical drag for brightness.
-- **Works offline.** No accounts, no tracking, no network calls.
+- **It flips, it does not fade.** Every digit is a real split-flap card with a hinge, a shadow and a spring. It reads like a station board, not a widget.
+- **One app for the whole day.** Clock, Pomodoro, countdown, stopwatch and alarms on one swipeable surface.
+- **Built for OLED.** Ten dark wallpapers, gradient themes, ambient orbs, and dimming that does not burn your panel.
+- **Quiet by design.** No login, no telemetry, no network permission needed for the clock. It works in airplane mode forever.
 
 ## Screenshots
 
-| Clock | Pomodoro |
-| :---: | :---: |
-| ![Clock](assets/screenshot-clock.png) | ![Pomodoro](assets/screenshot-pomodoro.png) |
-
-| Timer | Stopwatch | Settings |
+| Clock | Pomodoro | Timer |
 | :---: | :---: | :---: |
-| ![Timer](assets/screenshot-timer.png) | ![Stopwatch](assets/screenshot-stopwatch.png) | ![Settings](assets/screenshot-settings.png) |
+| ![Flip clock](assets/screenshot-clock.png) | ![Pomodoro](assets/screenshot-pomodoro.png) | ![Countdown timer](assets/screenshot-timer.png) |
+
+| Stopwatch | Alarms | Settings |
+| :---: | :---: | :---: |
+| ![Stopwatch](assets/screenshot-stopwatch.png) | ![Alarms](assets/screenshot-alarms.png) | ![Settings](assets/screenshot-settings.png) |
+
+## Features
+
+- **Split-flap clock** with hinge-flip motion, six visual styles (Split-Flap, Glass, Brutalist, E-Ink, Nixie, Minimal) and five type families.
+- **Pomodoro focus** with focus and break rounds, presets, and daily focus stats.
+- **Countdown timer** with presets and a stock-style flip readout.
+- **Stopwatch** with laps, fastest and slowest highlighting, centisecond precision.
+- **Alarms** with custom sounds and a full-screen ring screen.
+- **Gestures**: swipe between pages, pinch to resize the clock, two-finger drag for brightness.
+- **Landscape and large fonts** handled, edge-to-edge on every screen.
+
+## Install
+
+1. Open [Releases](https://github.com/Yahhhyya/flaply-android/releases/latest) and download `Flaply-v1.0-release.apk`.
+2. Tap it on your phone and allow install from this source once.
+3. Open Flaply. That is it, no account and no Play Store needed.
+
+> Requires Android 7.0 (API 24) or newer. The APK is signed, 4.4 MB, and R8 minified.
 
 ## Tech
 
-- Kotlin + Jetpack Compose + Material 3
-- Frame-accurate flip animations on the draw phase (`graphicsLayer`), no per-frame recomposition
-- `elapsedRealtime` timing so timers stay correct across frame drops and sleep
-- Edge-to-edge, portrait and landscape, large-font friendly
+- Kotlin, Jetpack Compose, Material 3.
+- Flip animation runs on the draw phase (`graphicsLayer`), so paging and pinching do not recompose per frame.
+- `elapsedRealtime` keeps timers exact across frame drops and screen off.
+- Edge-to-edge, portrait and landscape, large-font friendly.
 
 ## Build
 
@@ -60,6 +77,14 @@ storePassword=...
 keyAlias=flaply
 keyPassword=...
 ```
+
+## FAQ
+
+**Is it really free?** Yes. No ads, no in-app purchases, no account.
+
+**Does it phone home?** No. The clock, timers and alarms run fully offline.
+
+**Why not the Play Store?** This is a personal showcase. The signed APK installs directly.
 
 ## License
 
