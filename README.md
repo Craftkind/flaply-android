@@ -69,15 +69,6 @@ Split-flap tiles, real hinge flips, a Pomodoro, a timer, a stopwatch and alarms.
 ./gradlew assembleDebug
 ```
 
-Release builds need a keystore; see `app/build.gradle.kts` and provide `keystore.properties` in the project root:
-
-```properties
-storeFile=release-keys/flaply-release.jks
-storePassword=...
-keyAlias=flaply
-keyPassword=...
-```
-
 ## FAQ
 
 **Is it really free?** Yes. No ads, no in-app purchases, no account.
