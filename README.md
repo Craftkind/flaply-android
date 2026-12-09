@@ -4,21 +4,21 @@
 
 Split-flap tiles, real hinge flips, a Pomodoro, a timer, a stopwatch and alarms. One calm Android app. No ads, no account, no subscription, works offline.
 
-[![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/Yahhhyya/flaply-android/releases/latest)
+[![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/Craftkind/flaply-android/releases/latest)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![APK](https://img.shields.io/badge/APK-4.4%20MB-3EE0E8)](https://github.com/Yahhhyya/flaply-android/releases/latest)
+[![APK](https://img.shields.io/badge/APK-4.4%20MB-3EE0E8)](https://github.com/Craftkind/flaply-android/releases/latest)
 [![No ads](https://img.shields.io/badge/Ads-none-FF7A70)]()
 
 <p align="center">
-  <a href="https://github.com/Yahhhyya/flaply-android/releases/latest">
+  <a href="https://github.com/Craftkind/flaply-android/releases/latest">
     <img src="assets/demo-poster.png" alt="Flaply flip clock demo" width="270">
   </a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Yahhhyya/flaply-android/releases/latest"><b>Download the APK</b></a>
+  <a href="https://github.com/Craftkind/flaply-android/releases/latest"><b>Download the APK</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/Yahhhyya/flaply-android/blob/main/assets/demo.mp4">Watch the 26 s demo</a>
+  <a href="https://github.com/Craftkind/flaply-android/blob/main/assets/demo.mp4">Watch the 26 s demo</a>
 </p>
 
 ## Why people keep it on the desk
@@ -50,7 +50,7 @@ Split-flap tiles, real hinge flips, a Pomodoro, a timer, a stopwatch and alarms.
 
 ## Install
 
-1. Open [Releases](https://github.com/Yahhhyya/flaply-android/releases/latest) and download `Flaply-v1.0-release.apk`.
+1. Open [Releases](https://github.com/Craftkind/flaply-android/releases/latest) and download `Flaply-v1.0-release.apk`.
 2. Tap it on your phone and allow install from this source once.
 3. Open Flaply. That is it, no account and no Play Store needed.
 
