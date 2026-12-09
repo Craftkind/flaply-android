@@ -10,7 +10,7 @@ A split-flap desk clock that actually feels like hardware: spring-driven flippin
   </a>
 </p>
 
-<p align="center"><a href="https://github.com/Yahhhyya/flaply-android/blob/main/assets/demo.mp4"><b>&#9654; Watch the 26 s demo</b></a></p>
+<p align="center"><a href="https://github.com/Yahhhyya/flaply-android/blob/main/assets/demo.mp4"><b>&#9654; Open the 26 s demo</b></a> <sub>(MP4, 7 MB)</sub></p>
 
 ## Download
 
