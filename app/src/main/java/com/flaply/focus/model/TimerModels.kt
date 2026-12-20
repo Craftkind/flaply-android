@@ -113,19 +113,8 @@ data class AlarmEntry(
     }
 
     fun repeatSummary(): String {
-        if (repeatDays.isEmpty()) return "Once"
-        if (repeatDays.size == 7) return "Every day"
-        val weekdays = setOf(
-            Calendar.MONDAY,
-            Calendar.TUESDAY,
-            Calendar.WEDNESDAY,
-            Calendar.THURSDAY,
-            Calendar.FRIDAY
-        )
-        if (repeatDays == weekdays) return "Weekdays"
-        val weekend = setOf(Calendar.SATURDAY, Calendar.SUNDAY)
-        if (repeatDays == weekend) return "Weekends"
-
+        val preset = AlarmRepeatPreset.forDays(repeatDays)
+        if (preset != AlarmRepeatPreset.CUSTOM) return preset.label
         val ordered = listOf(
             Calendar.SUNDAY to "Sun",
             Calendar.MONDAY to "Mon",
@@ -137,6 +126,65 @@ data class AlarmEntry(
         )
         return ordered.filter { it.first in repeatDays }.joinToString(" ") { it.second }
     }
+
+    companion object {
+        val WEEKDAYS: Set<Int> = setOf(
+            Calendar.MONDAY,
+            Calendar.TUESDAY,
+            Calendar.WEDNESDAY,
+            Calendar.THURSDAY,
+            Calendar.FRIDAY
+        )
+        val WEEKEND_DAYS: Set<Int> = setOf(Calendar.SATURDAY, Calendar.SUNDAY)
+        val ALL_DAYS: Set<Int> = WEEKDAYS + WEEKEND_DAYS
+    }
+}
+
+/**
+ * Repeat choices shown in the alarm editor.
+ * An empty repeat-day set means the alarm rings once, at its next occurrence.
+ */
+enum class AlarmRepeatPreset(val label: String) {
+    ONCE("Only once"),
+    EVERY_DAY("Every day"),
+    WEEKDAYS("Weekdays"),
+    WEEKENDS("Weekends"),
+    CUSTOM("Custom");
+
+    val days: Set<Int>
+        get() = when (this) {
+            ONCE -> emptySet()
+            EVERY_DAY -> AlarmEntry.ALL_DAYS
+            WEEKDAYS -> AlarmEntry.WEEKDAYS
+            WEEKENDS -> AlarmEntry.WEEKEND_DAYS
+            CUSTOM -> emptySet()
+        }
+
+    companion object {
+        val selectable: List<AlarmRepeatPreset> = listOf(ONCE, EVERY_DAY, WEEKDAYS, WEEKENDS)
+
+        fun forDays(days: Set<Int>): AlarmRepeatPreset = when {
+            days.isEmpty() -> ONCE
+            days == AlarmEntry.ALL_DAYS -> EVERY_DAY
+            days == AlarmEntry.WEEKDAYS -> WEEKDAYS
+            days == AlarmEntry.WEEKEND_DAYS -> WEEKENDS
+            else -> CUSTOM
+        }
+    }
+}
+
+/** A 12-hour clock reading: [hour] is 1..12, [isPm] distinguishes AM from PM. */
+data class Hour12(val hour: Int, val isPm: Boolean)
+
+fun hour24To12(hour24: Int): Hour12 {
+    val normalized = ((hour24 % 24) + 24) % 24
+    val hour12 = (normalized % 12).let { if (it == 0) 12 else it }
+    return Hour12(hour12, normalized >= 12)
+}
+
+fun hour12To24(hour12: Int, isPm: Boolean): Int {
+    val wrapped = hour12.coerceIn(1, 12) % 12
+    return wrapped + if (isPm) 12 else 0
 }
 
 data class PomodoroPreset(

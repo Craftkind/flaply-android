@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -22,6 +23,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -52,12 +55,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.flaply.focus.model.AlarmEntry
+import com.flaply.focus.model.AlarmRepeatPreset
 import com.flaply.focus.model.SystemSoundItem
 import com.flaply.focus.model.TimerFormatter
+import com.flaply.focus.model.hour12To24
+import com.flaply.focus.model.hour24To12
 import java.util.Calendar
 
 @Composable
@@ -180,7 +188,9 @@ fun FullScreenAlarmPage(
                                     text = timeText,
                                     color = if (alarm.enabled) textColor else textColor.copy(alpha = 0.45f),
                                     fontSize = 36.sp,
-                                    fontWeight = FontWeight.Black
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
@@ -188,6 +198,8 @@ fun FullScreenAlarmPage(
                                     color = if (alarm.enabled) accent else textColor.copy(alpha = 0.4f),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     modifier = Modifier.padding(bottom = 5.dp)
                                 )
                             }
@@ -225,6 +237,7 @@ fun FullScreenAlarmPage(
     if (showEditor) {
         AlarmEditorBottomSheet(
             initialAlarm = editingAlarm,
+            use24Hour = appearance.use24HourClock,
             systemSounds = state.systemSounds,
             accentColor = accent,
             onPreviewSound = onPreviewSound,
@@ -242,6 +255,7 @@ fun FullScreenAlarmPage(
 @Composable
 private fun AlarmEditorBottomSheet(
     initialAlarm: AlarmEntry?,
+    use24Hour: Boolean,
     systemSounds: List<SystemSoundItem>,
     accentColor: Color,
     onPreviewSound: (String?) -> Unit,
@@ -254,6 +268,8 @@ private fun AlarmEditorBottomSheet(
     var minute by remember { mutableIntStateOf(initialAlarm?.minute ?: 0) }
     var label by remember { mutableStateOf(initialAlarm?.label ?: "Alarm") }
     var repeatDays by remember { mutableStateOf(initialAlarm?.repeatDays ?: emptySet()) }
+    // "Only once" is the default for a new alarm, and any saved empty repeat set reopens as Only once.
+    var onlyOnce by remember { mutableStateOf(initialAlarm?.repeatDays.isNullOrEmpty()) }
     var soundUri by remember { mutableStateOf(initialAlarm?.soundUri) }
     var soundTitle by remember { mutableStateOf(initialAlarm?.soundTitle ?: "Default System Alarm") }
     var vibrate by remember { mutableStateOf(initialAlarm?.vibrate ?: true) }
@@ -291,19 +307,33 @@ private fun AlarmEditorBottomSheet(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                WheelRollerPicker(
-                    label = "Hour",
-                    value = hour,
-                    range = 0..23,
-                    accentColor = accentColor,
-                    width = 92.dp,
-                    itemHeight = 44.dp
-                ) { hour = it }
+                if (use24Hour) {
+                    WheelRollerPicker(
+                        label = "Hour",
+                        value = hour,
+                        range = 0..23,
+                        accentColor = accentColor,
+                        width = 92.dp,
+                        itemHeight = 44.dp
+                    ) { hour = it }
+                } else {
+                    val hour12 = hour24To12(hour)
+                    WheelRollerPicker(
+                        label = "Hour",
+                        value = hour12.hour,
+                        range = 1..12,
+                        accentColor = accentColor,
+                        width = 92.dp,
+                        itemHeight = 44.dp
+                    ) { pickedHour ->
+                        hour = hour12To24(pickedHour, hour >= 12)
+                    }
+                }
                 Text(
                     text = ":",
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Black,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp)
                 )
                 WheelRollerPicker(
                     label = "Minute",
@@ -313,6 +343,15 @@ private fun AlarmEditorBottomSheet(
                     width = 92.dp,
                     itemHeight = 44.dp
                 ) { minute = it }
+                if (!use24Hour) {
+                    AmPmSelector(
+                        isPm = hour >= 12,
+                        accentColor = accentColor,
+                        modifier = Modifier.padding(top = 22.dp, start = 10.dp)
+                    ) { pm ->
+                        hour = hour12To24(hour24To12(hour).hour, pm)
+                    }
+                }
             }
 
             OutlinedTextField(
@@ -323,36 +362,70 @@ private fun AlarmEditorBottomSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Text("Repeat Days", fontWeight = FontWeight.SemiBold)
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                dayChips.forEach { (calDay, short) ->
-                    val selected = calDay in repeatDays
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (selected) accentColor
-                                else MaterialTheme.colorScheme.surfaceVariant
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (selected) accentColor else Color.Transparent,
-                                shape = CircleShape
-                            )
-                            .clickable {
-                                repeatDays = if (selected) repeatDays - calDay else repeatDays + calDay
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = short,
-                            color = if (selected) Color.Black else MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold
-                        )
+            Text("Repeat", fontWeight = FontWeight.SemiBold)
+            RepeatModeSelector(
+                onlyOnce = onlyOnce,
+                accentColor = accentColor,
+                onOnlyOnce = {
+                    onlyOnce = true
+                    repeatDays = emptySet()
+                },
+                onRepeatDays = { onlyOnce = false }
+            )
+            if (!onlyOnce && repeatDays.isEmpty()) {
+                Text(
+                    text = "Tap the days you want it to repeat",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val chipGap = 4.dp
+                val chipWidth = ((maxWidth - chipGap * 6f) / 7f).coerceAtMost(48.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    dayChips.forEach { (calDay, short) ->
+                        val selected = !onlyOnce && calDay in repeatDays
+                        val chipShape = CircleShape
+                        Box(
+                            modifier = Modifier
+                                .size(width = chipWidth, height = 48.dp)
+                                .clickable(enabled = !onlyOnce) {
+                                    repeatDays = if (selected) repeatDays - calDay else repeatDays + calDay
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(chipShape)
+                                    .background(
+                                        when {
+                                            onlyOnce -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                            selected -> accentColor
+                                            else -> MaterialTheme.colorScheme.surfaceVariant
+                                        }
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (selected) accentColor else Color.Transparent,
+                                        shape = chipShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = short,
+                                    color = when {
+                                        onlyOnce -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)
+                                        selected -> Color.Black
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    },
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -393,7 +466,8 @@ private fun AlarmEditorBottomSheet(
                             minute = minute,
                             label = label.trim().ifEmpty { "Alarm" },
                             enabled = true,
-                            repeatDays = repeatDays,
+                            // Repeat on days with no day tapped falls back to Only once.
+                            repeatDays = if (onlyOnce || repeatDays.isEmpty()) emptySet() else repeatDays,
                             soundUri = soundUri,
                             soundTitle = soundTitle,
                             vibrate = vibrate
@@ -426,6 +500,128 @@ private fun AlarmEditorBottomSheet(
                 soundTitle = title ?: "System Sound"
             },
             onDismiss = { showSoundPicker = false }
+        )
+    }
+}
+
+@Composable
+private fun AmPmSelector(
+    isPm: Boolean,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+    onSelect: (Boolean) -> Unit
+) {
+    val options = listOf(false to "AM", true to "PM")
+    Column(
+        modifier = modifier
+            .height(132.dp)
+            .selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        options.forEach { (pm, label) ->
+            val selected = pm == isPm
+            val shape = RoundedCornerShape(14.dp)
+            Box(
+                modifier = Modifier
+                    .width(56.dp)
+                    .height(48.dp)
+                    .clip(shape)
+                    .background(
+                        if (selected) accentColor else MaterialTheme.colorScheme.surfaceVariant
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = if (selected) accentColor
+                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+                        shape = shape
+                    )
+                    .selectable(
+                        selected = selected,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(pm) }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    color = if (selected) Color.Black else MaterialTheme.colorScheme.onSurface,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.6.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RepeatModeSelector(
+    onlyOnce: Boolean,
+    accentColor: Color,
+    onOnlyOnce: () -> Unit,
+    onRepeatDays: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        RepeatModeSegment(
+            label = "Only once",
+            selected = onlyOnce,
+            accentColor = accentColor,
+            modifier = Modifier.weight(1f),
+            onClick = onOnlyOnce
+        )
+        RepeatModeSegment(
+            label = "Repeat on days",
+            selected = !onlyOnce,
+            accentColor = accentColor,
+            modifier = Modifier.weight(1f),
+            onClick = onRepeatDays
+        )
+    }
+}
+
+@Composable
+private fun RepeatModeSegment(
+    label: String,
+    selected: Boolean,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(50)
+    Box(
+        modifier = modifier
+            .height(48.dp)
+            .clip(shape)
+            .background(
+                if (selected) accentColor else MaterialTheme.colorScheme.surfaceVariant
+            )
+            .border(
+                width = 1.dp,
+                color = if (selected) accentColor else Color.Transparent,
+                shape = shape
+            )
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = onClick
+            )
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Color.Black else MaterialTheme.colorScheme.onSurface,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

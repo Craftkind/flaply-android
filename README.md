@@ -6,7 +6,7 @@ Split-flap tiles, real hinge flips, a Pomodoro, a timer, a stopwatch and alarms.
 
 [![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/Craftkind/flaply-android/releases/latest)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![APK](https://img.shields.io/badge/APK-4.4%20MB-3EE0E8)](https://github.com/Craftkind/flaply-android/releases/latest)
+[![APK](https://img.shields.io/badge/APK-4.2%20MB-3EE0E8)](https://github.com/Craftkind/flaply-android/releases/latest)
 [![No ads](https://img.shields.io/badge/Ads-none-FF7A70)]()
 
 <p align="center">
@@ -48,13 +48,25 @@ Split-flap tiles, real hinge flips, a Pomodoro, a timer, a stopwatch and alarms.
 - **Gestures**: swipe between pages, pinch to resize the clock, two-finger drag for brightness.
 - **Landscape and large fonts** handled, edge-to-edge on every screen.
 
+## What's New
+
+### 1.1
+
+- **New launch splash.** An amber dot settles, then the whole clock splits at the midline and falls away like a giant split-flap board.
+- **Alarms, reworked.** Set alarm times with an AM/PM picker and choose how each alarm repeats.
+- **Refreshed icons and colours.** A sharper launcher icon and small theme polish across the app.
+
+### 1.0
+
+The first public release: flip clock, Pomodoro, timer, stopwatch and alarms.
+
 ## Install
 
-1. Open [Releases](https://github.com/Craftkind/flaply-android/releases/latest) and download `Flaply-v1.0-release.apk`.
+1. Open [Releases](https://github.com/Craftkind/flaply-android/releases/latest) and download `Flaply-v1.1-release.apk`.
 2. Tap it on your phone and allow install from this source once.
 3. Open Flaply. That is it, no account and no Play Store needed.
 
-> Requires Android 7.0 (API 24) or newer. The APK is signed, 4.4 MB, and R8 minified.
+> Requires Android 7.0 (API 24) or newer. The APK is signed, 4.2 MB, and R8 minified.
 
 ## Tech
 

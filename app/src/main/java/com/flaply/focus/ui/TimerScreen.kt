@@ -523,7 +523,6 @@ fun TimerScreen(
 
         if (state.showLaunchSplash) {
             FlaplySplashOverlay(
-                accentColor = state.appearance.accentColor,
                 onRevealContent = { revealContent = true },
                 onFinished = viewModel::onLaunchSplashFinished
             )

@@ -127,8 +127,9 @@ private val BottomHalfShape = GenericShape { size, _ ->
     addRect(Rect(0f, size.height * 0.5f, size.width, size.height))
 }
 
-internal val TopFlapGravityEasing = CubicBezierEasing(0.38f, 0.0f, 0.78f, 0.58f)
-internal val BottomFlapDropEasing = CubicBezierEasing(0.18f, 0.58f, 0.36f, 1.0f)
+// R2 flap motion: gravity fall for the top half, cushioned settle for the bottom half.
+internal val TopFlapGravityEasing = CubicBezierEasing(0.55f, 0.0f, 0.85f, 0.40f)
+internal val BottomFlapDropEasing = CubicBezierEasing(0.15f, 0.65f, 0.35f, 1.0f)
 internal val AirySlideEasing = CubicBezierEasing(0.22f, 0.65f, 0.25f, 1.0f)
 internal val AirDropEasing = CubicBezierEasing(0.22f, 0.62f, 0.30f, 1.0f)
 
@@ -499,8 +500,10 @@ fun FlipClockBoard(
         label = "oledStepShift"
     )
 
-    val leftFlipMs = 400
-    val rightFlipMs = if (isFastTicking) 300 else 400
+    // R2: 600ms full flip (300ms gravity fall + 300ms cushioned settle).
+    // Fast catch-up ticks keep the shorter 300ms so the display can keep pace.
+    val leftFlipMs = 600
+    val rightFlipMs = if (isFastTicking) 300 else 600
     val resolvedFontFamily = appearance.fontStyle.toFontFamily()
 
     BoxWithConstraints(
