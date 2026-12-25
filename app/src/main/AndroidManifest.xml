@@ -39,6 +39,7 @@
             android:turnScreenOn="true"
             android:excludeFromRecents="true"
             android:launchMode="singleInstance"
+            android:taskAffinity=""
             android:theme="@style/Theme.TimerApp" />
 
         <service

@@ -1,8 +1,10 @@
 package com.flaply.focus.alarm
 
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -368,6 +370,8 @@ class AlarmRingActivity : ComponentActivity() {
         payloadState = readPayload(intent)
     }
 
+    private var screenWakeLock: PowerManager.WakeLock? = null
+
     private fun configureLockScreenWindow() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
@@ -379,7 +383,33 @@ class AlarmRingActivity : ComponentActivity() {
                     WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             )
         }
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.addFlags(
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                WindowManager.LayoutParams.FLAG_ALLOW_LOCK_WHILE_SCREEN_ON
+        )
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (pm != null && !pm.isInteractive) {
+            @Suppress("DEPRECATION")
+            screenWakeLock = runCatching {
+                pm.newWakeLock(
+                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
+                        PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                        PowerManager.ON_AFTER_RELEASE,
+                    "Flaply:RingScreenWake"
+                ).apply {
+                    setReferenceCounted(false)
+                    acquire(10_000L)
+                }
+            }.getOrNull()
+        }
+    }
+
+    override fun onDestroy() {
+        screenWakeLock?.let { wl ->
+            runCatching { if (wl.isHeld) wl.release() }
+        }
+        screenWakeLock = null
+        super.onDestroy()
     }
 
     private fun readPayload(intent: Intent): ActiveRingPayload = ActiveRingPayload(

@@ -156,11 +156,15 @@ fun FullScreenSettingsPage(
     var hasOverlayPermission by remember {
         mutableStateOf(TimerOverlayService.canDrawOverlays(context))
     }
+    var hasFullScreenPermission by remember {
+        mutableStateOf(TimerOverlayService.canUseFullScreenIntent(context))
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasOverlayPermission = TimerOverlayService.canDrawOverlays(context)
+                hasFullScreenPermission = TimerOverlayService.canUseFullScreenIntent(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -567,6 +571,30 @@ fun FullScreenSettingsPage(
                     val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                         Intent(
                             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                    } else {
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                    }
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(intent) }
+                }
+            )
+
+            SettingsActionTile(
+                icon = Icons.Rounded.NotificationsActive,
+                title = "Lock-Screen Alerts",
+                subtitle = if (hasFullScreenPermission) "Enabled" else "Off (required on Android 14+)",
+                badgeText = if (hasFullScreenPermission) "Active" else "Allow",
+                accent = if (hasFullScreenPermission) Color(0xFF6FCF97) else accent,
+                textColor = textColor,
+                onClick = {
+                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        Intent(
+                            Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
                             Uri.parse("package:${context.packageName}")
                         )
                     } else {

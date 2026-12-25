@@ -24,6 +24,14 @@ class AlarmReceiver : BroadcastReceiver() {
         val isSnooze = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false)
         val alertSource = intent.getStringExtra(AlarmScheduler.EXTRA_ALERT_SOURCE) ?: "ALARM"
 
+        // If a Timer or Pomodoro Doze wake backup fires while Flaply is visibly open,
+        // the ViewModel ticker handles the foreground UI/sound directly.
+        if (alertSource != "ALARM" && OverlayAlertBridge.isAppVisible &&
+            !alarmId.startsWith("snooze_")
+        ) {
+            return
+        }
+
         val repo = SettingsRepository(context)
         val alarms = repo.loadAlarms()
         val matched = alarms.firstOrNull { it.id == alarmId }

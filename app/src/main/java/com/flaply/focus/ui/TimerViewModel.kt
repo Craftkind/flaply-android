@@ -600,6 +600,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                 )
             )
         }
+        syncForegroundService()
     }
 
     fun skipPomodoroPhase() {
@@ -632,6 +633,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun onPomodoroFinished() {
+        AlarmScheduler.cancelCountdownWake(getApplication(), AlarmScheduler.REQ_POMODORO_WAKE)
         val state = _uiState.value
         audioEngine.stopAmbient()
         alarmHelper.triggerAlert(
@@ -950,6 +952,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                 )
             )
         }
+        syncForegroundService()
     }
 
     private fun launchTimerTicker() {
@@ -973,6 +976,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun onTimerFinished() {
+        AlarmScheduler.cancelCountdownWake(getApplication(), AlarmScheduler.REQ_TIMER_WAKE)
         val state = _uiState.value
         audioEngine.stopAmbient()
         alarmHelper.triggerAlert(
@@ -1069,22 +1073,58 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun syncForegroundService() {
+        val ctx = getApplication<Application>()
         val state = _uiState.value
-        if (state.ringingSource != null) return
         val pomoRunning = state.pomodoro.runState == TimerRunState.RUNNING
         val timerRunning = state.timer.runState == TimerRunState.RUNNING
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val nowEpoch = System.currentTimeMillis()
+
+        if (pomoRunning) {
+            val leftMs = (pomodoroEndElapsedMs - nowElapsed).coerceAtLeast(1_000L)
+            AlarmScheduler.scheduleCountdownWake(
+                context = ctx,
+                requestCode = AlarmScheduler.REQ_POMODORO_WAKE,
+                triggerAtEpochMs = nowEpoch + leftMs,
+                alertId = "wake_pomodoro",
+                label = "Pomodoro Complete!",
+                alertSource = "POMODORO",
+                soundUri = state.appearance.alertSoundUri,
+                vibrate = state.appearance.vibrationEnabled
+            )
+        } else {
+            AlarmScheduler.cancelCountdownWake(ctx, AlarmScheduler.REQ_POMODORO_WAKE)
+        }
+
+        if (timerRunning) {
+            val leftMs = (timerEndElapsedMs - nowElapsed).coerceAtLeast(1_000L)
+            AlarmScheduler.scheduleCountdownWake(
+                context = ctx,
+                requestCode = AlarmScheduler.REQ_TIMER_WAKE,
+                triggerAtEpochMs = nowEpoch + leftMs,
+                alertId = "wake_timer",
+                label = "Time's Up!",
+                alertSource = "TIMER",
+                soundUri = state.appearance.alertSoundUri,
+                vibrate = state.appearance.vibrationEnabled
+            )
+        } else {
+            AlarmScheduler.cancelCountdownWake(ctx, AlarmScheduler.REQ_TIMER_WAKE)
+        }
+
+        if (state.ringingSource != null) return
         when {
             pomoRunning -> TimerOverlayService.startKeepAlive(
-                context = getApplication(),
+                context = ctx,
                 title = "Flaply • Pomodoro running",
                 subtitle = "Focus timer active in background"
             )
             timerRunning -> TimerOverlayService.startKeepAlive(
-                context = getApplication(),
+                context = ctx,
                 title = "Flaply • Timer running",
                 subtitle = "Countdown active in background"
             )
-            else -> TimerOverlayService.stopAll(getApplication())
+            else -> TimerOverlayService.stopAll(ctx)
         }
     }
 

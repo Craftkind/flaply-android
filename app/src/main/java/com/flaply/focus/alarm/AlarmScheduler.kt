@@ -145,6 +145,51 @@ object AlarmScheduler {
         }
     }
 
+    /**
+     * Schedules a Doze-proof AlarmManager wake backup for an active Timer or Pomodoro so
+     * locked phones wake immediately at completion instead of waiting for coroutine throttling.
+     */
+    fun scheduleCountdownWake(
+        context: Context,
+        requestCode: Int,
+        triggerAtEpochMs: Long,
+        alertId: String,
+        label: String,
+        alertSource: String,
+        soundUri: String?,
+        vibrate: Boolean
+    ) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val cal = Calendar.getInstance().apply { timeInMillis = triggerAtEpochMs }
+        val pending = buildAlarmPendingIntent(
+            context = context,
+            requestCode = requestCode,
+            alarmId = alertId,
+            label = label,
+            soundUri = soundUri,
+            vibrate = vibrate,
+            isOneTime = true,
+            isSnooze = true,
+            hour = cal.get(Calendar.HOUR_OF_DAY),
+            minute = cal.get(Calendar.MINUTE),
+            alertSource = alertSource
+        )
+        scheduleExactClock(context, am, triggerAtEpochMs, pending)
+    }
+
+    fun cancelCountdownWake(context: Context, requestCode: Int) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val intent = Intent(context, AlarmReceiver::class.java)
+        val flags = PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        PendingIntent.getBroadcast(context, requestCode, intent, flags)?.let {
+            am.cancel(it)
+            it.cancel()
+        }
+    }
+
+    const val REQ_POMODORO_WAKE = 9001
+    const val REQ_TIMER_WAKE = 9002
+
     private fun scheduleExactClock(
         context: Context,
         am: AlarmManager,
