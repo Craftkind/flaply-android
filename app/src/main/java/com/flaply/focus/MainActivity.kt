@@ -1,18 +1,22 @@
 package com.flaply.focus
 
+import android.Manifest
 import android.content.ComponentCallbacks2
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.luminance
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
@@ -28,11 +32,15 @@ import com.flaply.focus.ui.theme.TimerAppTheme
 class MainActivity : ComponentActivity() {
     private var currentIsLightBackground: Boolean = false
 
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* Live status shown in Settings */ }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         configureDisplayCutoutMode()
         applySystemBarPolicy()
+        requestNotificationPermissionIfNeeded()
 
         setContent {
             val vm: TimerViewModel = viewModel()
@@ -139,5 +147,17 @@ class MainActivity : ComponentActivity() {
         controller.isAppearanceLightNavigationBars = currentIsLightBackground
         // Hide only the top status bar; leave navigation bars completely untouched.
         controller.hide(WindowInsetsCompat.Type.statusBars())
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
     }
 }

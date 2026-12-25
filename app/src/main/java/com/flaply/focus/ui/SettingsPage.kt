@@ -153,18 +153,26 @@ fun FullScreenSettingsPage(
     var showSaveThemeDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    var hasNotificationPermission by remember {
+        mutableStateOf(TimerOverlayService.areNotificationsEnabled(context))
+    }
     var hasOverlayPermission by remember {
         mutableStateOf(TimerOverlayService.canDrawOverlays(context))
     }
     var hasFullScreenPermission by remember {
         mutableStateOf(TimerOverlayService.canUseFullScreenIntent(context))
     }
+    var ignoringBatteryOpt by remember {
+        mutableStateOf(TimerOverlayService.isIgnoringBatteryOptimizations(context))
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotificationPermission = TimerOverlayService.areNotificationsEnabled(context)
                 hasOverlayPermission = TimerOverlayService.canDrawOverlays(context)
                 hasFullScreenPermission = TimerOverlayService.canUseFullScreenIntent(context)
+                ignoringBatteryOpt = TimerOverlayService.isIgnoringBatteryOptimizations(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -561,6 +569,29 @@ fun FullScreenSettingsPage(
             )
 
             SettingsActionTile(
+                icon = Icons.Rounded.NotificationsActive,
+                title = "Notifications",
+                subtitle = if (hasNotificationPermission) "Allowed" else "Required for lock-screen alerts",
+                badgeText = if (hasNotificationPermission) "Active" else "Allow",
+                accent = if (hasNotificationPermission) Color(0xFF6FCF97) else accent,
+                textColor = textColor,
+                onClick = {
+                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        }
+                    } else {
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                    }
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(intent) }
+                }
+            )
+
+            SettingsActionTile(
                 icon = Icons.Rounded.Layers,
                 title = "Over-App Alert",
                 subtitle = if (hasOverlayPermission) "Enabled" else "Off",
@@ -596,6 +627,29 @@ fun FullScreenSettingsPage(
                         Intent(
                             Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
                             Uri.parse("package:${context.packageName}")
+                        )
+                    } else {
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                    }
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(intent) }
+                }
+            )
+
+            SettingsActionTile(
+                icon = Icons.Rounded.Tune,
+                title = "Background Battery",
+                subtitle = if (ignoringBatteryOpt) "Unrestricted" else "Optimized (may delay wake)",
+                badgeText = if (ignoringBatteryOpt) "Active" else "Allow",
+                accent = if (ignoringBatteryOpt) Color(0xFF6FCF97) else accent,
+                textColor = textColor,
+                onClick = {
+                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        Intent(
+                            Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
                         )
                     } else {
                         Intent(

@@ -27,7 +27,7 @@ class AlarmReceiver : BroadcastReceiver() {
         // If a Timer or Pomodoro Doze wake backup fires while Flaply is visibly open,
         // the ViewModel ticker handles the foreground UI/sound directly.
         if (alertSource != "ALARM" && OverlayAlertBridge.isAppVisible &&
-            !alarmId.startsWith("snooze_")
+            (alarmId == "wake_pomodoro" || alarmId == "wake_timer")
         ) {
             return
         }
