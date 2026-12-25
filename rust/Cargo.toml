@@ -1,0 +1,19 @@
+[package]
+name = "flaply-core"
+version = "0.1.0"
+edition = "2021"
+description = "Low-RAM Rust core engine for Flaply Android (zero-dependency core + thin JNI bridge)"
+
+[lib]
+name = "flaply_core"
+crate-type = ["rlib", "cdylib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.21", default-features = false }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

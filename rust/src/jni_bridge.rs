@@ -1,0 +1,173 @@
+use crate::audio::AudioSynth;
+use crate::formatter::{split_countdown, split_stopwatch, SplitDigits};
+use crate::model::{AmbientSoundType, DayMask};
+use crate::palette::extract_palette_rgba;
+use crate::scheduler::compute_next_trigger_millis;
+
+use jni::objects::{JByteArray, JClass, JIntArray, JShortArray, ReleaseMode};
+use jni::sys::{jboolean, jfloat, jint, jlong, JNI_FALSE, JNI_TRUE};
+use jni::JNIEnv;
+
+/// Packs `SplitDigits` (8 bytes) into a single `jlong` so ticks cross JNI with zero allocation:
+/// bytes [0..2]=left, [2..4]=right, [4]=extra_len, [5..8]=extra.
+#[inline]
+fn pack_split_digits(d: SplitDigits) -> jlong {
+    let bytes = [
+        d.left[0],
+        d.left[1],
+        d.right[0],
+        d.right[1],
+        d.extra_len,
+        d.extra[0],
+        d.extra[1],
+        d.extra[2],
+    ];
+    i64::from_le_bytes(bytes)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeSplitCountdown(
+    _env: JNIEnv,
+    _class: JClass,
+    total_seconds: jlong,
+) -> jlong {
+    pack_split_digits(split_countdown(total_seconds))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeSplitStopwatch(
+    _env: JNIEnv,
+    _class: JClass,
+    elapsed_millis: jlong,
+) -> jlong {
+    pack_split_digits(split_stopwatch(elapsed_millis))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeNextAlarmTriggerMs(
+    _env: JNIEnv,
+    _class: JClass,
+    hour: jint,
+    minute: jint,
+    repeat_day_mask: jint,
+    now_utc_ms: jlong,
+    tz_offset_minutes: jint,
+) -> jlong {
+    compute_next_trigger_millis(
+        hour.clamp(0, 23) as u8,
+        minute.clamp(0, 59) as u8,
+        DayMask((repeat_day_mask & 0x7F) as u8),
+        now_utc_ms,
+        tz_offset_minutes,
+    )
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeExtractPalette(
+    mut env: JNIEnv,
+    _class: JClass,
+    rgba: JByteArray,
+    out_argb: JIntArray,
+) -> jboolean {
+    let Ok(out_len) = env.get_array_length(&out_argb) else {
+        return JNI_FALSE;
+    };
+    if out_len < 5 {
+        return JNI_FALSE;
+    }
+
+    let palette = unsafe {
+        let Ok(elements) = env.get_array_elements(&rgba, ReleaseMode::NoCopyBack) else {
+            return JNI_FALSE;
+        };
+        let len = elements.len();
+        let slice = core::slice::from_raw_parts(elements.as_ptr() as *const u8, len);
+        extract_palette_rgba(slice)
+    };
+
+    let values: [jint; 5] = [
+        palette.primary_bg_argb as jint,
+        palette.secondary_bg_argb as jint,
+        palette.card_color_argb as jint,
+        palette.digit_color_argb as jint,
+        palette.accent_color_argb as jint,
+    ];
+    if env.set_int_array_region(&out_argb, 0, &values).is_ok() {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeSynthCreate(
+    _env: JNIEnv,
+    _class: JClass,
+    sample_rate: jint,
+) -> jlong {
+    let sr = sample_rate.max(8_000) as u32;
+    Box::into_raw(Box::new(AudioSynth::new(sr))) as jlong
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeSynthDestroy(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) {
+    if handle != 0 {
+        // Safety: handle originated from `nativeSynthCreate` and is destroyed once.
+        unsafe {
+            drop(Box::from_raw(handle as *mut AudioSynth));
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeSynthFill(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    sound_type: jint,
+    volume: jfloat,
+    out_pcm: JShortArray,
+) {
+    if handle == 0 {
+        return;
+    }
+    let kind = match sound_type {
+        1 => AmbientSoundType::Rain,
+        2 => AmbientSoundType::DeepBrown,
+        3 => AmbientSoundType::WhiteNoise,
+        4 => AmbientSoundType::FocusPad,
+        _ => AmbientSoundType::None,
+    };
+
+    unsafe {
+        let Ok(mut elements) = env.get_array_elements(&out_pcm, ReleaseMode::CopyBack) else {
+            return;
+        };
+        let len = elements.len();
+        let buf = core::slice::from_raw_parts_mut(elements.as_mut_ptr(), len);
+        let synth = &mut *(handle as *mut AudioSynth);
+        synth.fill_ambient(kind, volume, buf);
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeBuildFlipClick(
+    mut env: JNIEnv,
+    _class: JClass,
+    sample_rate: jint,
+    out_pcm: JShortArray,
+) -> jint {
+    let sr = sample_rate.max(8_000) as u32;
+    unsafe {
+        let Ok(mut elements) = env.get_array_elements(&out_pcm, ReleaseMode::CopyBack) else {
+            return 0;
+        };
+        let len = elements.len();
+        let buf = core::slice::from_raw_parts_mut(elements.as_mut_ptr(), len);
+        AudioSynth::write_flip_click(sr, buf) as jint
+    }
+}

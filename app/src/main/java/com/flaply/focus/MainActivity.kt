@@ -1,5 +1,6 @@
 package com.flaply.focus
 
+import android.content.ComponentCallbacks2
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
@@ -21,6 +22,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.flaply.focus.model.RotationMode
 import com.flaply.focus.ui.TimerScreen
 import com.flaply.focus.ui.TimerViewModel
+import com.flaply.focus.ui.clearWallpaperBitmapCache
 import com.flaply.focus.ui.theme.TimerAppTheme
 
 class MainActivity : ComponentActivity() {
@@ -94,6 +96,15 @@ class MainActivity : ComponentActivity() {
 
                 TimerScreen(viewModel = vm)
             }
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+        ) {
+            clearWallpaperBitmapCache()
         }
     }
 

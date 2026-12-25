@@ -1,5 +1,6 @@
 package com.flaply.focus.model
 
+import com.flaply.focus.nativecore.FlaplyNative
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -15,10 +16,34 @@ data class FlipClockDisplay(
 
 object TimerFormatter {
 
+    private class ClockFormatCache(val locale: Locale) {
+        val hour24 = SimpleDateFormat("HH", locale)
+        val hour12 = SimpleDateFormat("hh", locale)
+        val minute = SimpleDateFormat("mm", locale)
+        val date = SimpleDateFormat("MM/dd/yy", locale)
+        val day = SimpleDateFormat("EEEE", locale)
+        val amPm = SimpleDateFormat("a", locale)
+        val second = SimpleDateFormat("ss", locale)
+        val reusableDate = Date()
+    }
+
+    private val formatCache = object : ThreadLocal<ClockFormatCache>() {
+        override fun initialValue(): ClockFormatCache = ClockFormatCache(Locale.getDefault())
+    }
+
+    private fun formattersFor(locale: Locale): ClockFormatCache {
+        val current = formatCache.get()
+        if (current != null && current.locale == locale) {
+            return current
+        }
+        return ClockFormatCache(locale).also { formatCache.set(it) }
+    }
+
     fun formatTwoDigits(value: Int): String =
         value.coerceIn(0, 99).toString().padStart(2, '0')
 
     fun splitCountdown(totalSeconds: Long): Triple<String, String, String> {
+        FlaplyNative.splitCountdown(totalSeconds)?.let { return it }
         val safe = totalSeconds.coerceAtLeast(0L)
         val hours = (safe / 3600L).toInt()
         val minutes = ((safe % 3600L) / 60L).toInt()
@@ -36,14 +61,16 @@ object TimerFormatter {
         showSeconds: Boolean,
         locale: Locale = Locale.getDefault()
     ): FlipClockDisplay {
-        val date = Date(epochMillis)
-        val hourPattern = if (use24Hour) "HH" else "hh"
-        val leftDigits = SimpleDateFormat(hourPattern, locale).format(date)
-        val rightDigits = SimpleDateFormat("mm", locale).format(date)
-        val dateText = SimpleDateFormat("MM/dd/yy", locale).format(date)
-        val dayText = SimpleDateFormat("EEEE", locale).format(date)
-        val amPmText = if (use24Hour) "24H" else SimpleDateFormat("a", locale).format(date).uppercase(locale)
-        val secText = if (showSeconds) SimpleDateFormat("ss", locale).format(date) else ""
+        val fmt = formattersFor(locale)
+        fmt.reusableDate.time = epochMillis
+        val date = fmt.reusableDate
+
+        val leftDigits = if (use24Hour) fmt.hour24.format(date) else fmt.hour12.format(date)
+        val rightDigits = fmt.minute.format(date)
+        val dateText = fmt.date.format(date)
+        val dayText = fmt.day.format(date)
+        val amPmText = if (use24Hour) "24H" else fmt.amPm.format(date).uppercase(locale)
+        val secText = if (showSeconds) fmt.second.format(date) else ""
 
         return FlipClockDisplay(
             leftDigits = leftDigits,
@@ -67,6 +94,7 @@ object TimerFormatter {
     }
 
     fun splitStopwatch(elapsedMillis: Long): Triple<String, String, String> {
+        FlaplyNative.splitStopwatch(elapsedMillis)?.let { return it }
         val safe = elapsedMillis.coerceAtLeast(0L)
         val totalSeconds = safe / 1000L
         val hours = (totalSeconds / 3600L).toInt()
@@ -94,3 +122,4 @@ object TimerFormatter {
         }
     }
 }
+

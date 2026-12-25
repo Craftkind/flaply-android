@@ -135,7 +135,17 @@ internal val AirDropEasing = CubicBezierEasing(0.22f, 0.62f, 0.30f, 1.0f)
 
 private const val SPLIT_FLAP_MIDPOINT = 0.50f
 
-private val wallpaperBitmapCache = object : LruCache<Int, ImageBitmap>(4) {}
+private const val MAX_WALLPAPER_CACHE_BYTES = 4 * 1024 * 1024
+
+private data class CachedWallpaper(val bitmap: ImageBitmap, val byteCount: Int)
+
+private val wallpaperBitmapCache = object : LruCache<Int, CachedWallpaper>(MAX_WALLPAPER_CACHE_BYTES) {
+    override fun sizeOf(key: Int, value: CachedWallpaper): Int = value.byteCount
+}
+
+fun clearWallpaperBitmapCache() {
+    wallpaperBitmapCache.evictAll()
+}
 
 @Stable
 class ClockBackdropState(
@@ -217,7 +227,7 @@ fun rememberClockBackdropState(
 
     var wallpaperBitmap by remember {
         mutableStateOf(
-            if (resolvedWallpaperResId != 0) wallpaperBitmapCache.get(resolvedWallpaperResId) else null
+            if (resolvedWallpaperResId != 0) wallpaperBitmapCache.get(resolvedWallpaperResId)?.bitmap else null
         )
     }
     LaunchedEffect(resolvedWallpaperResId) {
@@ -225,7 +235,7 @@ fun rememberClockBackdropState(
             wallpaperBitmap = null
             return@LaunchedEffect
         }
-        val cached = wallpaperBitmapCache.get(resolvedWallpaperResId)
+        val cached = wallpaperBitmapCache.get(resolvedWallpaperResId)?.bitmap
         if (cached != null) {
             wallpaperBitmap = cached
             return@LaunchedEffect
@@ -235,7 +245,7 @@ fun rememberClockBackdropState(
         }
         if (decoded != null) {
             wallpaperBitmapCache.put(resolvedWallpaperResId, decoded)
-            wallpaperBitmap = decoded
+            wallpaperBitmap = decoded.bitmap
         }
     }
 
@@ -402,7 +412,11 @@ private fun decodeDownsampledBitmap(path: String, maxEdgePx: Int): android.graph
         while (maxSide / sample > maxEdgePx) {
             sample *= 2
         }
-        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            // RGB_565 halves RAM on opaque photos; BitmapFactory falls back to ARGB_8888 if alpha is present.
+            inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+        }
         BitmapFactory.decodeFile(path, opts)
     }.getOrNull()
 
@@ -410,7 +424,7 @@ private fun decodeWallpaperResourceBitmap(
     context: Context,
     resId: Int,
     maxEdgePx: Int
-): ImageBitmap? = runCatching {
+): CachedWallpaper? = runCatching {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeResource(context.resources, resId, bounds)
     val maxSide = max(bounds.outWidth, bounds.outHeight)
@@ -418,8 +432,13 @@ private fun decodeWallpaperResourceBitmap(
     while (maxSide / sample > maxEdgePx) {
         sample *= 2
     }
-    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-    BitmapFactory.decodeResource(context.resources, resId, opts)?.asImageBitmap()
+    val opts = BitmapFactory.Options().apply {
+        inSampleSize = sample
+        inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+    }
+    BitmapFactory.decodeResource(context.resources, resId, opts)?.let { bmp ->
+        CachedWallpaper(bitmap = bmp.asImageBitmap(), byteCount = bmp.allocationByteCount)
+    }
 }.getOrNull()
 
 fun wallpaperDrawableId(drawableName: String): Int = when (drawableName) {

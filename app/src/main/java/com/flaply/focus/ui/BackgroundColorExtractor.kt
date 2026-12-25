@@ -2,6 +2,8 @@ package com.flaply.focus.ui
 
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
+import com.flaply.focus.nativecore.FlaplyNative
+import java.nio.ByteBuffer
 import kotlin.math.abs
 
 data class ExtractedWallpaperPalette(
@@ -16,6 +18,23 @@ object BackgroundColorExtractor {
 
     fun extractPalette(bitmap: Bitmap): ExtractedWallpaperPalette {
         val scaled = Bitmap.createScaledBitmap(bitmap, 48, 48, true)
+
+        if (FlaplyNative.isLoaded && scaled.config == Bitmap.Config.ARGB_8888) {
+            val rgba = ByteArray(48 * 48 * 4)
+            scaled.copyPixelsToBuffer(ByteBuffer.wrap(rgba))
+            val out = IntArray(5)
+            if (FlaplyNative.extractPalette(rgba, out)) {
+                if (scaled !== bitmap) scaled.recycle()
+                return ExtractedWallpaperPalette(
+                    primaryBgHex = out[0].toUnsignedArgbLong(),
+                    secondaryBgHex = out[1].toUnsignedArgbLong(),
+                    cardColorHex = out[2].toUnsignedArgbLong(),
+                    digitColorHex = out[3].toUnsignedArgbLong(),
+                    accentColorHex = out[4].toUnsignedArgbLong()
+                )
+            }
+        }
+
         val pixels = IntArray(48 * 48)
         scaled.getPixels(pixels, 0, 48, 0, 0, 48, 48)
         if (scaled !== bitmap) scaled.recycle()

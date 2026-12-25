@@ -913,7 +913,10 @@ private fun WallpaperThemeTile(
     val thumb by produceState<ImageBitmap?>(initialValue = null, drawableId) {
         value = withContext(Dispatchers.IO) {
             runCatching {
-                val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
+                val opts = BitmapFactory.Options().apply {
+                    inSampleSize = 8
+                    inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                }
                 BitmapFactory.decodeResource(context.resources, drawableId, opts)?.asImageBitmap()
             }.getOrNull()
         }
@@ -992,7 +995,10 @@ private fun CustomThemeSwatchTile(
         value = withContext(Dispatchers.IO) {
             val path = theme.imagePath ?: return@withContext null
             runCatching {
-                val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
+                val opts = BitmapFactory.Options().apply {
+                    inSampleSize = 8
+                    inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                }
                 BitmapFactory.decodeFile(path, opts)?.asImageBitmap()
             }.getOrNull()
         }

@@ -7,7 +7,9 @@ import android.content.Intent
 import android.os.Build
 import com.flaply.focus.MainActivity
 import com.flaply.focus.model.AlarmEntry
+import com.flaply.focus.nativecore.FlaplyNative
 import java.util.Calendar
+import java.util.TimeZone
 
 object AlarmScheduler {
 
@@ -21,6 +23,29 @@ object AlarmScheduler {
     const val EXTRA_MINUTE = "extra_minute"
 
     fun computeNextTriggerMillis(alarm: AlarmEntry, nowMs: Long = System.currentTimeMillis()): Long {
+        val tz = TimeZone.getDefault()
+        val initialOffsetMinutes = tz.getOffset(nowMs) / 60_000
+        FlaplyNative.nextAlarmTriggerMs(
+            hour = alarm.hour,
+            minute = alarm.minute,
+            repeatDays = alarm.repeatDays,
+            nowUtcMs = nowMs,
+            tzOffsetMinutes = initialOffsetMinutes
+        )?.let { firstPass ->
+            val targetOffsetMinutes = tz.getOffset(firstPass) / 60_000
+            return if (targetOffsetMinutes == initialOffsetMinutes) {
+                firstPass
+            } else {
+                FlaplyNative.nextAlarmTriggerMs(
+                    hour = alarm.hour,
+                    minute = alarm.minute,
+                    repeatDays = alarm.repeatDays,
+                    nowUtcMs = nowMs,
+                    tzOffsetMinutes = targetOffsetMinutes
+                ) ?: firstPass
+            }
+        }
+
         val candidate = Calendar.getInstance().apply {
             timeInMillis = nowMs
             set(Calendar.HOUR_OF_DAY, alarm.hour)
