@@ -32,9 +32,38 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon
 
-      - name: Upload APK artifact
+      - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Flaply-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Build & Sign Release APK (R8 minified)
+        run: |
+          gradle assembleRelease --no-daemon
+          BT="$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            mkdir -p "$HOME/.android"
+            keytool -genkeypair -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          "$BT/zipalign" -p -f 4 \
+            app/build/outputs/apk/release/app-release-unsigned.apk \
+            app/build/outputs/apk/release/Flaply-release-aligned.apk
+          "$BT/apksigner" sign \
+            --ks "$HOME/.android/debug.keystore" \
+            --ks-pass pass:android --key-pass pass:android \
+            --ks-key-alias androiddebugkey \
+            --out app/build/outputs/apk/release/Flaply-rust-core-release.apk \
+            app/build/outputs/apk/release/Flaply-release-aligned.apk
+          "$BT/apksigner" verify app/build/outputs/apk/release/Flaply-rust-core-release.apk
+
+      - name: Upload Signed Release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Flaply-release-apk
+          path: app/build/outputs/apk/release/Flaply-rust-core-release.apk
           if-no-files-found: error
