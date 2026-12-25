@@ -2,9 +2,9 @@ use crate::audio::AudioSynth;
 use crate::formatter::{split_countdown, split_stopwatch, SplitDigits};
 use crate::model::{AmbientSoundType, DayMask};
 use crate::palette::extract_palette_rgba;
-use crate::scheduler::compute_next_trigger_millis;
+use crate::scheduler::{calculate_streak_days, compute_next_trigger_millis};
 
-use jni::objects::{JByteArray, JClass, JIntArray, JShortArray, ReleaseMode};
+use jni::objects::{JByteArray, JClass, JIntArray, JLongArray, JShortArray, ReleaseMode};
 use jni::sys::{jboolean, jfloat, jint, jlong, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 
@@ -169,5 +169,22 @@ pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeBuild
         let len = elements.len();
         let buf = core::slice::from_raw_parts_mut(elements.as_mut_ptr(), len);
         AudioSynth::write_flip_click(sr, buf) as jint
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeCalculateStreakDays(
+    mut env: JNIEnv,
+    _class: JClass,
+    active_days: JLongArray,
+    today_day_index: jlong,
+) -> jint {
+    unsafe {
+        let Ok(elements) = env.get_array_elements(&active_days, ReleaseMode::NoCopyBack) else {
+            return 0;
+        };
+        let len = elements.len();
+        let slice = core::slice::from_raw_parts(elements.as_ptr(), len);
+        calculate_streak_days(slice, today_day_index) as jint
     }
 }

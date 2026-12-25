@@ -5,7 +5,7 @@ use crate::audio::AudioSynth;
 use crate::formatter::{split_countdown, split_stopwatch, SplitDigits};
 use crate::model::{AmbientSoundType, DayMask};
 use crate::palette::{extract_palette_rgba, ExtractedPalette};
-use crate::scheduler::compute_next_trigger_millis;
+use crate::scheduler::{calculate_streak_days, compute_next_trigger_millis};
 
 #[no_mangle]
 pub extern "C" fn flaply_split_countdown(total_seconds: i64) -> SplitDigits {
@@ -87,4 +87,19 @@ pub unsafe extern "C" fn flaply_synth_fill(
     let s = unsafe { &mut *synth };
     let buf = unsafe { core::slice::from_raw_parts_mut(out_ptr, out_len) };
     s.fill_ambient(kind, volume, buf);
+}
+
+/// # Safety
+/// `active_days_ptr` must be valid for reads of `active_days_len` `i64` elements.
+#[no_mangle]
+pub unsafe extern "C" fn flaply_calculate_streak_days(
+    active_days_ptr: *const i64,
+    active_days_len: usize,
+    today_day_index: i64,
+) -> u32 {
+    if active_days_ptr.is_null() || active_days_len == 0 {
+        return 0;
+    }
+    let slice = unsafe { core::slice::from_raw_parts(active_days_ptr, active_days_len) };
+    calculate_streak_days(slice, today_day_index)
 }

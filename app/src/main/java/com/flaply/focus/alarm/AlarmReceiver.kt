@@ -22,6 +22,7 @@ class AlarmReceiver : BroadcastReceiver() {
         val vibrate = intent.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true)
         val isOneTime = intent.getBooleanExtra(AlarmScheduler.EXTRA_ONE_TIME, false)
         val isSnooze = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false)
+        val alertSource = intent.getStringExtra(AlarmScheduler.EXTRA_ALERT_SOURCE) ?: "ALARM"
 
         val repo = SettingsRepository(context)
         val alarms = repo.loadAlarms()
@@ -44,7 +45,8 @@ class AlarmReceiver : BroadcastReceiver() {
             title = label,
             soundUri = resolvedSoundUri,
             vibrate = vibrate,
-            accentColorArgb = accentArgb
+            accentColorArgb = accentArgb,
+            alertSource = alertSource
         )
 
         matched?.let { OverlayAlertBridge.notifyAlarmFired(it) }

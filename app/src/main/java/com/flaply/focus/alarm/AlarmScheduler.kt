@@ -21,6 +21,7 @@ object AlarmScheduler {
     const val EXTRA_IS_SNOOZE = "extra_is_snooze"
     const val EXTRA_HOUR = "extra_hour"
     const val EXTRA_MINUTE = "extra_minute"
+    const val EXTRA_ALERT_SOURCE = "extra_alert_source"
 
     fun computeNextTriggerMillis(alarm: AlarmEntry, nowMs: Long = System.currentTimeMillis()): Long {
         val tz = TimeZone.getDefault()
@@ -108,7 +109,8 @@ object AlarmScheduler {
         label: String,
         soundUri: String?,
         vibrate: Boolean,
-        minutes: Int = 5
+        minutes: Int = 5,
+        alertSource: String = "ALARM"
     ) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val triggerAt = System.currentTimeMillis() + minutes * 60_000L
@@ -123,7 +125,8 @@ object AlarmScheduler {
             isOneTime = true,
             isSnooze = true,
             hour = cal.get(Calendar.HOUR_OF_DAY),
-            minute = cal.get(Calendar.MINUTE)
+            minute = cal.get(Calendar.MINUTE),
+            alertSource = alertSource
         )
         scheduleExactClock(context, am, triggerAt, pending)
     }
@@ -185,7 +188,8 @@ object AlarmScheduler {
         isOneTime: Boolean,
         isSnooze: Boolean,
         hour: Int,
-        minute: Int
+        minute: Int,
+        alertSource: String = "ALARM"
     ): PendingIntent {
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             putExtra(EXTRA_ALARM_ID, alarmId)
@@ -196,6 +200,7 @@ object AlarmScheduler {
             putExtra(EXTRA_IS_SNOOZE, isSnooze)
             putExtra(EXTRA_HOUR, hour)
             putExtra(EXTRA_MINUTE, minute)
+            putExtra(EXTRA_ALERT_SOURCE, alertSource)
         }
         return PendingIntent.getBroadcast(
             context,

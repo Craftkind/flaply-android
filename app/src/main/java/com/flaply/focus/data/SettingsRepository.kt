@@ -386,6 +386,22 @@ class SettingsRepository(private val context: Context) {
 
     fun calculateStreakDays(): Int {
         val map = loadFocusHistoryMap()
+        if (com.flaply.focus.nativecore.FlaplyNative.isLoaded) {
+            val todayIdx = epochDayForLocal(System.currentTimeMillis())
+            val activeList = mutableListOf<Long>()
+            val keys = map.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val sessions = map.optJSONObject(key)?.optInt("sessions", 0) ?: 0
+                if (sessions > 0) {
+                    parseEpochDay(key)?.let { activeList.add(it) }
+                }
+            }
+            com.flaply.focus.nativecore.FlaplyNative.calculateStreakDays(
+                activeDays = activeList.toLongArray(),
+                todayDayIndex = todayIdx
+            )?.let { return it }
+        }
         val cal = Calendar.getInstance()
         var streak = 0
         val todayKey = dayKeyFormat.format(cal.time)
@@ -403,6 +419,26 @@ class SettingsRepository(private val context: Context) {
             }
         }
         return streak
+    }
+
+    private fun epochDayForLocal(nowMs: Long): Long {
+        val offsetMs = java.util.TimeZone.getDefault().getOffset(nowMs).toLong()
+        return Math.floorDiv(nowMs + offsetMs, 86_400_000L)
+    }
+
+    private fun parseEpochDay(yyyyMmDd: String): Long? {
+        if (yyyyMmDd.length != 10) return null
+        val y = yyyyMmDd.substring(0, 4).toIntOrNull() ?: return null
+        val m = yyyyMmDd.substring(5, 7).toIntOrNull() ?: return null
+        val d = yyyyMmDd.substring(8, 10).toIntOrNull() ?: return null
+        // Howard Hinnant days_from_civil matching Rust scheduler.rs
+        val yy = (y - if (m <= 2) 1 else 0).toLong()
+        val era = Math.floorDiv(yy, 400L)
+        val yoe = yy - era * 400L
+        val mp = if (m > 2) m - 3 else m + 9
+        val doy = (153L * mp + 2L) / 5L + d - 1L
+        val doe = yoe * 365L + yoe / 4L - yoe / 100L + doy
+        return era * 146_097L + doe - 719_468L
     }
 
     private fun loadFocusHistoryMap(): JSONObject {

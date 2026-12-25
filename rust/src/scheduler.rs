@@ -87,6 +87,27 @@ pub const fn compute_next_trigger_millis(
     (candidate_local_ms + MS_PER_DAY) - offset_ms
 }
 
+/// Counts consecutive active days ending on `today_day_index` (or yesterday if today has no sessions),
+/// given a slice of civil day indices that have at least one completed session.
+/// Uses O(n) scanning with zero heap allocations.
+pub fn calculate_streak_days(active_days: &[i64], today_day_index: i64) -> u32 {
+    if active_days.is_empty() {
+        return 0;
+    }
+    let contains = |day: i64| active_days.contains(&day);
+    let mut cursor = if contains(today_day_index) {
+        today_day_index
+    } else {
+        today_day_index - 1
+    };
+    let mut streak = 0u32;
+    while contains(cursor) {
+        streak = streak.saturating_add(1);
+        cursor -= 1;
+    }
+    streak
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,5 +150,19 @@ mod tests {
         let next_utc = compute_next_trigger_millis(7, 0, DayMask::NONE, now_utc, 330);
         // 07:00 IST == 01:30 UTC
         assert_eq!(next_utc, utc_ms(2026, 12, 5, 1, 30));
+    }
+
+    #[test]
+    fn calculates_focus_streaks_ending_today_or_yesterday() {
+        let today = days_from_civil(2026, 12, 25);
+        assert_eq!(calculate_streak_days(&[], today), 0);
+        assert_eq!(
+            calculate_streak_days(&[today, today - 1, today - 2, today - 4], today),
+            3
+        );
+        // Still counts streak ending yesterday when today has no completed session yet.
+        assert_eq!(calculate_streak_days(&[today - 1, today - 2], today), 2);
+        // Gap yesterday resets streak to 0.
+        assert_eq!(calculate_streak_days(&[today - 2, today - 3], today), 0);
     }
 }

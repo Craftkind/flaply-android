@@ -316,7 +316,10 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                 context = getApplication(),
                 title = title,
                 accentColorArgb = state.appearance.customAccentColorHex.toInt(),
-                allowSnooze = state.ringingSource == AlertSource.ALARM
+                alertSource = state.ringingSource.name,
+                alertId = state.ringingAlarm?.id ?: "alert_${state.ringingSource.name.lowercase()}",
+                soundUri = state.ringingAlarm?.soundUri ?: state.appearance.alertSoundUri,
+                vibrate = state.ringingAlarm?.vibrate ?: true
             )
         }
     }
@@ -672,7 +675,10 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                 context = getApplication(),
                 title = "Pomodoro Complete!",
                 accentColorArgb = state.appearance.customAccentColorHex.toInt(),
-                allowSnooze = false
+                alertSource = "POMODORO",
+                alertId = "alert_pomodoro",
+                soundUri = state.appearance.alertSoundUri,
+                vibrate = true
             )
         }
     }
@@ -993,7 +999,10 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             context = getApplication(),
             title = "Time's Up!",
             accentColorArgb = state.appearance.customAccentColorHex.toInt(),
-            allowSnooze = false
+            alertSource = "TIMER",
+            alertId = "alert_timer",
+            soundUri = state.appearance.alertSoundUri,
+            vibrate = true
         )
     }
 

@@ -50,6 +50,9 @@ object FlaplyNative {
     @JvmStatic
     private external fun nativeBuildFlipClick(sampleRate: Int, outPcm: ShortArray): Int
 
+    @JvmStatic
+    private external fun nativeCalculateStreakDays(activeDays: LongArray, todayDayIndex: Long): Int
+
     fun splitCountdown(totalSeconds: Long): Triple<String, String, String>? {
         if (!isLoaded) return null
         return unpackSplitDigits(nativeSplitCountdown(totalSeconds))
@@ -89,6 +92,9 @@ object FlaplyNative {
 
     fun buildFlipClick(sampleRate: Int, outPcm: ShortArray): Int =
         if (isLoaded) nativeBuildFlipClick(sampleRate, outPcm) else 0
+
+    fun calculateStreakDays(activeDays: LongArray, todayDayIndex: Long): Int? =
+        if (isLoaded) nativeCalculateStreakDays(activeDays, todayDayIndex) else null
 
     private fun repeatDaysToMask(days: Set<Int>): Int {
         var mask = 0
