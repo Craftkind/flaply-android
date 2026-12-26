@@ -128,22 +128,54 @@ class TimerOverlayService : Service() {
         lastAlertVibrate = vibrate
 
         val fullScreenPending = buildFullScreenAlertIntent(alertId, title, source, soundUri, vibrate)
-        val alertNotification = buildAlertNotification(title, source, fullScreenPending)
+        val lockedOrOff = isDeviceLockedOrScreenOff()
+        val showOverlayOnly = !lockedOrOff && !OverlayAlertBridge.isAppVisible && canDrawOverlays(this)
 
-        // Post the alert ONCE on its own dedicated ALERT_NOTIFICATION_ID (separate from
-        // RUNNING_NOTIFICATION_ID) without cancel/re-notify races so Android evaluates
-        // setFullScreenIntent cleanly.
-        startAsForeground(ALERT_NOTIFICATION_ID, alertNotification)
-
-        if (isDeviceLockedOrScreenOff()) {
+        if (lockedOrOff) {
+            val alertNotification = buildAlertNotification(
+                title = title,
+                source = source,
+                fullScreenIntent = fullScreenPending,
+                highPriority = true
+            )
+            // Post the alert ONCE on its own dedicated ALERT_NOTIFICATION_ID (separate from
+            // RUNNING_NOTIFICATION_ID) so Android evaluates setFullScreenIntent cleanly.
+            startAsForeground(ALERT_NOTIFICATION_ID, alertNotification)
             acquireScreenWakeLock()
-            // Primary delivery is setFullScreenIntent; only invoke BAL fallback when
-            // overlay permission is held or full-screen intent isn't granted.
             if (canDrawOverlays(this) || !canUseFullScreenIntent(this)) {
                 launchLockScreenFallback(alertId, title, source, soundUri, vibrate, fullScreenPending)
             }
-        } else if (!OverlayAlertBridge.isAppVisible && canDrawOverlays(this)) {
+        } else if (showOverlayOnly) {
+            // Keep the foreground service alive silently in the shade — no second heads-up popup
+            // colliding with our bottom split-flap thumb sheet.
+            cancelAlertNotification()
+            val quietNotification = buildAlertNotification(
+                title = title,
+                source = source,
+                fullScreenIntent = fullScreenPending,
+                highPriority = false
+            )
+            startAsForeground(RUNNING_NOTIFICATION_ID, quietNotification)
             showSplitFlapBottomSheet(title = title, source = source, accentColor = accent)
+        } else if (!OverlayAlertBridge.isAppVisible) {
+            // Overlay permission not granted: fall back to system heads-up notification.
+            val alertNotification = buildAlertNotification(
+                title = title,
+                source = source,
+                fullScreenIntent = fullScreenPending,
+                highPriority = true
+            )
+            startAsForeground(ALERT_NOTIFICATION_ID, alertNotification)
+        } else {
+            // Flaply is visibly open: stay silent in the shade.
+            cancelAlertNotification()
+            val quietNotification = buildAlertNotification(
+                title = title,
+                source = source,
+                fullScreenIntent = fullScreenPending,
+                highPriority = false
+            )
+            startAsForeground(RUNNING_NOTIFICATION_ID, quietNotification)
         }
     }
 
@@ -319,13 +351,12 @@ class TimerOverlayService : Service() {
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             x = 0
-            y = dp(28)
+            y = dp(18)
         }
 
         val aR = Color.red(accentColor)
@@ -339,28 +370,25 @@ class TimerOverlayService : Service() {
             setStroke(dp(1), 0x24FFFFFF)
         }
 
+        // Draw drag sheen as a foreground drawable (NOT a MATCH_PARENT child View, which
+        // causes WindowManager + FrameLayout WRAP_CONTENT to stretch to the entire screen height).
+        val dragSheenDrawable = GradientDrawable(
+            GradientDrawable.Orientation.BOTTOM_TOP,
+            intArrayOf(
+                Color.argb(68, aR, aG, aB),
+                Color.argb(0, aR, aG, aB)
+            )
+        ).apply {
+            cornerRadius = dp(28).toFloat()
+            alpha = 0
+        }
+
         val root = FrameLayout(this).apply {
             background = shellBg
+            foreground = dragSheenDrawable
             elevation = dp(24).toFloat()
             clipToOutline = true
         }
-
-        // Subtle inner upward accent sheen activated only during drag
-        val dragSheen = View(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-            background = GradientDrawable(
-                GradientDrawable.Orientation.BOTTOM_TOP,
-                intArrayOf(
-                    Color.argb(60, aR, aG, aB),
-                    Color.argb(0, aR, aG, aB)
-                )
-            )
-            alpha = 0f
-        }
-        root.addView(dragSheen)
 
         val stack = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -602,7 +630,7 @@ class TimerOverlayService : Service() {
                     view.scaleX = s
                     view.scaleY = s
                     view.alpha = (1f - (pct * 0.28f)).coerceIn(0.58f, 1f)
-                    dragSheen.alpha = pct.coerceIn(0f, 1f)
+                    dragSheenDrawable.alpha = (pct.coerceIn(0f, 1f) * 255f).toInt()
 
                     if (currentLift >= thresholdPx && !crossed) {
                         crossed = true
@@ -648,7 +676,7 @@ class TimerOverlayService : Service() {
                         hintView.setTextColor(0x99FFFFFF.toInt())
                         grabberBg.setColor(0x4DFFFFFF)
                         shellBg.setStroke(dp(1), 0x24FFFFFF)
-                        dragSheen.animate().alpha(0f).setDuration(220L).start()
+                        dragSheenDrawable.alpha = 0
                         view.animate()
                             .translationY(0f)
                             .scaleX(1f)
@@ -737,7 +765,8 @@ class TimerOverlayService : Service() {
     private fun buildAlertNotification(
         title: String,
         source: String,
-        fullScreenIntent: PendingIntent
+        fullScreenIntent: PendingIntent,
+        highPriority: Boolean
     ): Notification {
         val stopPending = PendingIntent.getService(
             this,
@@ -764,22 +793,31 @@ class TimerOverlayService : Service() {
             else -> "Alarm ringing"
         }
 
-        return NotificationCompat.Builder(this, CHANNEL_ALERT)
+        val channelId = if (highPriority) CHANNEL_ALERT else CHANNEL_RUNNING
+        val builder = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_stat_flaply)
             .setContentTitle(title)
             .setContentText(subtitle)
             .setContentIntent(fullScreenIntent)
-            .setFullScreenIntent(fullScreenIntent, true)
             .setOngoing(true)
             .setAutoCancel(false)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setDefaults(0)
             .addAction(0, "+5m", snooze5Pending)
             .addAction(0, "+10m", snooze10Pending)
             .addAction(0, "Stop", stopPending)
-            .build()
+
+        if (highPriority) {
+            builder
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setFullScreenIntent(fullScreenIntent, true)
+        } else {
+            builder
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setSilent(true)
+        }
+        return builder.build()
     }
 
     private fun ensureChannels() {
