@@ -515,6 +515,11 @@ fun TimerScreen(
         FirstTimeGestureGuideOverlay(
             visible = guideVisible,
             accentColor = state.appearance.accentColor,
+            selectedRotationMode = state.appearance.rotationMode,
+            onSelectRotationMode = { mode ->
+                viewModel.updateAppearance { it.copy(rotationMode = mode) }
+            },
+            hapticsEnabled = state.appearance.hapticsEnabled,
             onDismiss = {
                 replayGestureGuide = false
                 viewModel.markGestureGuideSeen()
@@ -524,7 +529,8 @@ fun TimerScreen(
         if (state.showLaunchSplash) {
             FlaplySplashOverlay(
                 onRevealContent = { revealContent = true },
-                onFinished = viewModel::onLaunchSplashFinished
+                onFinished = viewModel::onLaunchSplashFinished,
+                hapticsEnabled = state.appearance.hapticsEnabled
             )
         }
     }

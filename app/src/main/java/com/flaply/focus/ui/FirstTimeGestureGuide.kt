@@ -1,5 +1,7 @@
 package com.flaply.focus.ui
 
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -10,6 +12,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,13 +34,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,24 +52,57 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.flaply.focus.model.RotationMode
+import com.flaply.focus.ui.theme.OutfitFontFamily
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.collectLatest
+
+private data class GuideStepMeta(
+    val title: String,
+    val subtitle: String
+)
+
+private val GuideSteps = listOf(
+    GuideStepMeta(
+        title = "Swipe to switch pages",
+        subtitle = "Slide right for Settings, left for Focus, Timer & Alarms."
+    ),
+    GuideStepMeta(
+        title = "Adjust brightness",
+        subtitle = "Drag up or down with two fingers anywhere on the clock."
+    ),
+    GuideStepMeta(
+        title = "Resize your clock",
+        subtitle = "Pinch in or out to scale the split-flap digits smoothly."
+    ),
+    GuideStepMeta(
+        title = "Choose orientation",
+        subtitle = "Pick how Flaply sits on your desk or nightstand."
+    )
+)
 
 @Composable
 fun FirstTimeGestureGuideOverlay(
     visible: Boolean,
     accentColor: Color,
+    selectedRotationMode: RotationMode,
+    onSelectRotationMode: (RotationMode) -> Unit,
+    hapticsEnabled: Boolean = true,
     onDismiss: () -> Unit
 ) {
     AnimatedVisibility(
@@ -71,109 +110,417 @@ fun FirstTimeGestureGuideOverlay(
         enter = fadeIn(tween(260)),
         exit = fadeOut(tween(220))
     ) {
+        val view = LocalView.current
         var step by remember { mutableIntStateOf(0) }
-        val totalSteps = 3
+        val totalSteps = GuideSteps.size
+
+        LaunchedEffect(visible) {
+            if (visible) step = 0
+        }
+
+        val softTick: () -> Unit = {
+            if (hapticsEnabled) {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            }
+        }
+
         val infinite = rememberInfiniteTransition(label = "gestureGuideMotion")
         val cycle by infinite.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1750, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "gestureTrailCycle"
         )
 
+        val onAccent = if (accentColor.luminance() > 0.52f) Color(0xFF050608) else Color(0xFFF5F6FA)
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.78f))
+                .background(Color(0xFF040508).copy(alpha = 0.78f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) {
-                    if (step < totalSteps - 1) step++ else onDismiss()
-                }
-                .safeDrawingPadding()
-                .padding(horizontal = 24.dp, vertical = 18.dp)
-        ) {
-            // Top-right Close button
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.10f))
-            ) {
-                Icon(
-                    Icons.Rounded.Close,
-                    contentDescription = "Close guide",
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp)
+                    indication = null,
+                    onClick = {}
                 )
-            }
-
-            // Center visual gesture canvas + labels
-            Box(
+                .safeDrawingPadding(),
+            contentAlignment = Alignment.Center
+        ) {
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(vertical = 56.dp),
-                contentAlignment = Alignment.Center
+                    .widthIn(max = 520.dp)
             ) {
-                when (step) {
-                    0 -> PageSwipeHelperVisual(
-                        cycle = cycle,
-                        accentColor = accentColor
-                    )
-                    1 -> TwoFingerBrightnessVisual(
-                        cycle = cycle,
-                        accentColor = accentColor
-                    )
-                    else -> PinchResizeVisual(
-                        cycle = cycle,
-                        accentColor = accentColor
-                    )
-                }
-            }
+                val isCompact = maxHeight < 460.dp
+                val hPad = if (isCompact) 20.dp else 24.dp
+                val vPad = if (isCompact) 12.dp else 20.dp
+                val meta = GuideSteps[step]
 
-            // Bottom step dots + action hint
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = hPad, vertical = vPad),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    repeat(totalSteps) { idx ->
-                        val active = idx == step
-                        val dotW by animateDpAsState(
-                            targetValue = if (active) 22.dp else 7.dp,
-                            animationSpec = tween(220),
-                            label = "guideDotWidth"
-                        )
+                    // Top bar: Step eyebrow pill + Skip / Close
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Box(
                             modifier = Modifier
-                                .height(7.dp)
-                                .width(dotW)
-                                .clip(CircleShape)
-                                .background(
-                                    if (active) accentColor else Color.White.copy(alpha = 0.28f)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.07f))
+                                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "STEP ${step + 1} OF $totalSteps",
+                                color = accentColor,
+                                fontFamily = OutfitFontFamily,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.6.sp
+                            )
+                        }
+
+                        if (step < totalSteps - 1) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.White.copy(alpha = 0.06f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
+                                    .clickable {
+                                        softTick()
+                                        onDismiss()
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = "Skip",
+                                    color = Color.White.copy(alpha = 0.68f),
+                                    fontFamily = OutfitFontFamily,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
-                                .clickable { step = idx }
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                                    .clickable {
+                                        softTick()
+                                        onDismiss()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = "Close guide",
+                                    tint = Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(if (isCompact) 10.dp else 22.dp))
+
+                    // Title + concise 1-line subtitle
+                    AnimatedContent(
+                        targetState = meta,
+                        transitionSpec = {
+                            (fadeIn(tween(220)) togetherWith fadeOut(tween(150)))
+                        },
+                        label = "guideHeaderCopy"
+                    ) { current ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp)
+                        ) {
+                            Text(
+                                text = current.title,
+                                color = Color(0xFFF5F6FA),
+                                fontFamily = OutfitFontFamily,
+                                fontSize = if (isCompact) 19.sp else 22.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = (-0.3).sp,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(if (isCompact) 2.dp else 6.dp))
+                            Text(
+                                text = current.subtitle,
+                                color = Color.White.copy(alpha = 0.60f),
+                                fontFamily = OutfitFontFamily,
+                                fontSize = if (isCompact) 12.sp else 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                lineHeight = if (isCompact) 16.sp else 19.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(if (isCompact) 10.dp else 22.dp))
+
+                    // Smoked-glass stage card
+                    val stageShape = RoundedCornerShape(26.dp)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .clip(stageShape)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color(0xEB161921),
+                                        Color(0xF00C0E13)
+                                    )
+                                )
+                            )
+                            .border(1.dp, Color.White.copy(alpha = 0.12f), stageShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        // Subtle split-flap center hairline for visual continuity with Flaply
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(Color.White.copy(alpha = 0.05f))
                         )
+
+                        AnimatedContent(
+                            targetState = step,
+                            transitionSpec = {
+                                val dir = if (targetState > initialState) 1 else -1
+                                (fadeIn(tween(240)) + slideInHorizontally(tween(260)) { it / 6 * dir }) togetherWith
+                                    (fadeOut(tween(180)) + slideOutHorizontally(tween(200)) { -it / 6 * dir })
+                            },
+                            label = "guideStageContent",
+                            modifier = Modifier.fillMaxSize()
+                        ) { stageStep ->
+                            when (stageStep) {
+                                0 -> PageSwipeStage(cycle = cycle, accentColor = accentColor, isCompact = isCompact)
+                                1 -> BrightnessStage(cycle = cycle, accentColor = accentColor, isCompact = isCompact)
+                                2 -> PinchResizeStage(cycle = cycle, accentColor = accentColor, isCompact = isCompact)
+                                else -> OrientationStage(
+                                    selectedMode = selectedRotationMode,
+                                    accentColor = accentColor,
+                                    isCompact = isCompact,
+                                    onSelect = { mode ->
+                                        softTick()
+                                        onSelectRotationMode(mode)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(if (isCompact) 10.dp else 18.dp))
+
+                    // Animated step indicator dots
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(totalSteps) { idx ->
+                            val active = idx == step
+                            val dotW by animateDpAsState(
+                                targetValue = if (active) 22.dp else 6.dp,
+                                animationSpec = tween(220),
+                                label = "guideDotWidth"
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .height(6.dp)
+                                    .width(dotW)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (active) accentColor else Color.White.copy(alpha = 0.28f)
+                                    )
+                                    .clickable {
+                                        softTick()
+                                        step = idx
+                                    }
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(if (isCompact) 10.dp else 16.dp))
+
+                    // Back + Next / Start Flaply controls
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val canGoBack = step > 0
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
+                                .alpha(if (canGoBack) 1f else 0.35f)
+                                .clickable(enabled = canGoBack) {
+                                    softTick()
+                                    step--
+                                }
+                                .padding(horizontal = 22.dp, vertical = if (isCompact) 10.dp else 13.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Back",
+                                color = Color.White.copy(alpha = 0.88f),
+                                fontFamily = OutfitFontFamily,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(50))
+                                .background(accentColor)
+                                .clickable {
+                                    softTick()
+                                    if (step < totalSteps - 1) step++ else onDismiss()
+                                }
+                                .padding(vertical = if (isCompact) 10.dp else 13.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (step == totalSteps - 1) "Start Flaply" else "Next",
+                                color = onAccent,
+                                fontFamily = OutfitFontFamily,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
                     }
                 }
+            }
+        }
+    }
+}
 
+@Composable
+private fun PageSwipeStage(
+    cycle: Float,
+    accentColor: Color,
+    isCompact: Boolean
+) {
+    val fade = (1f - cycle).coerceIn(0f, 1f)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 22.dp, vertical = if (isCompact) 12.dp else 20.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Swipe right -> Settings
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .width(96.dp)
+                    .height(22.dp)
+            ) {
+                val pillW = 36.dp.toPx()
+                val travel = (size.width - pillW) * cycle
+                drawCapsuleTrail(
+                    start = Offset(travel, 0f),
+                    end = Offset(travel + pillW, size.height),
+                    horizontal = true,
+                    forward = true,
+                    accentColor = accentColor,
+                    alpha = 0.92f * (0.35f + 0.65f * fade)
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = if (step < totalSteps - 1) "Tap anywhere for next" else "Tap anywhere to start",
-                    color = Color.White.copy(alpha = 0.56f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
+                    text = "Settings",
+                    color = Color(0xFFF5F6FA),
+                    fontFamily = OutfitFontFamily,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Swipe right",
+                    color = Color.White.copy(alpha = 0.46f),
+                    fontFamily = OutfitFontFamily,
+                    fontSize = 11.5.sp
+                )
+            }
+        }
+
+        Spacer(Modifier.height(if (isCompact) 18.dp else 28.dp))
+
+        // Swipe left -> Focus & Tools
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(horizontalAlignment = Alignment.Start) {
+                Text(
+                    text = "Focus & Tools",
+                    color = Color(0xFFF5F6FA),
+                    fontFamily = OutfitFontFamily,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Swipe left",
+                    color = Color.White.copy(alpha = 0.46f),
+                    fontFamily = OutfitFontFamily,
+                    fontSize = 11.5.sp
+                )
+            }
+            Canvas(
+                modifier = Modifier
+                    .width(96.dp)
+                    .height(22.dp)
+            ) {
+                val pillW = 36.dp.toPx()
+                val travel = (size.width - pillW) * (1f - cycle)
+                drawCapsuleTrail(
+                    start = Offset(travel, 0f),
+                    end = Offset(travel + pillW, size.height),
+                    horizontal = true,
+                    forward = false,
+                    accentColor = accentColor,
+                    alpha = 0.92f * (0.35f + 0.65f * fade)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(if (isCompact) 16.dp else 26.dp))
+
+        // Mini pager dots preview
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            repeat(6) { idx ->
+                val isCenter = idx == 1
+                Box(
+                    modifier = Modifier
+                        .height(6.dp)
+                        .width(if (isCenter) 18.dp else 6.dp)
+                        .clip(CircleShape)
+                        .background(if (isCenter) accentColor else Color.White.copy(alpha = 0.25f))
                 )
             }
         }
@@ -181,180 +528,293 @@ fun FirstTimeGestureGuideOverlay(
 }
 
 @Composable
-private fun PageSwipeHelperVisual(
+private fun BrightnessStage(
     cycle: Float,
-    accentColor: Color
+    accentColor: Color,
+    isCompact: Boolean
 ) {
-    val fade = (1f - cycle).coerceIn(0f, 1f)
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isCompactHeight = maxHeight < 340.dp
-        val trailCenterFraction = if (isCompactHeight) 0.62f else 0.54f
+    val osc = kotlin.math.sin(cycle * Math.PI.toFloat())
+    val frameH = if (isCompact) 112.dp else 172.dp
+    val frameW = if (isCompact) 104.dp else 128.dp
 
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val pillW = 68.dp.toPx()
-            val pillH = 36.dp.toPx()
-            val y = size.height * trailCenterFraction
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = frameW, height = frameH)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color.White.copy(alpha = 0.03f))
+                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val pillW = 24.dp.toPx()
+                val pillH = if (isCompact) 36.dp.toPx() else 48.dp.toPx()
+                val gap = 14.dp.toPx()
+                val cx = size.width / 2f
+                val maxTravel = (size.height - pillH) * 0.62f
+                val baseTop = size.height * 0.5f - pillH * 0.5f + maxTravel * 0.45f
+                val topY = baseTop - maxTravel * osc
 
-            // Left trail moving right -> Settings
-            val leftStart = size.width * 0.06f
-            val leftTravel = size.width * 0.22f * cycle
-            drawCapsuleTrail(
-                start = Offset(leftStart, y - pillH / 2f),
-                end = Offset(leftStart + pillW + leftTravel, y + pillH / 2f),
-                horizontal = true,
-                forward = true,
-                accentColor = accentColor,
-                alpha = 0.92f * (0.35f + 0.65f * fade)
-            )
-
-            // Right trail moving left -> Focus / Timer / Stopwatch / Alarms
-            val rightEnd = size.width * 0.94f
-            val rightTravel = size.width * 0.22f * cycle
-            drawCapsuleTrail(
-                start = Offset(rightEnd - pillW - rightTravel, y - pillH / 2f),
-                end = Offset(rightEnd, y + pillH / 2f),
-                horizontal = true,
-                forward = false,
-                accentColor = accentColor,
-                alpha = 0.92f * (0.35f + 0.65f * fade)
-            )
+                drawCapsuleTrail(
+                    start = Offset(cx - gap / 2f - pillW, topY),
+                    end = Offset(cx - gap / 2f, topY + pillH),
+                    horizontal = false,
+                    forward = false,
+                    accentColor = accentColor,
+                    alpha = 0.48f + 0.52f * osc
+                )
+                drawCapsuleTrail(
+                    start = Offset(cx + gap / 2f, topY),
+                    end = Offset(cx + gap / 2f + pillW, topY + pillH),
+                    horizontal = false,
+                    forward = false,
+                    accentColor = accentColor,
+                    alpha = 0.48f + 0.52f * osc
+                )
+            }
         }
+
+        Spacer(Modifier.height(if (isCompact) 10.dp else 16.dp))
 
         Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                Icons.Rounded.BrightnessMedium,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = "Two fingers up / down",
+                color = Color.White.copy(alpha = 0.74f),
+                fontFamily = OutfitFontFamily,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@Composable
+private fun PinchResizeStage(
+    cycle: Float,
+    accentColor: Color,
+    isCompact: Boolean
+) {
+    val osc = kotlin.math.sin(cycle * Math.PI.toFloat())
+    val demoScale = 0.86f + 0.24f * osc
+    val spreadBase = if (isCompact) 36.dp else 52.dp
+    val spreadExtra = if (isCompact) 18.dp else 30.dp
+
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        // Scaled mini split-flap clock tile
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.Center)
-                .padding(bottom = if (isCompactHeight) 74.dp else 110.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.Bottom
+                .graphicsLayer {
+                    scaleX = demoScale
+                    scaleY = demoScale
+                }
+                .clip(RoundedCornerShape(16.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF1A1C24), Color(0xFF101218), Color(0xFF0B0D12))
+                    )
+                )
+                .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(16.dp))
+                .padding(horizontal = 24.dp, vertical = if (isCompact) 8.dp else 12.dp),
+            contentAlignment = Alignment.Center
         ) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color.Black.copy(alpha = 0.75f))
+                )
+            }
             Text(
-                text = "Swipe right\nfor Settings",
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 20.sp,
-                modifier = Modifier.weight(1f)
-            )
-
-            Text(
-                text = "Swipe left for\nFocus, Timer & more",
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 20.sp,
-                textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f)
+                text = "09:30",
+                color = Color(0xFFF5F6FA),
+                fontFamily = OutfitFontFamily,
+                fontSize = if (isCompact) 26.sp else 32.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.5).sp
             )
         }
-    }
-}
 
-@Composable
-private fun TwoFingerBrightnessVisual(
-    cycle: Float,
-    accentColor: Color
-) {
-    val osc = kotlin.math.sin(cycle * Math.PI.toFloat())
-    BoxWithConstraints(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        val isCompactHeight = maxHeight < 340.dp
-        val travelDp = if (isCompactHeight) 68.dp else 104.dp
-
+        // Animated opposing pinch dots
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val pillW = 32.dp.toPx()
-            val gap = 22.dp.toPx()
-            val cx = size.width * 0.5f
-            val baseBottom = size.height * (if (isCompactHeight) 0.52f else 0.54f)
-            val travel = travelDp.toPx() * osc
-            val topY = baseBottom - 40.dp.toPx() - travel
+            val pillW = 34.dp.toPx()
+            val pillH = 12.dp.toPx()
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val spread = spreadBase.toPx() + spreadExtra.toPx() * osc
 
-            // Left finger vertical trail
-            drawCapsuleTrail(
-                start = Offset(cx - gap / 2f - pillW, topY),
-                end = Offset(cx - gap / 2f, baseBottom),
-                horizontal = false,
-                forward = false,
-                accentColor = accentColor,
-                alpha = 0.95f
+            drawRoundRect(
+                color = accentColor,
+                topLeft = Offset(cx - pillW / 2f, cy - spread - pillH / 2f),
+                size = Size(pillW, pillH),
+                cornerRadius = CornerRadius(pillH / 2f, pillH / 2f)
             )
-            // Right finger vertical trail
-            drawCapsuleTrail(
-                start = Offset(cx + gap / 2f, topY),
-                end = Offset(cx + gap / 2f + pillW, baseBottom),
-                horizontal = false,
-                forward = false,
-                accentColor = accentColor,
-                alpha = 0.95f
-            )
-        }
-
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(top = if (isCompactHeight) 118.dp else 155.dp)
-        ) {
-            Text(
-                text = "Swipe up or down with two fingers\nto adjust screen brightness",
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                lineHeight = 21.sp
-            )
-        }
-    }
-}
-
-@Composable
-private fun PinchResizeVisual(
-    cycle: Float,
-    accentColor: Color
-) {
-    val osc = kotlin.math.sin(cycle * Math.PI.toFloat())
-    BoxWithConstraints(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        val isCompactHeight = maxHeight < 340.dp
-        val baseSpread = if (isCompactHeight) 46.dp else 76.dp
-        val extraSpread = if (isCompactHeight) 40.dp else 64.dp
-        val tailDp = if (isCompactHeight) 42.dp else 60.dp
-
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val pillW = 40.dp.toPx()
-            val cx = size.width * 0.5f
-            val cy = size.height * 0.5f
-            val spread = baseSpread.toPx() + extraSpread.toPx() * osc
-            val tail = tailDp.toPx()
-
-            // Top finger trail (pinching down / expanding up)
-            drawCapsuleTrail(
-                start = Offset(cx - pillW / 2f, cy - spread - tail),
-                end = Offset(cx + pillW / 2f, cy - spread),
-                horizontal = false,
-                forward = true,
-                accentColor = accentColor,
-                alpha = 0.95f
-            )
-
-            // Bottom finger trail (opposing)
-            drawCapsuleTrail(
-                start = Offset(cx - pillW / 2f, cy + spread),
-                end = Offset(cx + pillW / 2f, cy + spread + tail),
-                horizontal = false,
-                forward = false,
-                accentColor = accentColor,
-                alpha = 0.95f
+            drawRoundRect(
+                color = accentColor,
+                topLeft = Offset(cx - pillW / 2f, cy + spread - pillH / 2f),
+                size = Size(pillW, pillH),
+                cornerRadius = CornerRadius(pillH / 2f, pillH / 2f)
             )
         }
 
         Text(
-            text = "Pinch in or out to resize clock",
-            color = Color.White,
-            fontSize = 15.sp,
+            text = "Spread or pinch clock",
+            color = Color.White.copy(alpha = 0.70f),
+            fontFamily = OutfitFontFamily,
+            fontSize = 12.5.sp,
             fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = if (isCompact) 12.dp else 22.dp)
+        )
+    }
+}
+
+@Composable
+private fun OrientationStage(
+    selectedMode: RotationMode,
+    accentColor: Color,
+    isCompact: Boolean,
+    onSelect: (RotationMode) -> Unit
+) {
+    val options = listOf(
+        Triple(RotationMode.AUTO, "Auto", "Follows device rotation automatically"),
+        Triple(RotationMode.PORTRAIT, "Portrait", "Locked upright for one-handed use"),
+        Triple(RotationMode.LANDSCAPE, "Landscape", "Wide desk-clock orientation")
+    )
+    val hint = options.firstOrNull { it.first == selectedMode }?.third ?: options.first().third
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = if (isCompact) 10.dp else 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            options.forEach { (mode, shortLabel, _) ->
+                val selected = mode == selectedMode
+                val cardShape = RoundedCornerShape(18.dp)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(cardShape)
+                        .background(
+                            if (selected) accentColor.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.05f)
+                        )
+                        .border(
+                            width = if (selected) 1.5.dp else 1.dp,
+                            color = if (selected) accentColor else Color.White.copy(alpha = 0.12f),
+                            shape = cardShape
+                        )
+                        .clickable { onSelect(mode) }
+                        .padding(vertical = if (isCompact) 12.dp else 16.dp, horizontal = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(if (isCompact) 6.dp else 10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier.size(36.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val iconTint = if (selected) accentColor else Color.White.copy(alpha = 0.78f)
+                        when (mode) {
+                            RotationMode.AUTO -> Icon(
+                                Icons.Rounded.ScreenRotation,
+                                contentDescription = shortLabel,
+                                tint = iconTint,
+                                modifier = Modifier.size(26.dp)
+                            )
+                            RotationMode.PORTRAIT -> Box(
+                                modifier = Modifier
+                                    .size(width = 22.dp, height = 32.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .border(1.8.dp, iconTint, RoundedCornerShape(5.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(1.dp)
+                                        .background(iconTint.copy(alpha = 0.45f))
+                                )
+                            }
+                            RotationMode.LANDSCAPE -> Box(
+                                modifier = Modifier
+                                    .size(width = 34.dp, height = 22.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .border(1.8.dp, iconTint, RoundedCornerShape(5.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .width(1.dp)
+                                        .background(iconTint.copy(alpha = 0.45f))
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = shortLabel,
+                        color = Color(0xFFF5F6FA),
+                        fontFamily = OutfitFontFamily,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(if (isCompact) 10.dp else 18.dp))
+
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(accentColor.copy(alpha = 0.12f))
+                .border(1.dp, accentColor.copy(alpha = 0.30f), RoundedCornerShape(50))
+                .padding(horizontal = 14.dp, vertical = 6.dp)
+        ) {
+            Text(
+                text = hint,
+                color = accentColor,
+                fontFamily = OutfitFontFamily,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center
+            )
+        }
+
+        Spacer(Modifier.height(if (isCompact) 6.dp else 12.dp))
+
+        Text(
+            text = "Change this or replay anytime in Settings → Behavior.",
+            color = Color.White.copy(alpha = 0.46f),
+            fontFamily = OutfitFontFamily,
+            fontSize = 11.5.sp,
             textAlign = TextAlign.Center
         )
     }

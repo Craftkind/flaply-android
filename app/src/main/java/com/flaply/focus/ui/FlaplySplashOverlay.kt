@@ -2,10 +2,13 @@ package com.flaply.focus.ui
 
 import android.content.Context
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
+import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -14,8 +17,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,6 +52,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -81,58 +87,73 @@ private fun easeOutBackSoft(t: Float): Float {
     return 1f + c3 * x * x * x + c1 * x * x
 }
 
-private fun playSplashHaptic(context: Context, firm: Boolean) {
+private fun playSplashHaptic(context: Context, view: View, scale: Float) {
     runCatching {
-        val enabled = Settings.System.getInt(
-            context.contentResolver,
-            Settings.System.HAPTIC_FEEDBACK_ENABLED,
-            1
-        ) != 0
-        if (!enabled) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            @Suppress("DEPRECATION")
+            val enabled = Settings.System.getInt(
+                context.contentResolver,
+                Settings.System.HAPTIC_FEEDBACK_ENABLED,
+                1
+            ) != 0
+            if (!enabled) return
+        }
 
         val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
         } else {
             @Suppress("DEPRECATION")
             context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-        } ?: return
-        if (!vibrator.hasVibrator()) return
+        }
+        if (vibrator == null || !vibrator.hasVibrator()) {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            return
+        }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val effect = if (firm) {
-                VibrationEffect.EFFECT_CLICK
+        val clamped = scale.coerceIn(0.10f, 1f)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK)
+        ) {
+            val effect = VibrationEffect.startComposition()
+                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, clamped)
+                .compose()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                vibrator.vibrate(
+                    effect,
+                    VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)
+                )
             } else {
-                VibrationEffect.EFFECT_TICK
+                vibrator.vibrate(effect)
             }
-            vibrator.vibrate(VibrationEffect.createPredefined(effect))
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val duration = if (firm) 24L else 12L
-            val amp = if (firm) 185 else 110
-            vibrator.vibrate(VibrationEffect.createOneShot(duration, amp))
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator.hasAmplitudeControl()) {
+            val duration = if (clamped >= 0.30f) 8L else 6L
+            val amplitude = (clamped * 180f).toInt().coerceIn(22, 72)
+            vibrator.vibrate(VibrationEffect.createOneShot(duration, amplitude))
         } else {
-            @Suppress("DEPRECATION")
-            vibrator.vibrate(if (firm) 24L else 12L)
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         }
     }
 }
 
 /**
- * Refined Ritual brand splash (~2.85 s) with calibrated mechanical haptics.
+ * Refined Ritual brand splash (~2.85 s) with whisper-subtle watchmaker haptics.
  *
  * Timeline (ms):
  *   0–350     Quiet weighted entry showing "3" (scale 0.95 -> 1.0, zero buzz/jitter)
- *   350–700   3 -> 2 flip (lands with crisp EFFECT_TICK haptic)
- *   700–1050  2 -> 1 flip (lands with crisp EFFECT_TICK haptic)
- *   1050–1500 1 -> F flip (lands with weighted EFFECT_CLICK haptic)
- *   1500–2400 Amber dot bloom, ambient warm glow, wordmark + tagline, hairline amber filament
- *   2400–2850 Signature full-screen R2 split-flap shutter exit (soft EFFECT_TICK on split)
+ *   350–700   3 -> 2 flip (soft PRIMITIVE_TICK 0.18 on landing)
+ *   700–1050  2 -> 1 flip (soft PRIMITIVE_TICK 0.22 on landing)
+ *   1050–1500 1 -> F flip (gentle PRIMITIVE_TICK 0.35 on landing)
+ *   1500–2400 Amber dot bloom, ambient warm glow, wordmark + tagline, hairline amber filament + pill
+ *   2400–2850 Signature full-screen R2 split-flap shutter exit (silent, no exit buzz)
  */
 @Composable
 fun FlaplySplashOverlay(
     onRevealContent: () -> Unit,
-    onFinished: () -> Unit
+    onFinished: () -> Unit,
+    hapticsEnabled: Boolean = true
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     val step = remember { mutableIntStateOf(0) }
     val tileEntry = remember { Animatable(0f) }
     val flip = remember { Animatable(0f) }
@@ -155,15 +176,18 @@ fun FlaplySplashOverlay(
             glow.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
         }
 
-        // 350–1500ms: Three weighted R2 mechanical flips with haptic detents on landing.
+        // 350–1500ms: Three weighted R2 mechanical flips with whisper-subtle micro-ticks.
         launch {
             delay(350L)
+            val tickScales = floatArrayOf(0.18f, 0.22f, 0.35f)
             for (i in 0..2) {
                 step.intValue = i
                 flip.snapTo(0f)
                 val durationMs = if (i == 2) 450 else 350
                 flip.animateTo(1f, tween(durationMs, easing = LinearEasing))
-                playSplashHaptic(context, firm = i == 2)
+                if (hapticsEnabled) {
+                    playSplashHaptic(context, view, scale = tickScales[i])
+                }
             }
             // Amber dot blooms smoothly into upper-right corner.
             dotProgress.animateTo(1f, tween(280, easing = LinearEasing))
@@ -181,15 +205,14 @@ fun FlaplySplashOverlay(
             wordmark.animateTo(1f, tween(400, easing = SplashSettleEasing))
         }
 
-        // 1760–2100ms: Quiet bottom byline + filament reveal.
+        // 1760–2100ms: Bottom filament + Option B capsule pill reveal.
         launch {
             delay(1760L)
             byline.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
         }
 
-        // 2400–2850ms: Full-screen R2 split-flap shutter exit.
+        // 2400–2850ms: Full-screen R2 split-flap shutter exit (silent — no exit buzz).
         delay(2400L)
-        playSplashHaptic(context, firm = false)
         onRevealContent()
         exit.animateTo(1f, tween(450, easing = LinearEasing))
         onFinished()
@@ -308,14 +331,39 @@ fun FlaplySplashOverlay(
                     )
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(
-                    text = "by Craftkind · Yahya",
-                    color = Color.White.copy(alpha = 0.34f),
-                    fontFamily = OutfitFontFamily,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.9.sp
-                )
+                // Option B: Hairline capsule pill for crisp legibility on OLED ink.
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "by Craftkind",
+                        color = Color.White.copy(alpha = 0.88f),
+                        fontFamily = OutfitFontFamily,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.45.sp
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(4.dp)
+                            .clip(CircleShape)
+                            .background(FlaplyDotAmber)
+                    )
+                    Text(
+                        text = "Yahya",
+                        color = Color.White.copy(alpha = 0.78f),
+                        fontFamily = OutfitFontFamily,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.45.sp
+                    )
+                }
             }
         }
     }

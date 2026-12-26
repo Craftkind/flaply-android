@@ -779,6 +779,64 @@ fun FullScreenSettingsPage(
             SettingsSwitchRow("Auto-start next phase", textColor, accent, onAccent, appearance.autoStartNextPhase) { v ->
                 onUpdateAppearance { it.copy(autoStartNextPhase = v) }
             }
+            HorizontalDivider(color = dividerColor)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onReplayGestureGuide)
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(accent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Info,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Gesture Guide",
+                        color = textColor,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
+                    )
+                    Text(
+                        text = "Replay swipes, pinch & orientation tour",
+                        color = textColor.copy(alpha = 0.60f),
+                        fontSize = 11.5.sp
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(accent.copy(alpha = 0.16f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "Replay",
+                        color = accent,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 12.sp
+                    )
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
             if (kotlin.math.abs(appearance.clockScale - 1.0f) > 0.02f || appearance.screenBrightness >= 0f) {
                 HorizontalDivider(color = dividerColor)
                 Row(
@@ -920,7 +978,7 @@ fun FullScreenSettingsPage(
                         fontSize = 15.sp
                     )
                     Text(
-                        text = "Flip Clock & Focus • Built by Yahya",
+                        text = "Flip Clock & Focus • Craftkind · Built by Yahya",
                         color = textColor.copy(alpha = 0.64f),
                         fontSize = 12.sp
                     )
