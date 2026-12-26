@@ -217,17 +217,39 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         syncAmbientAudio()
         syncAutoThemeCycle()
         observeOverlayActions()
+        restorePendingSnoozeIfAny()
+    }
+
+    private fun restorePendingSnoozeIfAny() {
+        val pending = repo.loadPendingSnooze() ?: return
+        val remainingMs = pending.endEpochMs - System.currentTimeMillis()
+        if (remainingMs <= 1_000L) {
+            repo.clearPendingSnooze()
+            return
+        }
+        applySnoozeToVisibleTimer(
+            minutes = pending.minutes,
+            remainingMs = remainingMs,
+            source = pending.source,
+            alertId = pending.alertId
+        )
     }
 
     private fun observeOverlayActions() {
         viewModelScope.launch {
-            OverlayAlertBridge.dismissEvents.collect {
-                dismissActiveAlert()
+            OverlayAlertBridge.dismissEvents.collect { source ->
+                dismissActiveAlert(source)
             }
         }
         viewModelScope.launch {
-            OverlayAlertBridge.snoozeEvents.collect {
-                snoozeRingingAlarm(5)
+            OverlayAlertBridge.snoozeEvents.collect { event ->
+                repo.clearPendingSnooze()
+                applySnoozeToVisibleTimer(
+                    minutes = event.minutes,
+                    remainingMs = event.minutes * 60_000L,
+                    source = event.source,
+                    alertId = event.alertId
+                )
             }
         }
         viewModelScope.launch {
@@ -1059,13 +1081,82 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         syncForegroundService()
     }
 
-    fun dismissActiveAlert() {
+    private fun applySnoozeToVisibleTimer(
+        minutes: Int,
+        remainingMs: Long,
+        source: String,
+        alertId: String
+    ) {
         alarmHelper.stopAll()
+        val totalSec = (minutes * 60L).coerceAtLeast(1L)
+        val remainingSec = ((remainingMs + 999L) / 1000L).coerceAtLeast(1L)
+        val ctx = getApplication<Application>()
+
+        when (source) {
+            "TIMER" -> {
+                // Cancel the separate AlarmManager snooze; syncForegroundService() keeps
+                // the live timer's Doze wake backup aligned instead.
+                AlarmScheduler.cancelAlarm(ctx, alertId)
+                timerJob?.cancel()
+                timerEndElapsedMs = SystemClock.elapsedRealtime() + remainingMs
+                _uiState.update { state ->
+                    state.copy(
+                        currentPage = AppPage.TIMER,
+                        timer = state.timer.copy(
+                            totalSeconds = maxOf(totalSec, remainingSec),
+                            remainingSeconds = remainingSec,
+                            runState = TimerRunState.RUNNING
+                        ),
+                        ringingSource = null,
+                        ringingAlarm = null
+                    )
+                }
+                launchTimerTicker()
+            }
+            "POMODORO" -> {
+                AlarmScheduler.cancelAlarm(ctx, alertId)
+                pomodoroJob?.cancel()
+                pomodoroEndElapsedMs = SystemClock.elapsedRealtime() + remainingMs
+                _uiState.update { state ->
+                    state.copy(
+                        currentPage = AppPage.POMODORO,
+                        pomodoro = state.pomodoro.copy(
+                            totalSeconds = maxOf(totalSec, remainingSec),
+                            remainingSeconds = remainingSec,
+                            runState = TimerRunState.RUNNING
+                        ),
+                        ringingSource = null,
+                        ringingAlarm = null
+                    )
+                }
+                launchPomodoroTicker()
+            }
+            else -> {
+                // For Alarms: leave the AlarmManager snooze armed with the chosen minutes
+                // and clear the ringing banner cleanly.
+                _uiState.update { it.copy(ringingSource = null, ringingAlarm = null) }
+            }
+        }
+        syncAmbientAudio()
+        syncForegroundService()
+    }
+
+    fun dismissActiveAlert(sourceOverride: String? = null) {
+        alarmHelper.stopAll()
+        repo.clearPendingSnooze()
         val state = _uiState.value
-        when (state.ringingSource) {
-            AlertSource.POMODORO -> advancePomodoroPhase(autoStart = false)
-            AlertSource.TIMER -> resetTimer()
-            AlertSource.ALARM, null -> {}
+        val resolvedSource = state.ringingSource ?: when (sourceOverride) {
+            "POMODORO" -> AlertSource.POMODORO
+            "TIMER" -> AlertSource.TIMER
+            "ALARM" -> AlertSource.ALARM
+            else -> null
+        }
+
+        if (resolvedSource == AlertSource.POMODORO || state.pomodoro.runState == TimerRunState.FINISHED) {
+            advancePomodoroPhase(autoStart = false)
+        }
+        if (resolvedSource == AlertSource.TIMER || state.timer.runState == TimerRunState.FINISHED) {
+            resetTimer()
         }
         _uiState.update { it.copy(ringingSource = null, ringingAlarm = null) }
         syncAmbientAudio()

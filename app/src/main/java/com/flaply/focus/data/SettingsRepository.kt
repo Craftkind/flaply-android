@@ -668,4 +668,38 @@ class SettingsRepository(private val context: Context) {
         ids.forEach { arr.put(it) }
         prefs.edit().putString(key, arr.toString()).apply()
     }
+
+    data class PendingSnooze(
+        val source: String,
+        val endEpochMs: Long,
+        val minutes: Int,
+        val alertId: String
+    )
+
+    fun savePendingSnooze(source: String, endEpochMs: Long, minutes: Int, alertId: String) {
+        prefs.edit()
+            .putString("pending_snooze_source", source)
+            .putLong("pending_snooze_end_ms", endEpochMs)
+            .putInt("pending_snooze_minutes", minutes)
+            .putString("pending_snooze_alert_id", alertId)
+            .apply()
+    }
+
+    fun loadPendingSnooze(): PendingSnooze? {
+        val endMs = prefs.getLong("pending_snooze_end_ms", 0L)
+        if (endMs <= 0L) return null
+        val source = prefs.getString("pending_snooze_source", null) ?: return null
+        val minutes = prefs.getInt("pending_snooze_minutes", 5).coerceAtLeast(1)
+        val alertId = prefs.getString("pending_snooze_alert_id", "alert_snooze") ?: "alert_snooze"
+        return PendingSnooze(source = source, endEpochMs = endMs, minutes = minutes, alertId = alertId)
+    }
+
+    fun clearPendingSnooze() {
+        prefs.edit()
+            .remove("pending_snooze_source")
+            .remove("pending_snooze_end_ms")
+            .remove("pending_snooze_minutes")
+            .remove("pending_snooze_alert_id")
+            .apply()
+    }
 }

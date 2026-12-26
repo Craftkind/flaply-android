@@ -397,16 +397,16 @@ class AlarmRingActivity : ComponentActivity() {
     )
 
     private fun snoozeAndFinish(payload: ActiveRingPayload, minutes: Int) {
-        AlarmScheduler.scheduleSnooze(
-            context = this,
-            alarmId = payload.alertId,
-            label = payload.title,
-            soundUri = payload.soundUri,
-            vibrate = payload.vibrate,
-            minutes = minutes,
-            alertSource = payload.source
-        )
-        TimerOverlayService.stopAlertOnly(this)
+        // Persist pending snooze right away in case the service was already stopped
+        if (payload.source == "TIMER" || payload.source == "POMODORO") {
+            SettingsRepository(this).savePendingSnooze(
+                source = payload.source,
+                endEpochMs = System.currentTimeMillis() + minutes * 60_000L,
+                minutes = minutes,
+                alertId = payload.alertId
+            )
+        }
+        TimerOverlayService.snoozeAlert(this, minutes)
         finish()
     }
 }

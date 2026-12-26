@@ -98,7 +98,8 @@ class TimerOverlayService : Service() {
                 removeFloatingOverlay()
                 cancelAlertNotification()
                 releaseWakeLock()
-                OverlayAlertBridge.requestStopFromOverlay()
+                SettingsRepository(this).clearPendingSnooze()
+                OverlayAlertBridge.requestStopFromOverlay(lastAlertSource)
                 stopSelfSafe()
             }
             ACTION_SNOOZE_5 -> handleSnooze(5)
@@ -183,16 +184,26 @@ class TimerOverlayService : Service() {
         removeFloatingOverlay()
         cancelAlertNotification()
         releaseWakeLock()
+        val id = lastAlertId ?: "alert_snooze"
+        val source = lastAlertSource
+        if (source == "TIMER" || source == "POMODORO") {
+            SettingsRepository(this).savePendingSnooze(
+                source = source,
+                endEpochMs = System.currentTimeMillis() + minutes * 60_000L,
+                minutes = minutes,
+                alertId = id
+            )
+        }
         AlarmScheduler.scheduleSnooze(
             context = this,
-            alarmId = lastAlertId ?: "alert_snooze",
+            alarmId = id,
             label = lastAlertTitle ?: "Flaply",
             soundUri = lastAlertSoundUri,
             vibrate = lastAlertVibrate,
             minutes = minutes,
-            alertSource = lastAlertSource
+            alertSource = source
         )
-        OverlayAlertBridge.requestSnoozeFromOverlay()
+        OverlayAlertBridge.requestSnoozeFromOverlay(minutes = minutes, source = source, alertId = id)
         stopSelfSafe()
     }
 
@@ -666,7 +677,8 @@ class TimerOverlayService : Service() {
                                     removeFloatingOverlay()
                                     cancelAlertNotification()
                                     releaseWakeLock()
-                                    OverlayAlertBridge.requestStopFromOverlay()
+                                    SettingsRepository(this@TimerOverlayService).clearPendingSnooze()
+                                    OverlayAlertBridge.requestStopFromOverlay(lastAlertSource)
                                     stopSelfSafe()
                                 }
                             })
@@ -1007,6 +1019,13 @@ class TimerOverlayService : Service() {
         fun stopAlertOnly(context: Context) {
             val intent = Intent(context, TimerOverlayService::class.java).apply {
                 action = ACTION_STOP_ALERT
+            }
+            runCatching { context.startService(intent) }
+        }
+
+        fun snoozeAlert(context: Context, minutes: Int) {
+            val intent = Intent(context, TimerOverlayService::class.java).apply {
+                action = if (minutes >= 10) ACTION_SNOOZE_10 else ACTION_SNOOZE_5
             }
             runCatching { context.startService(intent) }
         }
