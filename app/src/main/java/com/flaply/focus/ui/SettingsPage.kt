@@ -113,6 +113,7 @@ import com.flaply.focus.model.CustomThemeEntry
 import com.flaply.focus.model.DefaultPresets
 import com.flaply.focus.model.FlipFontStyle
 import com.flaply.focus.model.RotationMode
+import com.flaply.focus.model.TimerProgressStyle
 import com.flaply.focus.model.WallpaperPreset
 import com.flaply.focus.ui.theme.JetBrainsMonoFontFamily
 import com.flaply.focus.ui.theme.toFontFamily
@@ -731,6 +732,38 @@ fun FullScreenSettingsPage(
                         colors = chipColors,
                         border = chipBorder
                     )
+                }
+            }
+
+            HorizontalDivider(color = dividerColor)
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = textColor.copy(alpha = 0.75f), modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Progress Style", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TimerProgressStyle.entries.forEach { ps ->
+                    FilterChip(
+                        selected = appearance.progressStyle == ps,
+                        onClick = { onUpdateAppearance { it.copy(progressStyle = ps) } },
+                        label = { Text(ps.label) },
+                        colors = chipColors,
+                        border = chipBorder
+                    )
+                }
+            }
+            if (appearance.progressStyle == TimerProgressStyle.LIQUID ||
+                appearance.progressStyle == TimerProgressStyle.SAND
+            ) {
+                SettingsSwitchRow(
+                    label = "Gyro tilt physics",
+                    textColor = textColor,
+                    accent = accent,
+                    onAccent = onAccent,
+                    checked = appearance.progressGyroEnabled
+                ) { v ->
+                    onUpdateAppearance { it.copy(progressGyroEnabled = v) }
                 }
             }
 

@@ -71,6 +71,13 @@ enum class RotationMode(val label: String) {
     PORTRAIT("Portrait")
 }
 
+enum class TimerProgressStyle(val label: String) {
+    BORDER_SHIMMER("Border Shimmer"),
+    LIQUID("Liquid Fill"),
+    SAND("Sand Fill"),
+    NONE("None")
+}
+
 enum class SoundCategory(val label: String) {
     ALARM("Alarms"),
     NOTIFICATION("Notifications"),
@@ -279,6 +286,8 @@ data class AppearanceSettings(
     val rotationMode: RotationMode = RotationMode.AUTO,
     val use24HourClock: Boolean = false,
     val showSeconds: Boolean = true,
+    val progressStyle: TimerProgressStyle = TimerProgressStyle.BORDER_SHIMMER,
+    val progressGyroEnabled: Boolean = true,
     val keepScreenOn: Boolean = true,
     val oledPixelShift: Boolean = true,
     val soundEnabled: Boolean = true,

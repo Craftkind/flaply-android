@@ -15,6 +15,7 @@ import com.flaply.focus.model.PresetCatalogLogic
 import com.flaply.focus.model.RotationMode
 import com.flaply.focus.model.TimerFormatter
 import com.flaply.focus.model.TimerPreset
+import com.flaply.focus.model.TimerProgressStyle
 import com.flaply.focus.model.DefaultPresets
 import org.json.JSONArray
 import org.json.JSONObject
@@ -57,6 +58,10 @@ class SettingsRepository(private val context: Context) {
         val ambientSound = runCatching { AmbientSoundType.valueOf(ambientName ?: "") }
             .getOrDefault(AmbientSoundType.NONE)
 
+        val progressStyleName = prefs.getString("progress_style", TimerProgressStyle.BORDER_SHIMMER.name)
+        val progressStyle = runCatching { TimerProgressStyle.valueOf(progressStyleName ?: "") }
+            .getOrDefault(TimerProgressStyle.BORDER_SHIMMER)
+
         val imagePath = prefs.getString("custom_image_path", null)?.takeIf { File(it).exists() }
         val savedThemeId = prefs.getString("theme_id", defaultWp.id) ?: defaultWp.id
         val savedWallpaperId = prefs.getString("wallpaper_id", defaultWp.id)
@@ -91,6 +96,8 @@ class SettingsRepository(private val context: Context) {
             rotationMode = rotationMode,
             use24HourClock = prefs.getBoolean("use_24h", false),
             showSeconds = prefs.getBoolean("show_seconds", true),
+            progressStyle = progressStyle,
+            progressGyroEnabled = prefs.getBoolean("progress_gyro", true),
             keepScreenOn = prefs.getBoolean("keep_screen_on", true),
             oledPixelShift = prefs.getBoolean("oled_shift", true),
             soundEnabled = prefs.getBoolean("sound_enabled", true),
@@ -145,6 +152,8 @@ class SettingsRepository(private val context: Context) {
             .putString("rotation_mode", settings.rotationMode.name)
             .putBoolean("use_24h", settings.use24HourClock)
             .putBoolean("show_seconds", settings.showSeconds)
+            .putString("progress_style", settings.progressStyle.name)
+            .putBoolean("progress_gyro", settings.progressGyroEnabled)
             .putBoolean("keep_screen_on", settings.keepScreenOn)
             .putBoolean("oled_shift", settings.oledPixelShift)
             .putBoolean("sound_enabled", settings.soundEnabled)

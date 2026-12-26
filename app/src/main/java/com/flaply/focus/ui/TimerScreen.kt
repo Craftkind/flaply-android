@@ -507,9 +507,8 @@ fun TimerScreen(
                 scaleHudTrigger.tryEmit(Unit)
             },
             modifier = Modifier
-                .align(Alignment.TopCenter)
+                .align(Alignment.Center)
                 .safeDrawingPadding()
-                .padding(top = 14.dp)
         )
 
         FirstTimeGestureGuideOverlay(
@@ -786,6 +785,7 @@ private fun FullScreenPomodoroPage(
             display = display,
             appearance = state.appearance,
             progress = state.pomodoro.progress,
+            isProgressRunning = isRunning,
             isFinished = state.pomodoro.runState == TimerRunState.FINISHED,
             isFastTicking = state.pomodoro.totalSeconds < 3600L,
             onDigitFlip = onDigitFlip,
@@ -948,6 +948,7 @@ private fun FullScreenTimerPage(
             display = display,
             appearance = state.appearance,
             progress = state.timer.progress,
+            isProgressRunning = isRunning,
             isFinished = state.timer.runState == TimerRunState.FINISHED,
             isFastTicking = state.timer.totalSeconds < 3600L,
             onDigitFlip = onDigitFlip,

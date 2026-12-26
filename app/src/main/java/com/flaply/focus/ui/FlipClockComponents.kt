@@ -106,6 +106,7 @@ import com.flaply.focus.model.BackgroundStyleType
 import com.flaply.focus.model.ClockVisualStyle
 import com.flaply.focus.model.DefaultPresets
 import com.flaply.focus.model.FlipClockDisplay
+import com.flaply.focus.model.TimerProgressStyle
 import com.flaply.focus.ui.theme.JetBrainsMonoFontFamily
 import com.flaply.focus.ui.theme.toFontFamily
 import kotlinx.coroutines.Dispatchers
@@ -464,6 +465,7 @@ fun FlipClockBoard(
     isFastTicking: Boolean,
     onDigitFlip: () -> Unit,
     modifier: Modifier = Modifier,
+    isProgressRunning: Boolean = false,
     clockScaleProvider: () -> Float = { appearance.clockScale },
     onLeftCardTap: (() -> Unit)? = null,
     onRightCardTap: (() -> Unit)? = null,
@@ -583,6 +585,9 @@ fun FlipClockBoard(
                     cornerTextColor = digitColor.copy(alpha = 0.85f),
                     accentColor = accentColor,
                     ringProgress = progress,
+                    progressStyle = appearance.progressStyle,
+                    progressGyroEnabled = appearance.progressGyroEnabled,
+                    isProgressRunning = isProgressRunning,
                     isFinished = isFinished,
                     onFlipStarted = onDigitFlip,
                     onTapCard = onRightCardTap,
@@ -638,6 +643,9 @@ fun FlipClockBoard(
                     cornerTextColor = digitColor.copy(alpha = 0.85f),
                     accentColor = accentColor,
                     ringProgress = progress,
+                    progressStyle = appearance.progressStyle,
+                    progressGyroEnabled = appearance.progressGyroEnabled,
+                    isProgressRunning = isProgressRunning,
                     isFinished = isFinished,
                     onFlipStarted = onDigitFlip,
                     onTapCard = onRightCardTap,
@@ -676,6 +684,9 @@ fun FlipCard(
     bottomCenterHint: String = "",
     animateBottomRight: Boolean = false,
     ringProgress: Float? = null,
+    progressStyle: TimerProgressStyle = TimerProgressStyle.BORDER_SHIMMER,
+    progressGyroEnabled: Boolean = true,
+    isProgressRunning: Boolean = false,
     onTapCard: (() -> Unit)? = null,
     onLongPressCard: (() -> Unit)? = null,
     bottomHintExtraInset: Dp = 0.dp,
@@ -792,6 +803,11 @@ fun FlipCard(
         targetValue = ringProgress ?: 0f,
         animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         label = "wrappedProgress"
+    )
+    val isContainerProgress = ringProgress != null &&
+        (progressStyle == TimerProgressStyle.LIQUID || progressStyle == TimerProgressStyle.SAND)
+    val progressTiltState = rememberGravityTiltDegrees(
+        enabled = isContainerProgress && progressGyroEnabled
     )
     val labelsAlphaState = animateFloatAsState(
         targetValue = if (showLabels) 1f else 0f,
@@ -1076,6 +1092,19 @@ fun FlipCard(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(effCardColor)
+            )
+        }
+
+        // Single-pass backdrop behind digit halves already drawn above.
+        // Liquid / Sand containers render behind crisp digits on translucent card styles.
+        if (isContainerProgress && !isOpaqueCardPanel) {
+            ContainerProgressFill(
+                style = progressStyle,
+                progressState = animatedRingState,
+                tiltDegState = progressTiltState,
+                isRunning = isProgressRunning,
+                accentColor = accentColor,
+                alphaScale = 1f
             )
         }
 
@@ -1594,57 +1623,32 @@ fun FlipCard(
             }
         }
 
-        // Wrapped progress ring right around the seconds box border!
+        // Progress indicator around or inside the seconds card according to user's chosen style.
         if (ringProgress != null) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val strokePx = 4.dp.toPx()
-                val inset = strokePx / 2f
-                val w = size.width
-                val h = size.height
-                val r = (effCornerRadius.toPx() - inset).coerceIn(4f, min(w, h) / 2f - inset)
-
-                drawRoundRect(
-                    color = effDigitColor.copy(alpha = 0.14f),
-                    topLeft = Offset(inset, inset),
-                    size = Size(w - strokePx, h - strokePx),
-                    cornerRadius = CornerRadius(r, r),
-                    style = Stroke(width = strokePx)
-                )
-
-                val ringVal = animatedRingState.value
-                if (ringVal > 0.002f) {
-                    val left = inset
-                    val top = inset
-                    val right = w - inset
-                    val bottom = h - inset
-                    val cx = w / 2f
-
-                    fullRingPath.reset()
-                    fullRingPath.moveTo(cx, top)
-                    fullRingPath.lineTo(right - r, top)
-                    fullRingPath.arcTo(Rect(right - 2f * r, top, right, top + 2f * r), -90f, 90f, false)
-                    fullRingPath.lineTo(right, bottom - r)
-                    fullRingPath.arcTo(Rect(right - 2f * r, bottom - 2f * r, right, bottom), 0f, 90f, false)
-                    fullRingPath.lineTo(left + r, bottom)
-                    fullRingPath.arcTo(Rect(left, bottom - 2f * r, left + 2f * r, bottom), 90f, 90f, false)
-                    fullRingPath.lineTo(left, top + r)
-                    fullRingPath.arcTo(Rect(left, top, left + 2f * r, top + 2f * r), 180f, 90f, false)
-                    fullRingPath.lineTo(cx, top)
-
-                    pathMeasure.setPath(fullRingPath, false)
-                    progressRingPath.reset()
-                    pathMeasure.getSegment(
-                        0f,
-                        pathMeasure.length * ringVal.coerceIn(0f, 1f),
-                        progressRingPath,
-                        true
-                    )
-                    drawPath(
-                        path = progressRingPath,
-                        color = accentColor,
-                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            when (progressStyle) {
+                TimerProgressStyle.BORDER_SHIMMER -> {
+                    ShimmerBorderProgressRing(
+                        ringProgressState = animatedRingState,
+                        isRunning = isProgressRunning,
+                        cornerRadius = effCornerRadius,
+                        trackColor = effDigitColor.copy(alpha = 0.14f),
+                        accentColor = accentColor
                     )
                 }
+                TimerProgressStyle.LIQUID, TimerProgressStyle.SAND -> {
+                    if (isOpaqueCardPanel) {
+                        // Subtle translucent overlay so Liquid/Sand stay visible on opaque cards.
+                        ContainerProgressFill(
+                            style = progressStyle,
+                            progressState = animatedRingState,
+                            tiltDegState = progressTiltState,
+                            isRunning = isProgressRunning,
+                            accentColor = accentColor,
+                            alphaScale = 0.36f
+                        )
+                    }
+                }
+                TimerProgressStyle.NONE -> Unit
             }
         }
 
