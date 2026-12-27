@@ -191,35 +191,53 @@ private class LiquidParticlePool(count: Int = 18, dropCount: Int = 8) {
     }
 }
 
-private class SandParticlePool(grainCount: Int = 34, speckCount: Int = 48) {
+private class SandParticlePool(
+    grainCount: Int = 54,
+    speckCount: Int = 260,
+    avalancheCount: Int = 26
+) {
     val gy = FloatArray(grainCount)
     val gxOff = FloatArray(grainCount)
     val gr = FloatArray(grainCount)
     val gv = FloatArray(grainCount)
-    val gBright = BooleanArray(grainCount)
+    val gShade = FloatArray(grainCount)
 
     val su = FloatArray(speckCount)
     val sv = FloatArray(speckCount)
     val sr = FloatArray(speckCount)
     val sa = FloatArray(speckCount)
+    val sShade = FloatArray(speckCount)
+
+    val avU = FloatArray(avalancheCount)
+    val avSpeed = FloatArray(avalancheCount)
+    val avSize = FloatArray(avalancheCount)
 
     var slopeRad = 0f
     var smoothTilt = 0f
+    var timeSec = 0f
 
     init {
         val rng = Random(9001)
         for (i in 0 until grainCount) {
             gy[i] = rng.nextFloat()
-            gxOff[i] = (rng.nextFloat() - 0.5f) * 4.5f
-            gr[i] = 1.0f + rng.nextFloat() * 1.25f
-            gv[i] = 0.65f + rng.nextFloat() * 0.55f
-            gBright[i] = rng.nextBoolean()
+            gxOff[i] = (rng.nextFloat() - 0.5f) * 8.5f
+            gr[i] = 0.9f + rng.nextFloat() * 1.45f
+            gv[i] = 0.70f + rng.nextFloat() * 0.75f
+            gShade[i] = rng.nextFloat()
         }
         for (i in 0 until speckCount) {
             su[i] = rng.nextFloat()
-            sv[i] = rng.nextFloat()
-            sr[i] = 0.7f + rng.nextFloat() * 1.1f
-            sa[i] = 0.18f + rng.nextFloat() * 0.34f
+            // Bias slightly denser near the top surface where grains freshly land.
+            val rawV = rng.nextFloat()
+            sv[i] = rawV * rawV * 0.75f + rawV * 0.25f
+            sr[i] = 0.85f + rng.nextFloat() * 1.35f
+            sa[i] = 0.30f + rng.nextFloat() * 0.55f
+            sShade[i] = rng.nextFloat()
+        }
+        for (i in 0 until avalancheCount) {
+            avU[i] = rng.nextFloat()
+            avSpeed[i] = 0.16f + rng.nextFloat() * 0.26f
+            avSize[i] = 0.9f + rng.nextFloat() * 1.1f
         }
     }
 }
@@ -280,9 +298,16 @@ fun ContainerProgressFill(
                     sandPool.smoothTilt += (targetTilt - sandPool.smoothTilt) * min(1f, dt * 8.5f)
                     val targetSlope = (-sandPool.smoothTilt * 0.72f * PI.toFloat()) / 180f
                     sandPool.slopeRad += (targetSlope - sandPool.slopeRad) * min(1f, dt * 4.2f)
+                    sandPool.timeSec += dt
+                    val tiltBoost = (abs(sandPool.smoothTilt) / 22f).coerceIn(0f, 1.8f)
+                    if (isRunning || tiltBoost > 0.12f) {
+                        for (i in sandPool.avU.indices) {
+                            sandPool.avU[i] = (sandPool.avU[i] + dt * sandPool.avSpeed[i] * (0.7f + tiltBoost)) % 1f
+                        }
+                    }
                     if (isRunning) {
                         for (i in sandPool.gy.indices) {
-                            sandPool.gy[i] = (sandPool.gy[i] + dt * sandPool.gv[i] * 1.25f) % 1f
+                            sandPool.gy[i] = (sandPool.gy[i] + dt * sandPool.gv[i] * 1.35f) % 1f
                         }
                     }
                 }
@@ -464,64 +489,61 @@ fun ContainerProgressFill(
                 cornerRadius = CornerRadius(nozzleH, nozzleH)
             )
         } else if (style == TimerProgressStyle.SAND) {
-            // Classic warm mineral sand palette (no Final 60s amber shift)
-            val sandTop = Color(0xFFF7E0B0)
-            val sandMid = Color(0xFFDFB26A)
-            val sandBot = Color(0xFF8F6830)
-            val sandStream = Color(0xFFFCEAC2)
+            // UI-matched granular sand palette derived directly from the active theme accent.
+            val sandTop = lerp(accentColor, Color(0xFFFFFDF7), 0.36f)
+            val sandMid = lerp(accentColor, Color(0xFF1A1916), 0.14f)
+            val sandBot = lerp(accentColor, Color(0xFF0A0A0C), 0.56f)
+            val sandDarkGrain = lerp(accentColor, Color.Black, 0.64f)
+            val sandLightGrain = lerp(accentColor, Color.White, 0.58f)
 
-            val baseFillH = fill * (h - 14.dp.toPx())
+            val baseFillH = max(6.dp.toPx(), fill * (h - 14.dp.toPx()))
             val baseY = h - baseFillH
-            val coneStrength = sin(min(1f, fill * 1.4f) * PI.toFloat() * 0.85f) * 30.dp.toPx()
-            val tiltShiftX = sin(sandPool.smoothTilt * PI.toFloat() / 180f) * (w * 0.24f)
-            val tanS = tan(sandPool.slopeRad.coerceIn(-0.55f, 0.55f))
+            val coneStrength = sin(min(1f, fill * 1.4f) * PI.toFloat() * 0.85f) * 32.dp.toPx()
+            val tiltShiftX = sin(sandPool.smoothTilt * PI.toFloat() / 180f) * (w * 0.25f)
+            val tanS = tan(sandPool.slopeRad.coerceIn(-0.58f, 0.58f))
 
             fun sandY(x: Float): Float {
                 val dxCenter = x - w * 0.5f
-                val dxApex = x - (w * 0.5f + tiltShiftX * 0.65f)
-                val cone = -coneStrength * max(0f, 1f - abs(dxApex) / (w * 0.62f))
-                return (baseY + dxCenter * tanS + cone + coneStrength * 0.38f).coerceAtMost(h - 1f)
+                val dxApex = x - (w * 0.5f + tiltShiftX * 0.68f)
+                val cone = -coneStrength * max(0f, 1f - abs(dxApex) / (w * 0.60f))
+                // Subtle multi-frequency granular roughness so the dune edge never looks silky.
+                val rough = (sin(x * 0.19f) * 1.35f + cos(x * 0.43f) * 0.85f + sin(x * 0.91f) * 0.55f).dp.toPx()
+                return (baseY + dxCenter * tanS + cone + coneStrength * 0.38f + rough).coerceAtMost(h - 1f)
             }
 
-            // 1) Falling sand stream + tumbling grains
+            // 1) Scattered falling grain stream (no solid smooth line)
             if (isRunning && fill < 0.995f) {
-                val landX = w * 0.5f + tiltShiftX * 0.62f
+                val landX = w * 0.5f + tiltShiftX * 0.64f
                 val landY = sandY(landX).coerceIn(6f, h - 2f)
-
-                drawLine(
-                    brush = Brush.verticalGradient(
-                        0f to sandStream.copy(alpha = 0.62f * alphaScale),
-                        1f to sandMid.copy(alpha = 0.58f * alphaScale),
-                        startY = 2f,
-                        endY = landY
-                    ),
-                    start = Offset(w * 0.5f, 2f),
-                    end = Offset(landX, landY),
-                    strokeWidth = 2.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
 
                 for (i in sandPool.gy.indices) {
                     val u = sandPool.gy[i]
-                    val gx = w * 0.5f + (landX - w * 0.5f) * u + sandPool.gxOff[i].dp.toPx() * (0.4f + u * 0.9f)
+                    val spread = (0.35f + u * u * 1.35f)
+                    val gx = w * 0.5f + (landX - w * 0.5f) * u + sandPool.gxOff[i].dp.toPx() * spread
                     val gy = u * landY
-                    drawCircle(
-                        color = (if (sandPool.gBright[i]) sandTop else sandMid).copy(alpha = 0.85f * alphaScale),
-                        radius = sandPool.gr[i].dp.toPx() * 0.55f,
-                        center = Offset(gx, gy)
+                    val grainColor = when {
+                        sandPool.gShade[i] > 0.66f -> sandLightGrain
+                        sandPool.gShade[i] > 0.28f -> sandMid
+                        else -> sandDarkGrain
+                    }
+                    val gSize = sandPool.gr[i].dp.toPx() * 0.68f
+                    drawRect(
+                        color = grainColor.copy(alpha = 0.88f * alphaScale),
+                        topLeft = Offset(gx - gSize * 0.5f, gy - gSize * 0.5f),
+                        size = Size(gSize, gSize)
                     )
                 }
             }
 
-            val stepPx = max(8f, w / 44f)
+            val stepPx = max(5f, w / 68f)
 
-            // 2) Back dune ridge for subtle layered depth
+            // 2) Darker recessed back dune ridge for granular depth
             backWavePath.reset()
             backWavePath.moveTo(0f, h)
             var bx = 0f
             while (bx <= w + stepPx) {
                 val px = min(bx, w)
-                val py = min(h, sandY(px) - 5.dp.toPx() + sin(px * 0.012f) * 2.dp.toPx())
+                val py = min(h, sandY(px) - 4.5.dp.toPx() + sin(px * 0.11f) * 1.8.dp.toPx())
                 backWavePath.lineTo(px, py)
                 bx += stepPx
             }
@@ -529,25 +551,16 @@ fun ContainerProgressFill(
             backWavePath.close()
             drawPath(
                 path = backWavePath,
-                color = sandTop.copy(alpha = (if (isRunning) 0.25f else 0.16f) * alphaScale)
+                color = sandBot.copy(alpha = (if (isRunning) 0.44f else 0.30f) * alphaScale)
             )
 
-            // 3) Main sand cone body + mineral specks
+            // 3) Main textured sand dune body
             wavePath.reset()
-            crestPath.reset()
             wavePath.moveTo(0f, h)
             var x = 0f
-            var first = true
             while (x <= w + stepPx) {
                 val px = min(x, w)
-                val py = sandY(px)
-                wavePath.lineTo(px, py)
-                if (first) {
-                    crestPath.moveTo(px, py)
-                    first = false
-                } else {
-                    crestPath.lineTo(px, py)
-                }
+                wavePath.lineTo(px, sandY(px))
                 x += stepPx
             }
             wavePath.lineTo(w, h)
@@ -556,41 +569,55 @@ fun ContainerProgressFill(
             drawPath(
                 path = wavePath,
                 brush = Brush.verticalGradient(
-                    0.0f to sandTop.copy(alpha = (if (isRunning) 0.86f else 0.62f) * alphaScale),
-                    0.26f to sandMid.copy(alpha = (if (isRunning) 0.84f else 0.60f) * alphaScale),
-                    1.0f to sandBot.copy(alpha = (if (isRunning) 0.90f else 0.65f) * alphaScale),
+                    0.0f to sandTop.copy(alpha = (if (isRunning) 0.72f else 0.50f) * alphaScale),
+                    0.24f to sandMid.copy(alpha = (if (isRunning) 0.84f else 0.58f) * alphaScale),
+                    1.0f to sandBot.copy(alpha = (if (isRunning) 0.92f else 0.66f) * alphaScale),
                     startY = max(0f, baseY - coneStrength),
                     endY = h
                 )
             )
 
+            // 4) Dense discrete square/grit mineral grains clipped inside mound (tactile real sand!)
             clipPath(wavePath) {
                 for (i in sandPool.su.indices) {
                     val sx = sandPool.su[i] * w
-                    val sy = max(0f, sandY(sx)) + sandPool.sv[i] * h * 0.85f
-                    if (sy < h - 2f) {
-                        val speckColor = if (sandPool.su[i] > 0.5f) {
-                            Color(0xFFFFFAE6)
-                        } else {
-                            Color(0xFF3C240A)
+                    val surfaceAtX = max(0f, sandY(sx))
+                    val depthRange = max(8f, h - surfaceAtX)
+                    val sy = surfaceAtX + sandPool.sv[i] * depthRange
+                    if (sy < h - 1f) {
+                        val grainColor = when {
+                            sandPool.sShade[i] > 0.72f -> sandLightGrain
+                            sandPool.sShade[i] > 0.36f -> sandMid
+                            else -> sandDarkGrain
                         }
-                        drawCircle(
-                            color = speckColor.copy(alpha = sandPool.sa[i] * alphaScale),
-                            radius = sandPool.sr[i].dp.toPx() * 0.60f,
-                            center = Offset(sx, sy)
+                        val gPx = sandPool.sr[i].dp.toPx() * 0.82f
+                        drawRect(
+                            color = grainColor.copy(alpha = sandPool.sa[i] * alphaScale),
+                            topLeft = Offset(sx - gPx * 0.5f, sy - gPx * 0.5f),
+                            size = Size(gPx, gPx)
                         )
                     }
                 }
             }
 
-            // 4) Soft sunlit top crest highlight
-            drawPath(
-                path = crestPath,
-                color = sandStream.copy(alpha = (if (isRunning) 0.62f else 0.30f) * alphaScale),
-                style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
-            )
+            // 5) Loose crest & avalanche grains rolling down the tilted slope
+            val apexX = w * 0.5f + tiltShiftX * 0.65f
+            val slideDir = if (sandPool.smoothTilt >= 0f) -1f else 1f
+            for (i in sandPool.avU.indices) {
+                val u = sandPool.avU[i]
+                val side = if (abs(sandPool.smoothTilt) > 6f) slideDir else if (i % 2 == 0) 1f else -1f
+                val gx = (apexX + side * u * (w * 0.52f)).coerceIn(2f, w - 2f)
+                val bounce = (sin(u * 22f + sandPool.timeSec * 8f) * 1.4f).coerceAtLeast(0f).dp.toPx()
+                val gy = (sandY(gx) - 1.dp.toPx() - bounce).coerceIn(2f, h - 2f)
+                val gPx = sandPool.avSize[i].dp.toPx() * 0.85f
+                drawRect(
+                    color = (if (i % 3 == 0) sandLightGrain else sandTop).copy(alpha = (1f - u * 0.45f) * 0.82f * alphaScale),
+                    topLeft = Offset(gx - gPx * 0.5f, gy - gPx * 0.5f),
+                    size = Size(gPx, gPx)
+                )
+            }
 
-            // 5) Tiny inlet nozzle lip at top center
+            // 6) Tiny inlet nozzle lip at top center
             val nozzleW = 28.dp.toPx()
             val nozzleH = 3.5.dp.toPx()
             drawRoundRect(

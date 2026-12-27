@@ -217,7 +217,132 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         syncAmbientAudio()
         syncAutoThemeCycle()
         observeOverlayActions()
+        restoreActiveCountdownsIfAny()
         restorePendingSnoozeIfAny()
+    }
+
+    private fun restoreActiveCountdownsIfAny() {
+        val nowEpoch = System.currentTimeMillis()
+        val nowElapsed = SystemClock.elapsedRealtime()
+
+        // Restore Timer session if running or paused
+        repo.loadActiveTimerSession()?.let { saved ->
+            val matchedPreset = _uiState.value.timer.presets.firstOrNull { it.id == saved.presetId }
+                ?: _uiState.value.timer.selectedPreset
+            when (saved.runState) {
+                TimerRunState.RUNNING.name -> {
+                    val leftMs = saved.endEpochMs - nowEpoch
+                    if (leftMs > 1_000L) {
+                        val leftSec = ((leftMs + 999L) / 1000L).coerceAtLeast(1L)
+                        timerEndElapsedMs = nowElapsed + leftMs
+                        _uiState.update {
+                            it.copy(
+                                timer = it.timer.copy(
+                                    selectedPreset = matchedPreset,
+                                    totalSeconds = saved.totalSeconds.coerceAtLeast(leftSec),
+                                    remainingSeconds = leftSec,
+                                    runState = TimerRunState.RUNNING
+                                )
+                            )
+                        }
+                        launchTimerTicker()
+                    } else {
+                        repo.clearActiveTimerSession()
+                        _uiState.update {
+                            it.copy(
+                                timer = it.timer.copy(
+                                    selectedPreset = matchedPreset,
+                                    totalSeconds = saved.totalSeconds,
+                                    remainingSeconds = 0L,
+                                    runState = TimerRunState.FINISHED
+                                )
+                            )
+                        }
+                    }
+                }
+                TimerRunState.PAUSED.name -> {
+                    if (saved.remainingSeconds > 0L) {
+                        _uiState.update {
+                            it.copy(
+                                timer = it.timer.copy(
+                                    selectedPreset = matchedPreset,
+                                    totalSeconds = saved.totalSeconds.coerceAtLeast(saved.remainingSeconds),
+                                    remainingSeconds = saved.remainingSeconds,
+                                    runState = TimerRunState.PAUSED
+                                )
+                            )
+                        }
+                    } else {
+                        repo.clearActiveTimerSession()
+                    }
+                }
+                else -> repo.clearActiveTimerSession()
+            }
+        }
+
+        // Restore Pomodoro session if running or paused
+        repo.loadActivePomodoroSession()?.let { saved ->
+            val matchedPreset = _uiState.value.pomodoro.presets.firstOrNull { it.id == saved.presetId }
+                ?: _uiState.value.pomodoro.selectedPreset
+            val restoredPhase = runCatching {
+                PomodoroPhase.valueOf(saved.phase ?: PomodoroPhase.FOCUS.name)
+            }.getOrDefault(PomodoroPhase.FOCUS)
+            when (saved.runState) {
+                TimerRunState.RUNNING.name -> {
+                    val leftMs = saved.endEpochMs - nowEpoch
+                    if (leftMs > 1_000L) {
+                        val leftSec = ((leftMs + 999L) / 1000L).coerceAtLeast(1L)
+                        pomodoroEndElapsedMs = nowElapsed + leftMs
+                        _uiState.update {
+                            it.copy(
+                                pomodoro = it.pomodoro.copy(
+                                    selectedPreset = matchedPreset,
+                                    phase = restoredPhase,
+                                    cycleIndex = saved.cycleIndex.coerceAtLeast(1),
+                                    totalSeconds = saved.totalSeconds.coerceAtLeast(leftSec),
+                                    remainingSeconds = leftSec,
+                                    runState = TimerRunState.RUNNING
+                                )
+                            )
+                        }
+                        launchPomodoroTicker()
+                    } else {
+                        repo.clearActivePomodoroSession()
+                        _uiState.update {
+                            it.copy(
+                                pomodoro = it.pomodoro.copy(
+                                    selectedPreset = matchedPreset,
+                                    phase = restoredPhase,
+                                    cycleIndex = saved.cycleIndex.coerceAtLeast(1),
+                                    totalSeconds = saved.totalSeconds,
+                                    remainingSeconds = 0L,
+                                    runState = TimerRunState.FINISHED
+                                )
+                            )
+                        }
+                    }
+                }
+                TimerRunState.PAUSED.name -> {
+                    if (saved.remainingSeconds > 0L) {
+                        _uiState.update {
+                            it.copy(
+                                pomodoro = it.pomodoro.copy(
+                                    selectedPreset = matchedPreset,
+                                    phase = restoredPhase,
+                                    cycleIndex = saved.cycleIndex.coerceAtLeast(1),
+                                    totalSeconds = saved.totalSeconds.coerceAtLeast(saved.remainingSeconds),
+                                    remainingSeconds = saved.remainingSeconds,
+                                    runState = TimerRunState.PAUSED
+                                )
+                            )
+                        }
+                    } else {
+                        repo.clearActivePomodoroSession()
+                    }
+                }
+                else -> repo.clearActivePomodoroSession()
+            }
+        }
     }
 
     private fun restorePendingSnoozeIfAny() {
@@ -655,6 +780,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun onPomodoroFinished() {
+        repo.clearActivePomodoroSession()
         AlarmScheduler.cancelCountdownWake(getApplication(), AlarmScheduler.REQ_POMODORO_WAKE)
         val state = _uiState.value
         audioEngine.stopAmbient()
@@ -998,6 +1124,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun onTimerFinished() {
+        repo.clearActiveTimerSession()
         AlarmScheduler.cancelCountdownWake(getApplication(), AlarmScheduler.REQ_TIMER_WAKE)
         val state = _uiState.value
         audioEngine.stopAmbient()
@@ -1173,10 +1300,20 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
 
         if (pomoRunning) {
             val leftMs = (pomodoroEndElapsedMs - nowElapsed).coerceAtLeast(1_000L)
+            val endEpoch = nowEpoch + leftMs
+            repo.saveActivePomodoroSession(
+                runState = TimerRunState.RUNNING.name,
+                totalSeconds = state.pomodoro.totalSeconds,
+                remainingSeconds = state.pomodoro.remainingSeconds,
+                endEpochMs = endEpoch,
+                presetId = state.pomodoro.selectedPreset.id,
+                phase = state.pomodoro.phase.name,
+                cycleIndex = state.pomodoro.cycleIndex
+            )
             AlarmScheduler.scheduleCountdownWake(
                 context = ctx,
                 requestCode = AlarmScheduler.REQ_POMODORO_WAKE,
-                triggerAtEpochMs = nowEpoch + leftMs,
+                triggerAtEpochMs = endEpoch,
                 alertId = "wake_pomodoro",
                 label = "Pomodoro Complete!",
                 alertSource = "POMODORO",
@@ -1184,15 +1321,36 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                 vibrate = state.appearance.vibrationEnabled
             )
         } else {
+            if (state.pomodoro.runState == TimerRunState.PAUSED) {
+                repo.saveActivePomodoroSession(
+                    runState = TimerRunState.PAUSED.name,
+                    totalSeconds = state.pomodoro.totalSeconds,
+                    remainingSeconds = state.pomodoro.remainingSeconds,
+                    endEpochMs = 0L,
+                    presetId = state.pomodoro.selectedPreset.id,
+                    phase = state.pomodoro.phase.name,
+                    cycleIndex = state.pomodoro.cycleIndex
+                )
+            } else {
+                repo.clearActivePomodoroSession()
+            }
             AlarmScheduler.cancelCountdownWake(ctx, AlarmScheduler.REQ_POMODORO_WAKE)
         }
 
         if (timerRunning) {
             val leftMs = (timerEndElapsedMs - nowElapsed).coerceAtLeast(1_000L)
+            val endEpoch = nowEpoch + leftMs
+            repo.saveActiveTimerSession(
+                runState = TimerRunState.RUNNING.name,
+                totalSeconds = state.timer.totalSeconds,
+                remainingSeconds = state.timer.remainingSeconds,
+                endEpochMs = endEpoch,
+                presetId = state.timer.selectedPreset.id
+            )
             AlarmScheduler.scheduleCountdownWake(
                 context = ctx,
                 requestCode = AlarmScheduler.REQ_TIMER_WAKE,
-                triggerAtEpochMs = nowEpoch + leftMs,
+                triggerAtEpochMs = endEpoch,
                 alertId = "wake_timer",
                 label = "Time's Up!",
                 alertSource = "TIMER",
@@ -1200,6 +1358,17 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                 vibrate = state.appearance.vibrationEnabled
             )
         } else {
+            if (state.timer.runState == TimerRunState.PAUSED) {
+                repo.saveActiveTimerSession(
+                    runState = TimerRunState.PAUSED.name,
+                    totalSeconds = state.timer.totalSeconds,
+                    remainingSeconds = state.timer.remainingSeconds,
+                    endEpochMs = 0L,
+                    presetId = state.timer.selectedPreset.id
+                )
+            } else {
+                repo.clearActiveTimerSession()
+            }
             AlarmScheduler.cancelCountdownWake(ctx, AlarmScheduler.REQ_TIMER_WAKE)
         }
 
@@ -1466,11 +1635,18 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        val state = _uiState.value
+        val hasActiveBackgroundWork =
+            state.ringingSource != null ||
+                state.timer.runState == TimerRunState.RUNNING ||
+                state.pomodoro.runState == TimerRunState.RUNNING
         pomodoroJob?.cancel()
         timerJob?.cancel()
         stopwatchJob?.cancel()
         autoThemeCycleJob?.cancel()
-        alarmHelper.stopAll()
+        if (!hasActiveBackgroundWork) {
+            alarmHelper.stopAll()
+        }
         audioEngine.release()
         super.onCleared()
     }

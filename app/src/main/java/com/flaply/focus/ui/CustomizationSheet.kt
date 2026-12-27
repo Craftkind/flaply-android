@@ -341,157 +341,265 @@ fun PresetsBottomSheet(
                         onRestoreDefaults = onRestoreDefaultTimer
                     )
                 } else {
-                    // Sleek 3-column bento pill grid with hold-to-drag reordering
+                    // Split custom/named presets into roomy 2-column cards (zero truncation),
+                    // and built-in plain durations into uniform single-line 42dp pill chips.
+                    val savedPresets = remember(timerPresets) {
+                        timerPresets.filter { preset ->
+                            preset.isCustom ||
+                                preset.colorHex != null ||
+                                !preset.label.equals(
+                                    TimerFormatter.formatDurationReadable(preset.durationSeconds),
+                                    ignoreCase = true
+                                )
+                        }
+                    }
+                    val quickPresets = remember(timerPresets, savedPresets) {
+                        val savedIds = savedPresets.map { it.id }.toSet()
+                        timerPresets.filter { it.id !in savedIds }
+                    }
+
                     var draggedTimerId by remember { mutableStateOf<String?>(null) }
                     var dragX by remember { mutableFloatStateOf(0f) }
                     var dragY by remember { mutableFloatStateOf(0f) }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        timerPresets.chunked(3).forEach { rowItems ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(9.dp)
-                            ) {
-                                rowItems.forEach { preset ->
-                                    val selected = preset.id == selectedTimer.id
-                                    val isDragging = draggedTimerId == preset.id
-                                    val showRemove = editMode
-                                    val presetColor = preset.colorHex?.let { Color(it) }
-                                    val tileAccent = presetColor ?: accentColor
-                                    val readableAccent = readableAccentOnSurface(tileAccent, isLightSurface)
-                                    val readable = TimerFormatter.formatDurationReadable(preset.durationSeconds)
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .zIndex(if (isDragging) 2f else 0f)
-                                            .graphicsLayer {
-                                                translationX = if (isDragging) dragX else 0f
-                                                translationY = if (isDragging) dragY else 0f
-                                                scaleX = if (isDragging) 1.05f else 1f
-                                                scaleY = if (isDragging) 1.05f else 1f
-                                            }
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .background(
-                                                when {
-                                                    selected -> tileAccent.copy(alpha = 0.20f)
-                                                    presetColor != null -> presetColor.copy(alpha = 0.10f)
-                                                    showRemove -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.14f)
-                                                    else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-                                                }
-                                            )
-                                            .border(
-                                                width = if (selected || isDragging || showRemove) 1.5.dp else 1.dp,
-                                                color = when {
-                                                    selected || isDragging -> tileAccent
-                                                    presetColor != null -> presetColor.copy(alpha = 0.45f)
-                                                    showRemove -> MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
-                                                    else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
-                                                },
-                                                shape = RoundedCornerShape(16.dp)
-                                            )
-                                            .pointerInput(preset.id, timerPresets) {
-                                                detectDragGesturesAfterLongPress(
-                                                    onDragStart = {
-                                                        draggedTimerId = preset.id
-                                                        dragX = 0f
-                                                        dragY = 0f
-                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    },
-                                                    onDragEnd = {
-                                                        draggedTimerId = null
-                                                        dragX = 0f
-                                                        dragY = 0f
-                                                    },
-                                                    onDragCancel = {
-                                                        draggedTimerId = null
-                                                        dragX = 0f
-                                                        dragY = 0f
-                                                    },
-                                                    onDrag = { change, dragAmount ->
-                                                        change.consume()
-                                                        dragX += dragAmount.x
-                                                        dragY += dragAmount.y
-                                                        val idx = timerPresets.indexOfFirst { it.id == preset.id }
-                                                        if (idx >= 0) {
-                                                            val delta = when {
-                                                                dragX > 125f -> 1
-                                                                dragX < -125f -> -1
-                                                                dragY > 110f -> 3
-                                                                dragY < -110f -> -3
-                                                                else -> 0
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (savedPresets.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "Saved",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                savedPresets.chunked(2).forEach { rowItems ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                                    ) {
+                                        rowItems.forEach { preset ->
+                                            val selected = preset.id == selectedTimer.id
+                                            val isDragging = draggedTimerId == preset.id
+                                            val showRemove = editMode
+                                            val presetColor = preset.colorHex?.let { Color(it) }
+                                            val tileAccent = presetColor ?: accentColor
+                                            val readableAccent = readableAccentOnSurface(tileAccent, isLightSurface)
+                                            val readable = TimerFormatter.formatDurationReadable(preset.durationSeconds)
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(58.dp)
+                                                    .zIndex(if (isDragging) 2f else 0f)
+                                                    .graphicsLayer {
+                                                        translationX = if (isDragging) dragX else 0f
+                                                        translationY = if (isDragging) dragY else 0f
+                                                        scaleX = if (isDragging) 1.04f else 1f
+                                                        scaleY = if (isDragging) 1.04f else 1f
+                                                    }
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .background(
+                                                        when {
+                                                            selected -> tileAccent.copy(alpha = 0.20f)
+                                                            presetColor != null -> presetColor.copy(alpha = 0.11f)
+                                                            showRemove -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.14f)
+                                                            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+                                                        }
+                                                    )
+                                                    .border(
+                                                        width = if (selected || isDragging || showRemove) 1.5.dp else 1.dp,
+                                                        color = when {
+                                                            selected || isDragging -> tileAccent
+                                                            presetColor != null -> presetColor.copy(alpha = 0.45f)
+                                                            showRemove -> MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+                                                            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+                                                        },
+                                                        shape = RoundedCornerShape(16.dp)
+                                                    )
+                                                    .pointerInput(preset.id, timerPresets) {
+                                                        detectDragGesturesAfterLongPress(
+                                                            onDragStart = {
+                                                                draggedTimerId = preset.id
+                                                                dragX = 0f
+                                                                dragY = 0f
+                                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            },
+                                                            onDragEnd = {
+                                                                draggedTimerId = null
+                                                                dragX = 0f
+                                                                dragY = 0f
+                                                            },
+                                                            onDragCancel = {
+                                                                draggedTimerId = null
+                                                                dragX = 0f
+                                                                dragY = 0f
+                                                            },
+                                                            onDrag = { change, dragAmount ->
+                                                                change.consume()
+                                                                dragX += dragAmount.x
+                                                                dragY += dragAmount.y
+                                                                val idx = timerPresets.indexOfFirst { it.id == preset.id }
+                                                                if (idx >= 0) {
+                                                                    val delta = when {
+                                                                        dragX > 150f -> 1
+                                                                        dragX < -150f -> -1
+                                                                        dragY > 110f -> 2
+                                                                        dragY < -110f -> -2
+                                                                        else -> 0
+                                                                    }
+                                                                    val target = (idx + delta).coerceIn(0, timerPresets.lastIndex)
+                                                                    if (delta != 0 && target != idx) {
+                                                                        val mutable = timerPresets.toMutableList()
+                                                                        val moved = mutable.removeAt(idx)
+                                                                        mutable.add(target, moved)
+                                                                        if (delta == 1 || delta == -1) dragX -= delta * 150f
+                                                                        if (delta == 2 || delta == -2) dragY -= (delta / 2) * 110f
+                                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                        onReorderTimer(mutable.map { it.id })
+                                                                    }
+                                                                }
                                                             }
-                                                            val target = (idx + delta).coerceIn(0, timerPresets.lastIndex)
-                                                            if (delta != 0 && target != idx) {
-                                                                val mutable = timerPresets.toMutableList()
-                                                                val moved = mutable.removeAt(idx)
-                                                                mutable.add(target, moved)
-                                                                if (delta == 1 || delta == -1) dragX -= delta * 125f
-                                                                if (delta == 3 || delta == -3) dragY -= (delta / 3) * 110f
-                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                                onReorderTimer(mutable.map { it.id })
-                                                            }
+                                                        )
+                                                    }
+                                                    .clickable {
+                                                        if (editMode) {
+                                                            editingColorTimer = preset
+                                                        } else {
+                                                            onSelectTimer(preset)
+                                                            onDismiss()
                                                         }
                                                     }
-                                                )
-                                            }
-                                            .clickable {
-                                                if (editMode) {
-                                                    editingColorTimer = preset
-                                                } else {
-                                                    onSelectTimer(preset)
-                                                    onDismiss()
-                                                }
-                                            }
-                                            .padding(
-                                                start = 10.dp,
-                                                end = if (showRemove) 28.dp else 10.dp,
-                                                top = 12.dp,
-                                                bottom = 12.dp
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                    .padding(
+                                                        start = 12.dp,
+                                                        end = if (showRemove) 28.dp else 10.dp
+                                                    ),
+                                                contentAlignment = Alignment.CenterStart
                                             ) {
-                                                if (presetColor != null || editMode) {
-                                                    PresetColorDot(
-                                                        color = presetColor,
-                                                        fallbackColor = accentColor,
-                                                        sizeDp = 8
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    if (presetColor != null || editMode) {
+                                                        PresetColorDot(
+                                                            color = presetColor,
+                                                            fallbackColor = accentColor,
+                                                            sizeDp = 8
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = preset.label,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 13.5.sp,
+                                                        color = if (selected) readableAccent else MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
                                                     )
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .background(
+                                                                if (selected) tileAccent.copy(alpha = 0.22f)
+                                                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                                                            )
+                                                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = readable,
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = if (selected) readableAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1
+                                                        )
+                                                    }
                                                 }
-                                                Text(
-                                                    text = preset.label,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 14.sp,
-                                                    color = if (selected) readableAccent else MaterialTheme.colorScheme.onSurface,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                            if (!preset.label.equals(readable, ignoreCase = true)) {
-                                                Text(
-                                                    text = readable,
-                                                    fontSize = 11.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1
+                                                PresetRemoveBadge(
+                                                    visible = showRemove,
+                                                    onClick = { pendingDeleteTimer = preset },
+                                                    modifier = Modifier.align(Alignment.TopEnd)
                                                 )
                                             }
                                         }
-                                        PresetRemoveBadge(
-                                            visible = showRemove,
-                                            onClick = { pendingDeleteTimer = preset },
-                                            modifier = Modifier.align(Alignment.TopEnd)
-                                        )
+                                        repeat(2 - rowItems.size) {
+                                            Spacer(Modifier.weight(1f))
+                                        }
                                     }
                                 }
-                                repeat(3 - rowItems.size) {
-                                    Spacer(Modifier.weight(1f))
+                            }
+                        }
+
+                        if (quickPresets.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (savedPresets.isNotEmpty()) {
+                                    Text(
+                                        text = "Quick Durations",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                quickPresets.chunked(3).forEach { rowItems ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        rowItems.forEach { preset ->
+                                            val selected = preset.id == selectedTimer.id
+                                            val showRemove = editMode
+                                            val readable = TimerFormatter.formatDurationReadable(preset.durationSeconds)
+                                            val readableAccent = readableAccentOnSurface(accentColor, isLightSurface)
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(42.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(
+                                                        when {
+                                                            selected -> accentColor.copy(alpha = 0.20f)
+                                                            showRemove -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.14f)
+                                                            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+                                                        }
+                                                    )
+                                                    .border(
+                                                        width = if (selected || showRemove) 1.5.dp else 1.dp,
+                                                        color = when {
+                                                            selected -> accentColor
+                                                            showRemove -> MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+                                                            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+                                                        },
+                                                        shape = RoundedCornerShape(14.dp)
+                                                    )
+                                                    .clickable {
+                                                        if (editMode) {
+                                                            editingColorTimer = preset
+                                                        } else {
+                                                            onSelectTimer(preset)
+                                                            onDismiss()
+                                                        }
+                                                    }
+                                                    .padding(
+                                                        start = 8.dp,
+                                                        end = if (showRemove) 26.dp else 8.dp
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = readable,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 13.5.sp,
+                                                    color = if (selected) readableAccent else MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1
+                                                )
+                                                PresetRemoveBadge(
+                                                    visible = showRemove,
+                                                    onClick = { pendingDeleteTimer = preset },
+                                                    modifier = Modifier.align(Alignment.TopEnd)
+                                                )
+                                            }
+                                        }
+                                        repeat(3 - rowItems.size) {
+                                            Spacer(Modifier.weight(1f))
+                                        }
+                                    }
                                 }
                             }
                         }

@@ -61,13 +61,16 @@ class TimerOverlayService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureChannels()
+        var keepSticky = false
         when (intent?.action) {
             ACTION_KEEP_ALIVE -> {
+                keepSticky = true
                 val title = intent.getStringExtra(EXTRA_TITLE) ?: "Flaply running"
                 val subtitle = intent.getStringExtra(EXTRA_SUBTITLE) ?: "Tap to return"
                 startAsForeground(RUNNING_NOTIFICATION_ID, buildRunningNotification(title, subtitle))
             }
             ACTION_SHOW_ALERT -> {
+                keepSticky = true
                 val title = intent.getStringExtra(EXTRA_TITLE) ?: "Time's Up!"
                 val accent = intent.getIntExtra(EXTRA_ACCENT_COLOR, 0xFF5EC8FF.toInt())
                 val source = intent.getStringExtra(AlarmScheduler.EXTRA_ALERT_SOURCE) ?: "TIMER"
@@ -79,6 +82,7 @@ class TimerOverlayService : Service() {
                 presentAlert(alertId, title, source, soundUri, vibrate, accent)
             }
             ACTION_TRIGGER_ALARM -> {
+                keepSticky = true
                 val alarmId = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_ID) ?: "alarm"
                 val title = intent.getStringExtra(EXTRA_TITLE) ?: "Alarm"
                 val soundUri = intent.getStringExtra(AlarmScheduler.EXTRA_SOUND_URI)
@@ -111,7 +115,7 @@ class TimerOverlayService : Service() {
                 stopSelfSafe()
             }
         }
-        return START_NOT_STICKY
+        return if (keepSticky) START_STICKY else START_NOT_STICKY
     }
 
     private fun presentAlert(
@@ -147,17 +151,26 @@ class TimerOverlayService : Service() {
                 launchLockScreenFallback(alertId, title, source, soundUri, vibrate, fullScreenPending)
             }
         } else if (showOverlayOnly) {
-            // Keep the foreground service alive silently in the shade — no second heads-up popup
-            // colliding with our bottom split-flap thumb sheet.
+            // Keep foreground alive with a minimal silent running notification (no CATEGORY_ALARM)
+            // so no second heads-up banner collides with the thumb-area swipe-up sheet.
             cancelAlertNotification()
-            val quietNotification = buildAlertNotification(
-                title = title,
-                source = source,
-                fullScreenIntent = fullScreenPending,
-                highPriority = false
-            )
-            startAsForeground(RUNNING_NOTIFICATION_ID, quietNotification)
-            showSplitFlapBottomSheet(title = title, source = source, accentColor = accent)
+            val quietSubtitle = when (source) {
+                "POMODORO" -> "Pomodoro finished"
+                "TIMER" -> "Timer finished"
+                else -> "Alarm ringing"
+            }
+            startAsForeground(RUNNING_NOTIFICATION_ID, buildRunningNotification(title, quietSubtitle))
+            val added = showSplitFlapBottomSheet(title = title, source = source, accentColor = accent)
+            if (!added) {
+                // OEM blocked background overlay addView — fall back cleanly to heads-up alert.
+                val alertNotification = buildAlertNotification(
+                    title = title,
+                    source = source,
+                    fullScreenIntent = fullScreenPending,
+                    highPriority = true
+                )
+                startAsForeground(ALERT_NOTIFICATION_ID, alertNotification)
+            }
         } else if (!OverlayAlertBridge.isAppVisible) {
             // Overlay permission not granted: fall back to system heads-up notification.
             val alertNotification = buildAlertNotification(
@@ -170,13 +183,12 @@ class TimerOverlayService : Service() {
         } else {
             // Flaply is visibly open: stay silent in the shade.
             cancelAlertNotification()
-            val quietNotification = buildAlertNotification(
-                title = title,
-                source = source,
-                fullScreenIntent = fullScreenPending,
-                highPriority = false
-            )
-            startAsForeground(RUNNING_NOTIFICATION_ID, quietNotification)
+            val quietSubtitle = when (source) {
+                "POMODORO" -> "Pomodoro finished"
+                "TIMER" -> "Timer finished"
+                else -> "Alarm ringing"
+            }
+            startAsForeground(RUNNING_NOTIFICATION_ID, buildRunningNotification(title, quietSubtitle))
         }
     }
 
@@ -327,9 +339,9 @@ class TimerOverlayService : Service() {
      * a crisp horizontal hinge seam separating the display half from the +5m/+10m action tray,
      * and silky upward swipe-to-stop physics.
      */
-    private fun showSplitFlapBottomSheet(title: String, source: String, accentColor: Int) {
+    private fun showSplitFlapBottomSheet(title: String, source: String, accentColor: Int): Boolean {
         removeFloatingOverlay()
-        val wm = getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
+        val wm = getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return false
         windowManager = wm
 
         val outfitBold = runCatching { ResourcesCompat.getFont(this, R.font.outfit_extrabold) }
@@ -709,7 +721,7 @@ class TimerOverlayService : Service() {
         root.scaleX = 0.96f
         root.scaleY = 0.96f
 
-        runCatching {
+        return runCatching {
             wm.addView(root, params)
             overlayView = root
             root.animate()
@@ -720,7 +732,8 @@ class TimerOverlayService : Service() {
                 .setDuration(270L)
                 .setInterpolator(OvershootInterpolator(0.70f))
                 .start()
-        }
+            true
+        }.getOrDefault(false)
     }
 
     private fun triggerTickHaptic() {

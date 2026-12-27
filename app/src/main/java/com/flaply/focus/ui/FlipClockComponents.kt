@@ -115,17 +115,21 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private val TopHalfShape = GenericShape { size, _ ->
-    addRect(Rect(0f, 0f, size.width, size.height * 0.5f))
+    // Snap midline to a whole pixel with a tiny overlap hidden under the hinge seam.
+    val mid = floor(size.height * 0.5f)
+    addRect(Rect(0f, 0f, size.width, mid + 0.75f))
 }
 
 private val BottomHalfShape = GenericShape { size, _ ->
-    addRect(Rect(0f, size.height * 0.5f, size.width, size.height))
+    val mid = floor(size.height * 0.5f)
+    addRect(Rect(0f, mid, size.width, size.height))
 }
 
 // R2 flap motion: gravity fall for the top half, cushioned settle for the bottom half.
@@ -521,10 +525,15 @@ fun FlipClockBoard(
         label = "oledStepShift"
     )
 
-    // R2: 600ms full flip (300ms gravity fall + 300ms cushioned settle).
-    // Fast catch-up ticks keep the shorter 300ms so the display can keep pace.
-    val leftFlipMs = 600
-    val rightFlipMs = if (isFastTicking) 300 else 600
+    // Snappy hardware timings: Brutalist gets a crisp shutter snap, others get weighted 400ms / 280ms ticks.
+    val leftFlipMs = if (appearance.visualStyle == ClockVisualStyle.BRUTALIST) 240 else 400
+    val rightFlipMs = if (appearance.visualStyle == ClockVisualStyle.BRUTALIST) {
+        210
+    } else if (isFastTicking) {
+        280
+    } else {
+        400
+    }
     val resolvedFontFamily = appearance.fontStyle.toFontFamily()
 
     BoxWithConstraints(
@@ -697,7 +706,6 @@ fun FlipCard(
     var previousValue by remember { mutableStateOf(value) }
     var targetValue by remember { mutableStateOf(value) }
     val flipAnim = remember { Animatable(1f) }
-    val eInkRefresh = remember { Animatable(0f) }
 
     // Dual-channel Apple AirDrop-style luminous wave + elastic 3D spring physics
     val pulseA = remember { Animatable(0f) }
@@ -757,16 +765,13 @@ fun FlipCard(
 
     LaunchedEffect(value) {
         if (value != targetValue) {
-            previousValue = targetValue
+            val from = targetValue
+            // Reset progress to 0f BEFORE swapping digits so no frame ever flashes the new
+            // digit at rotationX = 0 / alpha = 1 before the flip begins.
+            flipAnim.snapTo(0f)
+            previousValue = from
             targetValue = value
             onFlipStarted()
-            if (visualStyle == ClockVisualStyle.E_INK) {
-                launch {
-                    eInkRefresh.snapTo(0.22f)
-                    eInkRefresh.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
-                }
-            }
-            flipAnim.snapTo(0f)
             flipAnim.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(durationMillis = flipDurationMs, easing = LinearEasing)
@@ -806,8 +811,9 @@ fun FlipCard(
     )
     val isContainerProgress = ringProgress != null &&
         (progressStyle == TimerProgressStyle.LIQUID || progressStyle == TimerProgressStyle.SAND)
+    val isLiquidGlass = visualStyle == ClockVisualStyle.LIQUID_GLASS
     val progressTiltState = rememberGravityTiltDegrees(
-        enabled = isContainerProgress && progressGyroEnabled
+        enabled = (isContainerProgress && progressGyroEnabled) || isLiquidGlass
     )
     val labelsAlphaState = animateFloatAsState(
         targetValue = if (showLabels) 1f else 0f,
@@ -828,50 +834,51 @@ fun FlipCard(
                 cardColor.copy(alpha = (cardColor.alpha * 0.36f).coerceIn(0.18f, 0.40f))
             }
         }
+        ClockVisualStyle.LIQUID_GLASS -> {
+            if (isLightThemeBg) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.06f)
+        }
         ClockVisualStyle.BRUTALIST -> cardColor
-        ClockVisualStyle.E_INK -> Color(0xFFEFECE2)
-        ClockVisualStyle.NIXIE_GLOW -> Color(0xFF070403)
         ClockVisualStyle.AIRY_MINIMAL -> Color.Transparent
+        ClockVisualStyle.HERITAGE_IVORY -> Color(0xFFF3E9D6)
     }
     val effDigitColor = when (visualStyle) {
-        ClockVisualStyle.E_INK -> Color(0xFF141416)
-        ClockVisualStyle.NIXIE_GLOW -> Color(0xFFFFB266)
+        ClockVisualStyle.HERITAGE_IVORY -> Color(0xFF211B16)
         else -> digitColor
     }
     val effCornerTextColor = when (visualStyle) {
-        ClockVisualStyle.E_INK -> Color(0xFF141416).copy(alpha = 0.76f)
-        ClockVisualStyle.NIXIE_GLOW -> Color(0xFFFFA566).copy(alpha = 0.88f)
+        ClockVisualStyle.HERITAGE_IVORY -> Color(0xFF211B16).copy(alpha = 0.72f)
         else -> cornerTextColor
     }
     val effFontFamily = if (visualStyle == ClockVisualStyle.BRUTALIST) JetBrainsMonoFontFamily else fontFamily
     val effCornerRadius = when (visualStyle) {
         ClockVisualStyle.BRUTALIST -> 2.dp
-        ClockVisualStyle.E_INK -> 12.dp
         ClockVisualStyle.FROSTED_GLASS -> 28.dp
-        ClockVisualStyle.NIXIE_GLOW -> 30.dp
+        ClockVisualStyle.LIQUID_GLASS -> 32.dp
         ClockVisualStyle.SPLIT_FLAP -> 20.dp
         ClockVisualStyle.AIRY_MINIMAL -> 22.dp
+        ClockVisualStyle.HERITAGE_IVORY -> 20.dp
     }
     val effShowCrease = when (visualStyle) {
         ClockVisualStyle.SPLIT_FLAP -> showFlipCrease
-        ClockVisualStyle.BRUTALIST -> true
+        ClockVisualStyle.BRUTALIST, ClockVisualStyle.HERITAGE_IVORY -> true
         else -> false
     }
     val digitShadow = remember(visualStyle, isLightThemeBg) {
         when (visualStyle) {
-            ClockVisualStyle.NIXIE_GLOW -> Shadow(
-                color = Color(0xFFFF5A10).copy(alpha = 0.95f),
-                blurRadius = 46f
+            ClockVisualStyle.AIRY_MINIMAL, ClockVisualStyle.LIQUID_GLASS -> Shadow(
+                color = if (isLightThemeBg) Color.Black.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.44f),
+                blurRadius = 24f
             )
-            ClockVisualStyle.AIRY_MINIMAL -> Shadow(
-                color = if (isLightThemeBg) Color.Black.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.48f),
-                blurRadius = 26f
+            ClockVisualStyle.FROSTED_GLASS -> Shadow(
+                color = Color.Black.copy(alpha = 0.28f),
+                blurRadius = 16f
             )
             else -> null
         }
     }
 
     val isTranslucentStyle = visualStyle == ClockVisualStyle.FROSTED_GLASS ||
+        visualStyle == ClockVisualStyle.LIQUID_GLASS ||
         visualStyle == ClockVisualStyle.AIRY_MINIMAL
     val isOpaqueCardPanel = !isTranslucentStyle && effCardColor.alpha >= 0.98f
     val cardShape = RoundedCornerShape(effCornerRadius)
@@ -889,23 +896,24 @@ fun FlipCard(
             ),
             shape = cardShape
         )
+        visualStyle == ClockVisualStyle.LIQUID_GLASS -> Modifier.border(
+            width = 1.5.dp,
+            brush = Brush.linearGradient(
+                0.0f to Color.White.copy(alpha = 0.86f),
+                0.32f to Color(0xFF80EAFF).copy(alpha = 0.56f),
+                0.68f to Color(0xFFFFCA82).copy(alpha = 0.48f),
+                1.0f to Color.White.copy(alpha = 0.32f)
+            ),
+            shape = cardShape
+        )
         visualStyle == ClockVisualStyle.BRUTALIST -> Modifier.border(
             width = 2.5.dp,
             color = effDigitColor.copy(alpha = 0.90f),
             shape = cardShape
         )
-        visualStyle == ClockVisualStyle.E_INK -> Modifier.border(
-            width = 3.5.dp,
-            color = Color(0xFF26262A),
-            shape = cardShape
-        )
-        visualStyle == ClockVisualStyle.NIXIE_GLOW -> Modifier.border(
-            width = 1.5.dp,
-            brush = Brush.verticalGradient(
-                0.0f to Color(0xFFFFA566).copy(alpha = 0.50f),
-                0.65f to Color(0xFF6B3219).copy(alpha = 0.40f),
-                1.0f to Color(0xFF3A180B).copy(alpha = 0.72f)
-            ),
+        visualStyle == ClockVisualStyle.HERITAGE_IVORY -> Modifier.border(
+            width = 2.5.dp,
+            color = Color(0xFF2B2017),
             shape = cardShape
         )
         visualStyle == ClockVisualStyle.SPLIT_FLAP -> Modifier.border(
@@ -956,21 +964,21 @@ fun FlipCard(
                 cornerRadius = CornerRadius(cr, cr)
             )
         }
-        ClockVisualStyle.FROSTED_GLASS -> Modifier.drawBehind {
+        ClockVisualStyle.FROSTED_GLASS, ClockVisualStyle.LIQUID_GLASS -> Modifier.drawBehind {
             val cr = (effCornerRadius + 5.dp).toPx()
             val expand = 5.dp.toPx()
             drawRoundRect(
-                color = Color.Black.copy(alpha = if (isLightThemeBg) 0.12f else 0.40f),
+                color = Color.Black.copy(alpha = if (isLightThemeBg) 0.12f else 0.36f),
                 topLeft = Offset(-expand * 0.5f, expand * 0.55f),
                 size = Size(size.width + expand, size.height + expand),
                 cornerRadius = CornerRadius(cr, cr)
             )
         }
-        ClockVisualStyle.SPLIT_FLAP -> Modifier.drawBehind {
+        ClockVisualStyle.SPLIT_FLAP, ClockVisualStyle.HERITAGE_IVORY -> Modifier.drawBehind {
             val cr = (effCornerRadius + 3.dp).toPx()
             val expand = 3.dp.toPx()
             drawRoundRect(
-                color = Color.Black.copy(alpha = 0.35f),
+                color = Color.Black.copy(alpha = 0.38f),
                 topLeft = Offset(-expand * 0.4f, expand * 0.6f),
                 size = Size(size.width + expand * 0.8f, size.height + expand * 0.8f),
                 cornerRadius = CornerRadius(cr, cr)
@@ -979,7 +987,6 @@ fun FlipCard(
         else -> Modifier
     }
 
-    val localDensity = LocalDensity.current
     val backdrop = LocalClockBackdrop.current
     val cardWindowPos = remember { mutableStateOf(Offset.Zero) }
 
@@ -999,6 +1006,12 @@ fun FlipCard(
     ) {
         val density = LocalDensity.current
         val minDimPx = with(density) { min(maxWidth.toPx(), maxHeight.toPx()) }
+        val cardWpx = with(density) { maxWidth.toPx() }
+        val cardHpx = with(density) { maxHeight.toPx() }
+        val cornerPx = with(density) { effCornerRadius.toPx() }
+        val bezelPx = with(density) { 46.dp.toPx() }
+        val refractPx = with(density) { 20.dp.toPx() }
+        val chromaPx = with(density) { 2.8.dp.toPx() }
         val digitSp = with(density) { (minDimPx * 0.60f).toSp() }
         val cornerSp = with(density) { (minDimPx * 0.065f).coerceIn(12.dp.toPx(), 20.dp.toPx()).toSp() }
         val hintSp = with(density) { (minDimPx * 0.048f).coerceIn(10.dp.toPx(), 13.dp.toPx()).toSp() }
@@ -1021,31 +1034,24 @@ fun FlipCard(
             )
         }
 
-        val isNixie = visualStyle == ClockVisualStyle.NIXIE_GLOW
-        val ghostDigits = remember(targetValue.length) {
-            "8".repeat(targetValue.length.coerceAtLeast(1))
-        }
-        val ghostStyle = remember(digitSp, effFontFamily) {
-            TextStyle(
-                fontSize = digitSp,
-                fontWeight = FontWeight.Black,
-                fontFamily = effFontFamily,
-                fontFeatureSettings = "tnum",
-                textAlign = TextAlign.Center,
-                letterSpacing = (-2).sp,
-                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                lineHeightStyle = LineHeightStyle(
-                    alignment = LineHeightStyle.Alignment.Center,
-                    trim = LineHeightStyle.Trim.Both
-                )
-            )
-        }
-
-        // Single-pass backdrop behind digit halves so translucent cards never double-alpha during flips
-        if (visualStyle == ClockVisualStyle.FROSTED_GLASS) {
+        // Single-pass backdrop behind digit halves so translucent cards never double-alpha during flips.
+        // Liquid Glass applies true AGSL light-bending refraction (API 33+) on the live backdrop.
+        if (visualStyle == ClockVisualStyle.FROSTED_GLASS || visualStyle == ClockVisualStyle.LIQUID_GLASS) {
             if (backdrop != null && backdrop.rootSize.width > 0 && backdrop.rootSize.height > 0) {
-                val blurMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    Modifier.blur(32.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                val effectMod = if (visualStyle == ClockVisualStyle.LIQUID_GLASS) {
+                    Modifier.liquidGlassBackdropEffect(
+                        cardOriginX = cardWindowPos.value.x,
+                        cardOriginY = cardWindowPos.value.y,
+                        cardWidth = cardWpx,
+                        cardHeight = cardHpx,
+                        cornerRadiusPx = cornerPx,
+                        bezelWidthPx = bezelPx,
+                        refractStrengthPx = refractPx,
+                        chromaOffsetPx = chromaPx,
+                        tiltDeg = progressTiltState.value
+                    )
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Modifier.blur(26.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
                 } else {
                     Modifier
                 }
@@ -1055,7 +1061,7 @@ fun FlipCard(
                             backdrop = backdrop,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .then(blurMod)
+                                .then(effectMod)
                         )
                     },
                     modifier = Modifier
@@ -1076,16 +1082,18 @@ fun FlipCard(
                     }
                 }
             }
-            // Frosted acrylic core tint + fallback satin depth
+            // Subtle optical core tint (much clearer center for Liquid Glass than Frosted Glass)
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawRect(effCardColor)
-                drawRect(
-                    brush = Brush.linearGradient(
-                        0.0f to Color.White.copy(alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.12f else 0.18f),
-                        0.5f to Color.Transparent,
-                        1.0f to Color.Black.copy(alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.08f else 0.14f)
+                if (visualStyle == ClockVisualStyle.FROSTED_GLASS) {
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            0.0f to Color.White.copy(alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.12f else 0.18f),
+                            0.5f to Color.Transparent,
+                            1.0f to Color.Black.copy(alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.08f else 0.14f)
+                        )
                     )
-                )
+                }
             }
         } else if (effCardColor.alpha > 0f) {
             Box(
@@ -1137,39 +1145,17 @@ fun FlipCard(
                         val p = flipAnim.value.coerceIn(0f, 1f)
                         val eased = AirySlideEasing.transform(p)
                         translationY = size.height * 0.10f * (1f - eased)
+                        val s = 0.96f + 0.04f * eased
+                        scaleX = s
+                        scaleY = s
                         alpha = eased
                     }
             )
-        } else if (visualStyle == ClockVisualStyle.E_INK) {
-            FlipHalfPanel(
-                text = previousValue,
-                cardColor = Color.Transparent,
-                digitColor = effDigitColor,
-                textStyle = digitStyle,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val p = flipAnim.value.coerceIn(0f, 1f)
-                        alpha = if (p >= 1f) 0f else (1f - (p / 0.36f)).coerceIn(0f, 1f)
-                    }
-            )
-            FlipHalfPanel(
-                text = targetValue,
-                cardColor = Color.Transparent,
-                digitColor = effDigitColor,
-                textStyle = digitStyle,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val p = flipAnim.value.coerceIn(0f, 1f)
-                        alpha = ((p - 0.22f) / 0.78f).coerceIn(0f, 1f)
-                    }
-            )
         } else {
-            // Stable 4-layer two-stage gravity split-flap (zero end-of-flip tree swaps, zero double-alpha):
-            // Stage 1 (0..0.50): top flap accelerates into center hinge (0° -> -90°) casting continuous shadow
-            // Stage 2 (0.50..1.0): bottom flap drops (90° -> 0°) with cushioned mechanical settle
+            // Unified ghost-free 4-layer split-flap for Split-Flap, Glass, Liquid Glass, Brutalist, and Ivory.
+            // Handover happens cleanly right around edge-on 90° so translucent glass never shows muddy double digits.
             val maxCastShadow = if (isOpaqueCardPanel) 0.28f else 0.14f
+            val isBrutalist = visualStyle == ClockVisualStyle.BRUTALIST
 
             // Panel 1: Exposed static top half (targetValue)
             FlipHalfPanel(
@@ -1177,16 +1163,16 @@ fun FlipCard(
                 cardColor = panelCardColor,
                 digitColor = effDigitColor,
                 textStyle = digitStyle,
-                ghostText = if (isNixie) ghostDigits else null,
-                ghostStyle = if (isNixie) ghostStyle else null,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
                         clip = true
                         shape = TopHalfShape
-                        if (!isOpaqueCardPanel) {
-                            val uTop = (flipAnim.value / SPLIT_FLAP_MIDPOINT).coerceIn(0f, 1f)
-                            alpha = TopFlapGravityEasing.transform(uTop)
+                        val p = flipAnim.value.coerceIn(0f, 1f)
+                        alpha = if (isOpaqueCardPanel) {
+                            1f
+                        } else {
+                            ((p - 0.36f) / 0.14f).coerceIn(0f, 1f)
                         }
                     }
             )
@@ -1197,18 +1183,18 @@ fun FlipCard(
                 cardColor = panelCardColor,
                 digitColor = effDigitColor,
                 textStyle = digitStyle,
-                ghostText = if (isNixie) ghostDigits else null,
-                ghostStyle = if (isNixie) ghostStyle else null,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
                         clip = true
                         shape = BottomHalfShape
                         val p = flipAnim.value.coerceIn(0f, 1f)
-                        val uBot = ((p - SPLIT_FLAP_MIDPOINT) / (1f - SPLIT_FLAP_MIDPOINT)).coerceIn(0f, 1f)
                         alpha = when {
-                            !isOpaqueCardPanel -> 1f - BottomFlapDropEasing.transform(uBot)
                             p >= 1f -> 0f
+                            !isOpaqueCardPanel -> {
+                                if (p < SPLIT_FLAP_MIDPOINT) 1f
+                                else (1f - (p - SPLIT_FLAP_MIDPOINT) / 0.14f).coerceIn(0f, 1f)
+                            }
                             else -> 1f
                         }
                     }
@@ -1236,8 +1222,6 @@ fun FlipCard(
                 cardColor = panelCardColor,
                 digitColor = effDigitColor,
                 textStyle = digitStyle,
-                ghostText = if (isNixie) ghostDigits else null,
-                ghostStyle = if (isNixie) ghostStyle else null,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -1246,14 +1230,19 @@ fun FlipCard(
                         transformOrigin = TransformOrigin(0.5f, 0.5f)
                         val p = flipAnim.value.coerceIn(0f, 1f)
                         val uTop = (p / SPLIT_FLAP_MIDPOINT).coerceIn(0f, 1f)
-                        val topEased = TopFlapGravityEasing.transform(uTop)
+                        val topEased = if (isBrutalist) {
+                            uTop * uTop
+                        } else {
+                            TopFlapGravityEasing.transform(uTop)
+                        }
                         rotationX = -90f * topEased
                         alpha = if (p < SPLIT_FLAP_MIDPOINT) {
-                            if (isOpaqueCardPanel) 1f else (1f - topEased).coerceIn(0f, 1f)
+                            if (isOpaqueCardPanel) 1f
+                            else (1f - ((p - 0.36f) / 0.14f).coerceIn(0f, 1f))
                         } else {
                             0f
                         }
-                        cameraDistance = 12f
+                        cameraDistance = 14f
                     }
                     .drawWithContent {
                         drawContent()
@@ -1261,7 +1250,7 @@ fun FlipCard(
                         if (p < SPLIT_FLAP_MIDPOINT) {
                             val uTop = (p / SPLIT_FLAP_MIDPOINT).coerceIn(0f, 1f)
                             val shade = TopFlapGravityEasing.transform(uTop) *
-                                (if (isOpaqueCardPanel) 0.28f else 0.12f)
+                                (if (isOpaqueCardPanel) 0.30f else 0.14f)
                             if (shade > 0.004f) {
                                 drawRect(Color.Black.copy(alpha = shade))
                             }
@@ -1275,8 +1264,6 @@ fun FlipCard(
                 cardColor = panelCardColor,
                 digitColor = effDigitColor,
                 textStyle = digitStyle,
-                ghostText = if (isNixie) ghostDigits else null,
-                ghostStyle = if (isNixie) ghostStyle else null,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -1285,14 +1272,19 @@ fun FlipCard(
                         transformOrigin = TransformOrigin(0.5f, 0.5f)
                         val p = flipAnim.value.coerceIn(0f, 1f)
                         val uBot = ((p - SPLIT_FLAP_MIDPOINT) / (1f - SPLIT_FLAP_MIDPOINT)).coerceIn(0f, 1f)
-                        val botEased = BottomFlapDropEasing.transform(uBot)
+                        val botEased = if (isBrutalist) {
+                            1f - (1f - uBot) * (1f - uBot) * (1f - uBot)
+                        } else {
+                            BottomFlapDropEasing.transform(uBot)
+                        }
                         rotationX = 90f * (1f - botEased)
                         alpha = if (p >= SPLIT_FLAP_MIDPOINT) {
-                            if (isOpaqueCardPanel) 1f else botEased
+                            if (isOpaqueCardPanel) 1f
+                            else ((p - SPLIT_FLAP_MIDPOINT) / 0.12f).coerceIn(0f, 1f)
                         } else {
                             0f
                         }
-                        cameraDistance = 12f
+                        cameraDistance = 14f
                     }
                     .drawWithContent {
                         drawContent()
@@ -1300,7 +1292,7 @@ fun FlipCard(
                         if (p >= SPLIT_FLAP_MIDPOINT && p < 1f) {
                             val uBot = ((p - SPLIT_FLAP_MIDPOINT) / (1f - SPLIT_FLAP_MIDPOINT)).coerceIn(0f, 1f)
                             val shade = (1f - BottomFlapDropEasing.transform(uBot)) *
-                                (if (isOpaqueCardPanel) 0.28f else 0.12f)
+                                (if (isOpaqueCardPanel) 0.30f else 0.14f)
                             if (shade > 0.004f) {
                                 drawRect(Color.Black.copy(alpha = shade))
                             }
@@ -1353,11 +1345,10 @@ fun FlipCard(
             }
             ClockVisualStyle.FROSTED_GLASS -> {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    // Upper-left luminous caustic sheen + subtle diagonal crystal refraction
                     drawRect(
                         brush = Brush.linearGradient(
-                            0.0f to Color.White.copy(alpha = 0.26f),
-                            0.24f to Color.White.copy(alpha = 0.08f),
+                            0.0f to Color.White.copy(alpha = 0.24f),
+                            0.24f to Color.White.copy(alpha = 0.06f),
                             0.52f to Color.Transparent,
                             0.82f to accentColor.copy(alpha = 0.04f),
                             1.0f to Color.White.copy(alpha = 0.07f),
@@ -1365,7 +1356,6 @@ fun FlipCard(
                             end = Offset(size.width, size.height)
                         )
                     )
-                    // Crisp inner beveled crystal rim
                     val inset = 1.6.dp.toPx()
                     val cr = (effCornerRadius.toPx() - inset).coerceAtLeast(4f)
                     drawRoundRect(
@@ -1381,9 +1371,86 @@ fun FlipCard(
                     )
                 }
             }
+            ClockVisualStyle.LIQUID_GLASS -> {
+                // Gyro-tracked specular caustic sheen + double-bevel chromatic optical rim
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val tilt = progressTiltState.value
+                    val cx = size.width * (0.5f + (tilt / 60f)).coerceIn(0.12f, 0.88f)
+                    val cy = size.height * (0.18f + kotlin.math.abs(tilt) * 0.003f)
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            0.0f to Color.White.copy(alpha = 0.24f),
+                            0.35f to Color(0xFF88ECFF).copy(alpha = 0.10f),
+                            0.72f to Color.Transparent,
+                            center = Offset(cx, cy),
+                            radius = size.maxDimension * 0.72f
+                        )
+                    )
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            0.0f to Color(0xFFFFD088).copy(alpha = 0.12f),
+                            0.55f to Color.Transparent,
+                            center = Offset(size.width - cx, size.height * 0.88f),
+                            radius = size.maxDimension * 0.52f
+                        )
+                    )
+                    val inset = 2.dp.toPx()
+                    val cr = (effCornerRadius.toPx() - inset).coerceAtLeast(4f)
+                    drawRoundRect(
+                        brush = Brush.linearGradient(
+                            0.0f to Color.White.copy(alpha = 0.68f),
+                            0.28f to Color(0xFF80EAFF).copy(alpha = 0.36f),
+                            0.64f to Color.Transparent,
+                            0.88f to Color(0xFFFFCB80).copy(alpha = 0.32f),
+                            1.0f to Color.White.copy(alpha = 0.28f)
+                        ),
+                        topLeft = Offset(inset, inset),
+                        size = Size((size.width - inset * 2f).coerceAtLeast(1f), (size.height - inset * 2f).coerceAtLeast(1f)),
+                        cornerRadius = CornerRadius(cr, cr),
+                        style = Stroke(width = 1.4.dp.toPx())
+                    )
+                }
+            }
+            ClockVisualStyle.HERITAGE_IVORY -> {
+                // Warm vintage airport ceramic tile sheen + subtle bronze inner lip + brass hinge pins
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.0f to Color.White.copy(alpha = 0.34f),
+                            0.495f to Color.Transparent,
+                            0.505f to Color(0xFF4A3620).copy(alpha = 0.12f),
+                            1.0f to Color(0xFF4A3620).copy(alpha = 0.09f)
+                        )
+                    )
+                    val bezelInset = 3.dp.toPx()
+                    val cr = (effCornerRadius.toPx() - bezelInset).coerceAtLeast(6f)
+                    drawRoundRect(
+                        color = Color(0xFF3A2B1C).copy(alpha = 0.25f),
+                        topLeft = Offset(bezelInset, bezelInset),
+                        size = Size((size.width - bezelInset * 2f).coerceAtLeast(1f), (size.height - bezelInset * 2f).coerceAtLeast(1f)),
+                        cornerRadius = CornerRadius(cr, cr),
+                        style = Stroke(width = 1.dp.toPx())
+                    )
+                }
+                if (effShowCrease) {
+                    SplitFlapHingePin(
+                        digitColor = Color(0xFFD8A94E),
+                        hingeColor = Color(0xFF4A3519),
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(start = 5.dp)
+                    )
+                    SplitFlapHingePin(
+                        digitColor = Color(0xFFD8A94E),
+                        hingeColor = Color(0xFF4A3519),
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 5.dp)
+                    )
+                }
+            }
             ClockVisualStyle.BRUTALIST -> {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    // Subtle Swiss architectural graph grid
                     val gridStep = 28.dp.toPx()
                     val gridColor = effDigitColor.copy(alpha = 0.045f)
                     var gx = gridStep
@@ -1396,7 +1463,6 @@ fun FlipCard(
                         drawLine(gridColor, Offset(0f, gy), Offset(size.width, gy), 0.7f)
                         gy += gridStep
                     }
-                    // Heavy corner registration brackets + accent datum square
                     val m = 11.dp.toPx()
                     val t = 10.dp.toPx()
                     val c = effDigitColor.copy(alpha = 0.72f)
@@ -1409,126 +1475,12 @@ fun FlipCard(
                     drawLine(c, Offset(m, size.height - m), Offset(m, size.height - m - t), s)
                     drawLine(c, Offset(size.width - m, size.height - m), Offset(size.width - m - t, size.height - m), s)
                     drawLine(c, Offset(size.width - m, size.height - m), Offset(size.width - m, size.height - m - t), s)
-                    // Accent telemetry block at top center
                     val blockW = 18.dp.toPx()
                     val blockH = 3.dp.toPx()
                     drawRect(
                         color = accentColor,
                         topLeft = Offset((size.width - blockW) * 0.5f, m - blockH * 0.5f),
                         size = Size(blockW, blockH)
-                    )
-                }
-            }
-            ClockVisualStyle.E_INK -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .drawWithCache {
-                            val w = size.width
-                            val h = size.height
-                            val step = 10.dp.toPx().coerceAtLeast(10f)
-                            val dotRadius = 0.65.dp.toPx()
-                            val specklePoints = buildList {
-                                var seed = 0x5EED1234L
-                                var y = step * 0.5f
-                                while (y < h) {
-                                    var x = step * 0.5f
-                                    while (x < w) {
-                                        seed = (seed * 6364136223846793005L + 1442695040888963407L)
-                                        val jx = ((seed ushr 32) and 0xFF).toFloat() / 255f - 0.5f
-                                        val jy = ((seed ushr 40) and 0xFF).toFloat() / 255f - 0.5f
-                                        add(Offset(x + jx * step * 0.6f, y + jy * step * 0.6f))
-                                        x += step
-                                    }
-                                    y += step
-                                }
-                            }
-                            onDrawBehind {
-                                val grainColor = Color(0xFF141416).copy(alpha = 0.045f)
-                                for (pt in specklePoints) {
-                                    drawCircle(grainColor, radius = dotRadius, center = pt)
-                                }
-                                // Sunken inner bezel shadows (top & left)
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        0.0f to Color.Black.copy(alpha = 0.14f),
-                                        0.06f to Color.Transparent
-                                    )
-                                )
-                                drawRect(
-                                    brush = Brush.horizontalGradient(
-                                        0.0f to Color.Black.copy(alpha = 0.08f),
-                                        0.04f to Color.Transparent
-                                    )
-                                )
-                            }
-                        }
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(7.dp)
-                        .border(0.9.dp, Color(0xFF141416).copy(alpha = 0.16f), RoundedCornerShape(8.dp))
-                )
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val refreshAlpha = eInkRefresh.value
-                    if (refreshAlpha > 0.01f) {
-                        drawRect(Color(0xFF141416).copy(alpha = refreshAlpha))
-                    }
-                }
-            }
-            ClockVisualStyle.NIXIE_GLOW -> {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    // Warm multi-layer tungsten plasma core bloom
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            0.0f to Color(0xFFFF9E3D).copy(alpha = 0.28f),
-                            0.42f to Color(0xFFFF5E14).copy(alpha = 0.16f),
-                            0.78f to Color(0xFF3A1204).copy(alpha = 0.08f),
-                            1.0f to Color.Transparent,
-                            center = Offset(size.width * 0.5f, size.height * 0.5f),
-                            radius = size.maxDimension * 0.58f
-                        )
-                    )
-                    // Fine hexagonal-feel wire-mesh anode cage
-                    val step = 12.dp.toPx()
-                    val meshColor = Color(0xFFFF8C38).copy(alpha = 0.055f)
-                    var x = step
-                    while (x < size.width) {
-                        drawLine(meshColor, Offset(x, 0f), Offset(x, size.height), 0.7f)
-                        x += step
-                    }
-                    var y = step
-                    while (y < size.height) {
-                        drawLine(meshColor, Offset(0f, y), Offset(size.width, y), 0.7f)
-                        y += step
-                    }
-                    // Curved cylindrical glass dome specular reflections
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(Color.White.copy(alpha = 0.13f), Color.Transparent),
-                            startX = size.width * 0.035f,
-                            endX = size.width * 0.15f
-                        )
-                    )
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.06f)),
-                            startX = size.width * 0.87f,
-                            endX = size.width * 0.965f
-                        )
-                    )
-                    // Brushed copper & dark bakelite socket base at bottom of tube
-                    val baseH = 10.dp.toPx()
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0.0f to Color.Transparent,
-                            0.35f to Color(0xFF6B3219).copy(alpha = 0.55f),
-                            0.75f to Color(0xFF3B190B).copy(alpha = 0.88f),
-                            1.0f to Color(0xFF1F0D06).copy(alpha = 0.96f)
-                        ),
-                        topLeft = Offset(0f, size.height - baseH),
-                        size = Size(size.width, baseH)
                     )
                 }
             }

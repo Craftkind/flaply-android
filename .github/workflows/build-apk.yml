@@ -49,32 +49,52 @@ jobs:
           if-no-files-found: error
 
       - name: Build & Sign Release APK (R8 minified)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           gradle assembleRelease --no-daemon
           BT="$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)"
-          if [ ! -f "$HOME/.android/debug.keystore" ]; then
-            mkdir -p "$HOME/.android"
-            keytool -genkeypair -keystore "$HOME/.android/debug.keystore" \
-              -storepass android -alias androiddebugkey -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
+            KS_PATH="$RUNNER_TEMP/flaply-release.jks"
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KS_PATH"
+            KS_PASS="$KEYSTORE_PASSWORD"
+            KEY_PASS="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+            ALIAS="$KEY_ALIAS"
+            echo "Signing with repository release keystore secret."
+          else
+            KS_PATH="$HOME/.android/debug.keystore"
+            if [ ! -f "$KS_PATH" ]; then
+              mkdir -p "$HOME/.android"
+              keytool -genkeypair -keystore "$KS_PATH" \
+                -storepass android -alias androiddebugkey -keypass android \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+            KS_PASS="android"
+            KEY_PASS="android"
+            ALIAS="androiddebugkey"
+            echo "Signing with fallback debug keystore (add KEYSTORE_* secrets for permanent key)."
           fi
           "$BT/zipalign" -p -f 4 \
             app/build/outputs/apk/release/app-release-unsigned.apk \
             app/build/outputs/apk/release/Flaply-release-aligned.apk
           "$BT/apksigner" sign \
-            --ks "$HOME/.android/debug.keystore" \
-            --ks-pass pass:android --key-pass pass:android \
-            --ks-key-alias androiddebugkey \
-            --out app/build/outputs/apk/release/Flaply-v1.2-release.apk \
+            --ks "$KS_PATH" \
+            --ks-pass "pass:$KS_PASS" --key-pass "pass:$KEY_PASS" \
+            --ks-key-alias "$ALIAS" \
+            --out app/build/outputs/apk/release/Flaply-v1.2.1-release.apk \
             app/build/outputs/apk/release/Flaply-release-aligned.apk
-          "$BT/apksigner" verify app/build/outputs/apk/release/Flaply-v1.2-release.apk
+          rm -f "$RUNNER_TEMP/flaply-release.jks"
+          "$BT/apksigner" verify app/build/outputs/apk/release/Flaply-v1.2.1-release.apk
 
       - name: Upload Signed Release APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Flaply-release-apk
-          path: app/build/outputs/apk/release/Flaply-v1.2-release.apk
+          path: app/build/outputs/apk/release/Flaply-v1.2.1-release.apk
           if-no-files-found: error
 
       - name: Attach Signed Release APK to GitHub Release
@@ -84,5 +104,5 @@ jobs:
           TAG_NAME: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag }}
         run: |
           gh release upload "$TAG_NAME" \
-            app/build/outputs/apk/release/Flaply-v1.2-release.apk \
+            app/build/outputs/apk/release/Flaply-v1.2.1-release.apk \
             --clobber

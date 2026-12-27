@@ -47,8 +47,11 @@ class SettingsRepository(private val context: Context) {
         }
 
         val visualName = prefs.getString("visual_style", ClockVisualStyle.SPLIT_FLAP.name)
-        val visualStyle = runCatching { ClockVisualStyle.valueOf(visualName ?: "") }
-            .getOrDefault(ClockVisualStyle.SPLIT_FLAP)
+        val visualStyle = when (visualName) {
+            "E_INK", "NIXIE_GLOW" -> ClockVisualStyle.SPLIT_FLAP
+            else -> runCatching { ClockVisualStyle.valueOf(visualName ?: "") }
+                .getOrDefault(ClockVisualStyle.SPLIT_FLAP)
+        }
 
         val rotationName = prefs.getString("rotation_mode", RotationMode.AUTO.name)
         val rotationMode = runCatching { RotationMode.valueOf(rotationName ?: "") }
@@ -709,6 +712,102 @@ class SettingsRepository(private val context: Context) {
             .remove("pending_snooze_end_ms")
             .remove("pending_snooze_minutes")
             .remove("pending_snooze_alert_id")
+            .apply()
+    }
+
+    data class ActiveCountdownSession(
+        val runState: String,
+        val totalSeconds: Long,
+        val remainingSeconds: Long,
+        val endEpochMs: Long,
+        val presetId: String? = null,
+        val phase: String? = null,
+        val cycleIndex: Int = 1
+    )
+
+    fun saveActiveTimerSession(
+        runState: String,
+        totalSeconds: Long,
+        remainingSeconds: Long,
+        endEpochMs: Long,
+        presetId: String
+    ) {
+        prefs.edit()
+            .putString("active_timer_state", runState)
+            .putLong("active_timer_total", totalSeconds)
+            .putLong("active_timer_remaining", remainingSeconds)
+            .putLong("active_timer_end_ms", endEpochMs)
+            .putString("active_timer_preset_id", presetId)
+            .apply()
+    }
+
+    fun loadActiveTimerSession(): ActiveCountdownSession? {
+        val state = prefs.getString("active_timer_state", null) ?: return null
+        val total = prefs.getLong("active_timer_total", 0L)
+        if (total <= 0L) return null
+        return ActiveCountdownSession(
+            runState = state,
+            totalSeconds = total,
+            remainingSeconds = prefs.getLong("active_timer_remaining", total),
+            endEpochMs = prefs.getLong("active_timer_end_ms", 0L),
+            presetId = prefs.getString("active_timer_preset_id", null)
+        )
+    }
+
+    fun clearActiveTimerSession() {
+        prefs.edit()
+            .remove("active_timer_state")
+            .remove("active_timer_total")
+            .remove("active_timer_remaining")
+            .remove("active_timer_end_ms")
+            .remove("active_timer_preset_id")
+            .apply()
+    }
+
+    fun saveActivePomodoroSession(
+        runState: String,
+        totalSeconds: Long,
+        remainingSeconds: Long,
+        endEpochMs: Long,
+        presetId: String,
+        phase: String,
+        cycleIndex: Int
+    ) {
+        prefs.edit()
+            .putString("active_pomo_state", runState)
+            .putLong("active_pomo_total", totalSeconds)
+            .putLong("active_pomo_remaining", remainingSeconds)
+            .putLong("active_pomo_end_ms", endEpochMs)
+            .putString("active_pomo_preset_id", presetId)
+            .putString("active_pomo_phase", phase)
+            .putInt("active_pomo_cycle", cycleIndex)
+            .apply()
+    }
+
+    fun loadActivePomodoroSession(): ActiveCountdownSession? {
+        val state = prefs.getString("active_pomo_state", null) ?: return null
+        val total = prefs.getLong("active_pomo_total", 0L)
+        if (total <= 0L) return null
+        return ActiveCountdownSession(
+            runState = state,
+            totalSeconds = total,
+            remainingSeconds = prefs.getLong("active_pomo_remaining", total),
+            endEpochMs = prefs.getLong("active_pomo_end_ms", 0L),
+            presetId = prefs.getString("active_pomo_preset_id", null),
+            phase = prefs.getString("active_pomo_phase", null),
+            cycleIndex = prefs.getInt("active_pomo_cycle", 1)
+        )
+    }
+
+    fun clearActivePomodoroSession() {
+        prefs.edit()
+            .remove("active_pomo_state")
+            .remove("active_pomo_total")
+            .remove("active_pomo_remaining")
+            .remove("active_pomo_end_ms")
+            .remove("active_pomo_preset_id")
+            .remove("active_pomo_phase")
+            .remove("active_pomo_cycle")
             .apply()
     }
 }

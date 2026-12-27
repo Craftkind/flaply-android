@@ -59,10 +59,10 @@ enum class FlipFontStyle(val label: String) {
 enum class ClockVisualStyle(val label: String) {
     SPLIT_FLAP("Split-Flap"),
     FROSTED_GLASS("Glass"),
+    LIQUID_GLASS("Liquid Glass"),
     BRUTALIST("Brutalist"),
-    E_INK("E-Ink"),
-    NIXIE_GLOW("Nixie"),
-    AIRY_MINIMAL("Minimal")
+    AIRY_MINIMAL("Minimal"),
+    HERITAGE_IVORY("Ivory")
 }
 
 enum class RotationMode(val label: String) {

@@ -50,6 +50,14 @@ Split-flap tiles, real hinge flips, a Pomodoro, a timer, a stopwatch and alarms.
 
 ## What's New
 
+### 1.2.1
+
+- **Glitch-free flip engine.** Fixed the 1-frame flip start flash, double-digit ghosting on translucent glass, and subpixel midline crack.
+- **6 clean visual styles.** Added **Liquid Glass** (real AGSL light-bending refraction + gyro rim on Android 13+) and **Ivory**, keeping **Split-Flap**, **Glass**, **Brutalist**, and **Minimal** (same split-flap flip for Glass & Liquid Glass; removed Nixie and E-Ink).
+- **Granular accent-colored Sand Fill.** Rough discrete grains, scattered falling stream, downhill avalanche specks, matched to your UI accent.
+- **Redesigned Timer Presets.** Roomy 2-column **Saved** cards + uniform `42 dp` **Quick Durations** chips (Custom Duration untouched).
+- **Persistent background timers.** Running and paused Timer/Pomodoro sessions survive Activity destroy and process kills, with `START_STICKY` service recovery.
+
 ### 1.2
 
 - **Progress styles with gyro physics.** Choose between Border Shimmer, Liquid Fill (trickling stream & sloshing wave), Sand Fill (falling grains & tilted dune), or None under Settings → Behavior.
@@ -70,7 +78,7 @@ The first public release: flip clock, Pomodoro, timer, stopwatch and alarms.
 
 ## Install
 
-1. Open [Releases](https://github.com/Craftkind/flaply-android/releases/latest) and download `Flaply-v1.2-release.apk`.
+1. Open [Releases](https://github.com/Craftkind/flaply-android/releases/latest) and download `Flaply-v1.2.1-release.apk`.
 2. Tap it on your phone and allow install from this source once.
 3. Open Flaply. That is it, no account and no Play Store needed.
 
