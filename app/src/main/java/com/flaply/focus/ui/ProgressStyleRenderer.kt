@@ -98,7 +98,10 @@ fun rememberGravityTiltDegrees(enabled: Boolean): State<Float> {
                 }
 
                 smoothed += (targetDeg - smoothed) * 0.16f
-                tiltState.floatValue = smoothed
+                val prev = tiltState.floatValue
+                if (abs(smoothed - prev) >= 0.15f || (targetDeg == 0f && abs(smoothed) < 0.15f && prev != 0f)) {
+                    tiltState.floatValue = if (targetDeg == 0f && abs(smoothed) < 0.15f) 0f else smoothed
+                }
             }
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit

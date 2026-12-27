@@ -40,7 +40,7 @@ Split-flap tiles, real hinge flips, a Pomodoro, a timer, a stopwatch and alarms.
 
 ## Features
 
-- **Split-flap clock** with hinge-flip motion, six visual styles (Split-Flap, Glass, Brutalist, E-Ink, Nixie, Minimal) and five type families.
+- **Split-flap clock** with hinge-flip motion, six visual styles (Split-Flap, Glass, Liquid Glass, Brutalist, Minimal, Ivory) and five type families.
 - **Pomodoro focus** with focus and break rounds, presets, and daily focus stats.
 - **Countdown timer** with presets and a stock-style flip readout.
 - **Stopwatch** with laps, fastest and slowest highlighting, centisecond precision.
@@ -49,6 +49,12 @@ Split-flap tiles, real hinge flips, a Pomodoro, a timer, a stopwatch and alarms.
 - **Landscape and large fonts** handled, edge-to-edge on every screen.
 
 ## What's New
+
+### 1.2.2
+
+- **Preview-matched flip perspective & physics.** Dynamic `cameraDistance` (`~3.2×` card height across DPIs), exact gravity/cushioned easing curves, and preview-matched durations (`380 ms` Split-Flap/Glass/Liquid Glass, `410 ms` Ivory, `210 ms` Brutalist).
+- **Hardware scissor clipping & zero-overlap glass handover.** Replaced `GenericShape` path clips with `Outline.Rectangle` and perspective-projected `clipRect` reveals so **Glass** and **Liquid Glass** flip crisply with zero alpha dip or ghosting.
+- **Zero gyro/origin recompositions.** Deferred `Liquid Glass` shader uniforms to `graphicsLayer`, cached `RenderEffect` instances, and added a `0.15°` sensor deadzone for silky frame pacing.
 
 ### 1.2.1
 
@@ -78,7 +84,7 @@ The first public release: flip clock, Pomodoro, timer, stopwatch and alarms.
 
 ## Install
 
-1. Open [Releases](https://github.com/Craftkind/flaply-android/releases/latest) and download `Flaply-v1.2.1-release.apk`.
+1. Open [Releases](https://github.com/Craftkind/flaply-android/releases/latest) and download `Flaply-v1.2.2-release.apk`.
 2. Tap it on your phone and allow install from this source once.
 3. Open Flaply. That is it, no account and no Play Store needed.
 

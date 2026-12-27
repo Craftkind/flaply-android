@@ -5,12 +5,15 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -96,51 +99,78 @@ half4 main(float2 fragCoord) {
 }
 """
 
+private class LiquidGlassEffectCache {
+    var lastOriginX = Float.NaN
+    var lastOriginY = Float.NaN
+    var lastWidth = Float.NaN
+    var lastHeight = Float.NaN
+    var lastTilt = Float.NaN
+    var cachedComposeEffect: androidx.compose.ui.graphics.RenderEffect? = null
+}
+
 /**
  * Applies true light-bending Liquid Glass refraction on Android 13+ (API 33+),
  * crisp GPU blur on Android 12 (API 31–32), and clean passthrough on API 24–30
  * (paired with our multi-stop specular bevel overlay in FlipClockComponents).
+ *
+ * Reads [cardOriginState] and [tiltState] purely inside `graphicsLayer` so gyro
+ * updates and window shifts never trigger Compose recomposition during flips.
  */
 fun Modifier.liquidGlassBackdropEffect(
-    cardOriginX: Float,
-    cardOriginY: Float,
+    cardOriginState: State<Offset>,
     cardWidth: Float,
     cardHeight: Float,
     cornerRadiusPx: Float,
     bezelWidthPx: Float,
     refractStrengthPx: Float,
     chromaOffsetPx: Float,
-    tiltDeg: Float
+    tiltState: State<Float>
 ): Modifier = composed {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val shader = remember { RuntimeShader(LIQUID_GLASS_AGSL) }
+        val blurEffect = remember {
+            RenderEffect.createBlurEffect(10f, 10f, Shader.TileMode.CLAMP)
+        }
+        val cache = remember { LiquidGlassEffectCache() }
         this.graphicsLayer {
             if (cardWidth <= 4f || cardHeight <= 4f) return@graphicsLayer
-            val angleRad = ((tiltDeg - 32f) * PI / 180.0).toFloat()
-            shader.setFloatUniform("cardSize", cardWidth, cardHeight)
-            shader.setFloatUniform("cardOrigin", cardOriginX, cardOriginY)
-            shader.setFloatUniform("cornerRadius", cornerRadiusPx.coerceAtLeast(4f))
-            shader.setFloatUniform("bezelWidth", bezelWidthPx.coerceAtLeast(16f))
-            shader.setFloatUniform("refractStrength", refractStrengthPx)
-            shader.setFloatUniform("chromaOffset", chromaOffsetPx)
-            shader.setFloatUniform("lightDir", sin(angleRad), -cos(angleRad))
+            val origin = cardOriginState.value
+            val tiltDeg = tiltState.value
 
-            val blurEffect = RenderEffect.createBlurEffect(
-                10f,
-                10f,
-                Shader.TileMode.CLAMP
-            )
-            val lensEffect = RenderEffect.createRuntimeShaderEffect(shader, "content")
-            renderEffect = RenderEffect.createChainEffect(lensEffect, blurEffect)
-                .asComposeRenderEffect()
+            val unchanged = cache.cachedComposeEffect != null &&
+                abs(origin.x - cache.lastOriginX) < 0.5f &&
+                abs(origin.y - cache.lastOriginY) < 0.5f &&
+                abs(cardWidth - cache.lastWidth) < 0.5f &&
+                abs(cardHeight - cache.lastHeight) < 0.5f &&
+                abs(tiltDeg - cache.lastTilt) < 0.30f
+
+            if (!unchanged) {
+                val angleRad = ((tiltDeg - 32f) * PI / 180.0).toFloat()
+                shader.setFloatUniform("cardSize", cardWidth, cardHeight)
+                shader.setFloatUniform("cardOrigin", origin.x, origin.y)
+                shader.setFloatUniform("cornerRadius", cornerRadiusPx.coerceAtLeast(4f))
+                shader.setFloatUniform("bezelWidth", bezelWidthPx.coerceAtLeast(16f))
+                shader.setFloatUniform("refractStrength", refractStrengthPx)
+                shader.setFloatUniform("chromaOffset", chromaOffsetPx)
+                shader.setFloatUniform("lightDir", sin(angleRad), -cos(angleRad))
+
+                val lensEffect = RenderEffect.createRuntimeShaderEffect(shader, "content")
+                cache.cachedComposeEffect = RenderEffect.createChainEffect(lensEffect, blurEffect)
+                    .asComposeRenderEffect()
+                cache.lastOriginX = origin.x
+                cache.lastOriginY = origin.y
+                cache.lastWidth = cardWidth
+                cache.lastHeight = cardHeight
+                cache.lastTilt = tiltDeg
+            }
+            renderEffect = cache.cachedComposeEffect
         }
     } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val blur = remember {
+            RenderEffect.createBlurEffect(16f, 16f, Shader.TileMode.CLAMP).asComposeRenderEffect()
+        }
         this.graphicsLayer {
-            renderEffect = RenderEffect.createBlurEffect(
-                16f,
-                16f,
-                Shader.TileMode.CLAMP
-            ).asComposeRenderEffect()
+            renderEffect = blur
         }
     } else {
         this

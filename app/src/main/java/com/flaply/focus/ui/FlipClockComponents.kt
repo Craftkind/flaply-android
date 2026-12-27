@@ -8,6 +8,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -40,7 +41,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,14 +71,17 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
@@ -95,9 +98,11 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.flaply.focus.R
@@ -114,27 +119,34 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private val TopHalfShape = GenericShape { size, _ ->
-    // Snap midline to a whole pixel with a tiny overlap hidden under the hinge seam.
-    val mid = floor(size.height * 0.5f)
-    addRect(Rect(0f, 0f, size.width, mid + 0.75f))
+// Hardware-accelerated Outline.Rectangle shapes (avoids offscreen path clip masks during 3D rotation).
+private val TopHalfShape = object : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        Outline.Rectangle(Rect(0f, 0f, size.width, size.height * 0.5f))
 }
 
-private val BottomHalfShape = GenericShape { size, _ ->
-    val mid = floor(size.height * 0.5f)
-    addRect(Rect(0f, mid, size.width, size.height))
+private val BottomHalfShape = object : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        Outline.Rectangle(Rect(0f, size.height * 0.5f, size.width, size.height))
 }
 
-// R2 flap motion: gravity fall for the top half, cushioned settle for the bottom half.
-internal val TopFlapGravityEasing = CubicBezierEasing(0.55f, 0.0f, 0.85f, 0.40f)
-internal val BottomFlapDropEasing = CubicBezierEasing(0.15f, 0.65f, 0.35f, 1.0f)
+// Smooth preview-matched split-flap physics: gravity acceleration into 90°, cushioned settle after 90°.
+internal val TopFlapGravityEasing = Easing { fraction ->
+    val t = fraction.coerceIn(0f, 1f)
+    t * t * (0.65f + 0.35f * t)
+}
+internal val BottomFlapDropEasing = Easing { fraction ->
+    val t = fraction.coerceIn(0f, 1f)
+    1f - (1f - t).pow(2.5f)
+}
 internal val AirySlideEasing = CubicBezierEasing(0.22f, 0.65f, 0.25f, 1.0f)
 internal val AirDropEasing = CubicBezierEasing(0.22f, 0.62f, 0.30f, 1.0f)
 
@@ -525,14 +537,17 @@ fun FlipClockBoard(
         label = "oledStepShift"
     )
 
-    // Snappy hardware timings: Brutalist gets a crisp shutter snap, others get weighted 400ms / 280ms ticks.
-    val leftFlipMs = if (appearance.visualStyle == ClockVisualStyle.BRUTALIST) 240 else 400
-    val rightFlipMs = if (appearance.visualStyle == ClockVisualStyle.BRUTALIST) {
-        210
-    } else if (isFastTicking) {
-        280
+    // Match the preview's crisp weighted timings for every visual style.
+    val baseFlipMs = when (appearance.visualStyle) {
+        ClockVisualStyle.BRUTALIST -> 210
+        ClockVisualStyle.HERITAGE_IVORY -> 410
+        else -> 380
+    }
+    val leftFlipMs = baseFlipMs
+    val rightFlipMs = if (isFastTicking && appearance.visualStyle != ClockVisualStyle.BRUTALIST) {
+        240
     } else {
-        400
+        baseFlipMs
     }
     val resolvedFontFamily = appearance.fontStyle.toFontFamily()
 
@@ -997,7 +1012,7 @@ fun FlipCard(
                 scaleX = s
                 scaleY = s
                 rotationX = airDropTilt.value
-                cameraDistance = 14f
+                cameraDistance = 28f
             }
             .then(outerShadowModifier)
             .clip(cardShape)
@@ -1012,6 +1027,9 @@ fun FlipCard(
         val bezelPx = with(density) { 46.dp.toPx() }
         val refractPx = with(density) { 20.dp.toPx() }
         val chromaPx = with(density) { 2.8.dp.toPx() }
+        // Match the preview's calm ~3.2x height perspective (Android Skia multiplies cameraDistance by 72px).
+        val flapCameraDistance = ((cardHpx * 3.2f) / 72f).coerceIn(22f, 64f)
+        val flapCameraPx = flapCameraDistance * 72f
         val digitSp = with(density) { (minDimPx * 0.60f).toSp() }
         val cornerSp = with(density) { (minDimPx * 0.065f).coerceIn(12.dp.toPx(), 20.dp.toPx()).toSp() }
         val hintSp = with(density) { (minDimPx * 0.048f).coerceIn(10.dp.toPx(), 13.dp.toPx()).toSp() }
@@ -1035,20 +1053,20 @@ fun FlipCard(
         }
 
         // Single-pass backdrop behind digit halves so translucent cards never double-alpha during flips.
-        // Liquid Glass applies true AGSL light-bending refraction (API 33+) on the live backdrop.
+        // Liquid Glass applies true AGSL light-bending refraction (API 33+) on the live backdrop,
+        // reading origin and gyro tilt inside graphicsLayer only (zero recompositions during flips).
         if (visualStyle == ClockVisualStyle.FROSTED_GLASS || visualStyle == ClockVisualStyle.LIQUID_GLASS) {
             if (backdrop != null && backdrop.rootSize.width > 0 && backdrop.rootSize.height > 0) {
                 val effectMod = if (visualStyle == ClockVisualStyle.LIQUID_GLASS) {
                     Modifier.liquidGlassBackdropEffect(
-                        cardOriginX = cardWindowPos.value.x,
-                        cardOriginY = cardWindowPos.value.y,
+                        cardOriginState = cardWindowPos,
                         cardWidth = cardWpx,
                         cardHeight = cardHpx,
                         cornerRadiusPx = cornerPx,
                         bezelWidthPx = bezelPx,
                         refractStrengthPx = refractPx,
                         chromaOffsetPx = chromaPx,
-                        tiltDeg = progressTiltState.value
+                        tiltState = progressTiltState
                     )
                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     Modifier.blur(26.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
@@ -1074,8 +1092,8 @@ fun FlipCard(
                         Constraints.fixed(backdrop.rootSize.width, backdrop.rootSize.height)
                     )
                     layout(constraints.maxWidth, constraints.maxHeight) {
-                        val pos = cardWindowPos.value
                         placeable.placeWithLayer(0, 0) {
+                            val pos = cardWindowPos.value
                             translationX = -pos.x
                             translationY = -pos.y
                         }
@@ -1153,8 +1171,10 @@ fun FlipCard(
             )
         } else {
             // Unified ghost-free 4-layer split-flap for Split-Flap, Glass, Liquid Glass, Brutalist, and Ivory.
-            // Handover happens cleanly right around edge-on 90° so translucent glass never shows muddy double digits.
+            // Opaque cards stay 100% solid like the preview. Translucent glass cards use exact
+            // perspective-projected scissor clipRects so old & new digits never overlap or dip in opacity.
             val maxCastShadow = if (isOpaqueCardPanel) 0.28f else 0.14f
+            val maxFlapShade = if (isOpaqueCardPanel) 0.40f else 0.18f
             val isBrutalist = visualStyle == ClockVisualStyle.BRUTALIST
 
             // Panel 1: Exposed static top half (targetValue)
@@ -1165,14 +1185,24 @@ fun FlipCard(
                 textStyle = digitStyle,
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        clip = true
-                        shape = TopHalfShape
+                    .drawWithContent {
                         val p = flipAnim.value.coerceIn(0f, 1f)
-                        alpha = if (isOpaqueCardPanel) {
-                            1f
+                        val mid = size.height * 0.5f
+                        if (isOpaqueCardPanel || p >= SPLIT_FLAP_MIDPOINT) {
+                            clipRect(left = 0f, top = 0f, right = size.width, bottom = mid) {
+                                this@drawWithContent.drawContent()
+                            }
                         } else {
-                            ((p - 0.36f) / 0.14f).coerceIn(0f, 1f)
+                            val uTop = (p / SPLIT_FLAP_MIDPOINT).coerceIn(0f, 1f)
+                            val topEased = if (isBrutalist) uTop.pow(1.8f) else TopFlapGravityEasing.transform(uTop)
+                            val theta = (topEased * PI * 0.5).toFloat()
+                            val projScale = flapCameraPx / (flapCameraPx - mid * sin(theta)).coerceAtLeast(flapCameraPx * 0.4f)
+                            val uncoveredBottom = (mid - mid * cos(theta) * projScale - 1.5f).coerceIn(0f, mid)
+                            if (uncoveredBottom > 0.5f) {
+                                clipRect(left = 0f, top = 0f, right = size.width, bottom = uncoveredBottom) {
+                                    this@drawWithContent.drawContent()
+                                }
+                            }
                         }
                     }
             )
@@ -1185,32 +1215,34 @@ fun FlipCard(
                 textStyle = digitStyle,
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        clip = true
-                        shape = BottomHalfShape
-                        val p = flipAnim.value.coerceIn(0f, 1f)
-                        alpha = when {
-                            p >= 1f -> 0f
-                            !isOpaqueCardPanel -> {
-                                if (p < SPLIT_FLAP_MIDPOINT) 1f
-                                else (1f - (p - SPLIT_FLAP_MIDPOINT) / 0.14f).coerceIn(0f, 1f)
-                            }
-                            else -> 1f
-                        }
-                    }
                     .drawWithContent {
-                        drawContent()
                         val p = flipAnim.value.coerceIn(0f, 1f)
-                        if (p < 1f) {
-                            val castAlpha = if (p < SPLIT_FLAP_MIDPOINT) {
-                                val uTop = (p / SPLIT_FLAP_MIDPOINT).coerceIn(0f, 1f)
-                                TopFlapGravityEasing.transform(uTop) * maxCastShadow
-                            } else {
-                                val uBot = ((p - SPLIT_FLAP_MIDPOINT) / (1f - SPLIT_FLAP_MIDPOINT)).coerceIn(0f, 1f)
-                                (1f - BottomFlapDropEasing.transform(uBot)) * maxCastShadow
-                            }
-                            if (castAlpha > 0.004f) {
-                                drawRect(Color.Black.copy(alpha = castAlpha))
+                        if (p >= 1f) return@drawWithContent
+                        val mid = size.height * 0.5f
+                        val clipTop = if (isOpaqueCardPanel || p < SPLIT_FLAP_MIDPOINT) {
+                            mid
+                        } else {
+                            val uBot = ((p - SPLIT_FLAP_MIDPOINT) / (1f - SPLIT_FLAP_MIDPOINT)).coerceIn(0f, 1f)
+                            val botEased = if (isBrutalist) 1f - (1f - uBot).pow(3f) else BottomFlapDropEasing.transform(uBot)
+                            val theta = ((1f - botEased) * PI * 0.5).toFloat()
+                            val projScale = flapCameraPx / (flapCameraPx - mid * sin(theta)).coerceAtLeast(flapCameraPx * 0.4f)
+                            (mid + mid * cos(theta) * projScale + 1.5f).coerceIn(mid, size.height)
+                        }
+                        if (clipTop < size.height - 0.5f) {
+                            clipRect(left = 0f, top = clipTop, right = size.width, bottom = size.height) {
+                                this@drawWithContent.drawContent()
+                                val castAlpha = if (p < SPLIT_FLAP_MIDPOINT) {
+                                    val uTop = (p / SPLIT_FLAP_MIDPOINT).coerceIn(0f, 1f)
+                                    val te = if (isBrutalist) uTop.pow(1.8f) else TopFlapGravityEasing.transform(uTop)
+                                    te * maxCastShadow
+                                } else {
+                                    val uBot = ((p - SPLIT_FLAP_MIDPOINT) / (1f - SPLIT_FLAP_MIDPOINT)).coerceIn(0f, 1f)
+                                    val be = if (isBrutalist) 1f - (1f - uBot).pow(3f) else BottomFlapDropEasing.transform(uBot)
+                                    (1f - be) * maxCastShadow
+                                }
+                                if (castAlpha > 0.004f) {
+                                    drawRect(Color.Black.copy(alpha = castAlpha))
+                                }
                             }
                         }
                     }
@@ -1231,26 +1263,26 @@ fun FlipCard(
                         val p = flipAnim.value.coerceIn(0f, 1f)
                         val uTop = (p / SPLIT_FLAP_MIDPOINT).coerceIn(0f, 1f)
                         val topEased = if (isBrutalist) {
-                            uTop * uTop
+                            uTop.pow(1.8f)
                         } else {
                             TopFlapGravityEasing.transform(uTop)
                         }
                         rotationX = -90f * topEased
                         alpha = if (p < SPLIT_FLAP_MIDPOINT) {
                             if (isOpaqueCardPanel) 1f
-                            else (1f - ((p - 0.36f) / 0.14f).coerceIn(0f, 1f))
+                            else (1f - ((p - 0.44f) / 0.06f).coerceIn(0f, 1f))
                         } else {
                             0f
                         }
-                        cameraDistance = 14f
+                        cameraDistance = flapCameraDistance
                     }
                     .drawWithContent {
                         drawContent()
                         val p = flipAnim.value.coerceIn(0f, 1f)
                         if (p < SPLIT_FLAP_MIDPOINT) {
                             val uTop = (p / SPLIT_FLAP_MIDPOINT).coerceIn(0f, 1f)
-                            val shade = TopFlapGravityEasing.transform(uTop) *
-                                (if (isOpaqueCardPanel) 0.30f else 0.14f)
+                            val te = if (isBrutalist) uTop.pow(1.8f) else TopFlapGravityEasing.transform(uTop)
+                            val shade = te * maxFlapShade
                             if (shade > 0.004f) {
                                 drawRect(Color.Black.copy(alpha = shade))
                             }
@@ -1273,26 +1305,26 @@ fun FlipCard(
                         val p = flipAnim.value.coerceIn(0f, 1f)
                         val uBot = ((p - SPLIT_FLAP_MIDPOINT) / (1f - SPLIT_FLAP_MIDPOINT)).coerceIn(0f, 1f)
                         val botEased = if (isBrutalist) {
-                            1f - (1f - uBot) * (1f - uBot) * (1f - uBot)
+                            1f - (1f - uBot).pow(3f)
                         } else {
                             BottomFlapDropEasing.transform(uBot)
                         }
                         rotationX = 90f * (1f - botEased)
                         alpha = if (p >= SPLIT_FLAP_MIDPOINT) {
                             if (isOpaqueCardPanel) 1f
-                            else ((p - SPLIT_FLAP_MIDPOINT) / 0.12f).coerceIn(0f, 1f)
+                            else ((p - SPLIT_FLAP_MIDPOINT) / 0.06f).coerceIn(0f, 1f)
                         } else {
                             0f
                         }
-                        cameraDistance = 14f
+                        cameraDistance = flapCameraDistance
                     }
                     .drawWithContent {
                         drawContent()
                         val p = flipAnim.value.coerceIn(0f, 1f)
                         if (p >= SPLIT_FLAP_MIDPOINT && p < 1f) {
                             val uBot = ((p - SPLIT_FLAP_MIDPOINT) / (1f - SPLIT_FLAP_MIDPOINT)).coerceIn(0f, 1f)
-                            val shade = (1f - BottomFlapDropEasing.transform(uBot)) *
-                                (if (isOpaqueCardPanel) 0.30f else 0.14f)
+                            val be = if (isBrutalist) 1f - (1f - uBot).pow(3f) else BottomFlapDropEasing.transform(uBot)
+                            val shade = (1f - be) * maxFlapShade
                             if (shade > 0.004f) {
                                 drawRect(Color.Black.copy(alpha = shade))
                             }
