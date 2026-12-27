@@ -50,6 +50,14 @@ Split-flap tiles, real hinge flips, a Pomodoro, a timer, a stopwatch and alarms.
 
 ## What's New
 
+### 1.2
+
+- **Progress styles with gyro physics.** Choose between Border Shimmer, Liquid Fill (trickling stream & sloshing wave), Sand Fill (falling grains & tilted dune), or None under Settings → Behavior.
+- **Refined 2.85 s splash.** Weighted `3 → 2 → 1 → F` split-flap ritual with whisper-subtle micro-ticks and the crisp `by Craftkind · Yahya` pill.
+- **Polished 4-step Gesture Guide.** Smoked-glass walkthrough with a live Auto / Portrait / Landscape orientation picker and a Replay button in Settings.
+- **Lock-screen & over-app alerts.** Full-screen lock-screen wake alerts, sleek thumb-area bottom swipe-up sheet with `+5m` / `+10m` snooze synced back into the app, and reliable timer auto-reset.
+- **Rust native core.** Moved formatting, scheduling, palette extraction, streak calculation, and ambient audio synthesis into a lightweight JNI library (`libflaply_core.so`) with bounded bitmap caching.
+
 ### 1.1
 
 - **New launch splash.** An amber dot settles, then the whole clock splits at the midline and falls away like a giant split-flap board.
@@ -62,15 +70,15 @@ The first public release: flip clock, Pomodoro, timer, stopwatch and alarms.
 
 ## Install
 
-1. Open [Releases](https://github.com/Craftkind/flaply-android/releases/latest) and download `Flaply-v1.1-release.apk`.
+1. Open [Releases](https://github.com/Craftkind/flaply-android/releases/latest) and download `Flaply-v1.2-release.apk`.
 2. Tap it on your phone and allow install from this source once.
 3. Open Flaply. That is it, no account and no Play Store needed.
 
-> Requires Android 7.0 (API 24) or newer. The APK is signed, 4.2 MB, and R8 minified.
+> Requires Android 7.0 (API 24) or newer. The APK is signed, 4.8 MB, and R8 minified.
 
 ## Tech
 
-- Kotlin, Jetpack Compose, Material 3.
+- Kotlin, Jetpack Compose, Material 3, plus a lightweight Rust native core (`flaply-core` via JNI).
 - Flip animation runs on the draw phase (`graphicsLayer`), so paging and pinching do not recompose per frame.
 - `elapsedRealtime` keeps timers exact across frame drops and screen off.
 - Edge-to-edge, portrait and landscape, large-font friendly.
