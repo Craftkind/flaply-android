@@ -90,7 +90,7 @@ class TimerOverlayService : Service() {
                 val accent = intent.getIntExtra(EXTRA_ACCENT_COLOR, 0xFF5EC8FF.toInt())
                 val source = intent.getStringExtra(AlarmScheduler.EXTRA_ALERT_SOURCE) ?: "ALARM"
 
-                val helper = OverlayAlertBridge.activeAlarmHelper ?: AlarmHelper(applicationContext).also {
+                val helper = AlarmHelper.getInstance(applicationContext).also {
                     OverlayAlertBridge.activeAlarmHelper = it
                 }
                 helper.triggerAlert(playSound = true, vibrate = vibrate, soundUriString = soundUri)
@@ -102,6 +102,7 @@ class TimerOverlayService : Service() {
                 removeFloatingOverlay()
                 cancelAlertNotification()
                 releaseWakeLock()
+                AlarmHelper.getInstance(applicationContext).stopAll()
                 SettingsRepository(this).clearPendingSnooze()
                 OverlayAlertBridge.requestStopFromOverlay(lastAlertSource)
                 stopSelfSafe()
@@ -147,9 +148,9 @@ class TimerOverlayService : Service() {
             // RUNNING_NOTIFICATION_ID) so Android evaluates setFullScreenIntent cleanly.
             startAsForeground(ALERT_NOTIFICATION_ID, alertNotification)
             acquireScreenWakeLock()
-            if (canDrawOverlays(this) || !canUseFullScreenIntent(this)) {
-                launchLockScreenFallback(alertId, title, source, soundUri, vibrate, fullScreenPending)
-            }
+            // Always attempt explicit lock-screen launch too — several OEM skins throttle
+            // setFullScreenIntent when the screen is off even when USE_FULL_SCREEN_INTENT is granted.
+            launchLockScreenFallback(alertId, title, source, soundUri, vibrate, fullScreenPending)
         } else if (showOverlayOnly) {
             // Keep foreground alive with a minimal silent running notification (no CATEGORY_ALARM)
             // so no second heads-up banner collides with the thumb-area swipe-up sheet.

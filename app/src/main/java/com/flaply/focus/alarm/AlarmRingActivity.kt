@@ -359,10 +359,7 @@ class AlarmRingActivity : ComponentActivity() {
                     WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             )
         }
-        window.addFlags(
-            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
-                WindowManager.LayoutParams.FLAG_ALLOW_LOCK_WHILE_SCREEN_ON
-        )
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
         if (pm != null && !pm.isInteractive) {
             @Suppress("DEPRECATION")
@@ -374,10 +371,15 @@ class AlarmRingActivity : ComponentActivity() {
                     "Flaply:RingScreenWake"
                 ).apply {
                     setReferenceCounted(false)
-                    acquire(10_000L)
+                    acquire(12_000L)
                 }
             }.getOrNull()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        configureLockScreenWindow()
     }
 
     override fun onDestroy() {

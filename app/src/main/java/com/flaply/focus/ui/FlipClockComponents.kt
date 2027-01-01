@@ -510,7 +510,9 @@ fun FlipClockBoard(
     leftBottomCenterHint: String = "",
     rightBottomCenterHint: String = "",
     rightBottomHintExtraInset: Dp = 0.dp,
-    showLabels: Boolean = true
+    showLabels: Boolean = true,
+    onPeelStop: (() -> Unit)? = null,
+    onSnooze5m: (() -> Unit)? = null
 ) {
     val cardColor by animateColorAsState(
         targetValue = appearance.cardColor.copy(alpha = appearance.cardOpacity),
@@ -635,6 +637,10 @@ fun FlipClockBoard(
                     onLongPressCard = onRightCardLongPress,
                     bottomHintExtraInset = rightBottomHintExtraInset,
                     showLabels = showLabels,
+                    flutterDelayMs = 130L,
+                    hapticsEnabled = appearance.hapticsEnabled,
+                    onPeelStop = onPeelStop,
+                    onSnooze5m = onSnooze5m,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -693,6 +699,10 @@ fun FlipClockBoard(
                     onLongPressCard = onRightCardLongPress,
                     bottomHintExtraInset = rightBottomHintExtraInset,
                     showLabels = showLabels,
+                    flutterDelayMs = 130L,
+                    hapticsEnabled = appearance.hapticsEnabled,
+                    onPeelStop = onPeelStop,
+                    onSnooze5m = onSnooze5m,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -732,12 +742,33 @@ fun FlipCard(
     onLongPressCard: (() -> Unit)? = null,
     bottomHintExtraInset: Dp = 0.dp,
     showLabels: Boolean = true,
-    cornerRadius: Dp = 22.dp
+    cornerRadius: Dp = 22.dp,
+    flutterDelayMs: Long = 0L,
+    hapticsEnabled: Boolean = true,
+    onPeelStop: (() -> Unit)? = null,
+    onSnooze5m: (() -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     var previousValue by remember { mutableStateOf(value) }
     var targetValue by remember { mutableStateOf(value) }
     val flipAnim = remember { Animatable(1f) }
+    val shutterFlutter = remember { Animatable(0f) }
+
+    LaunchedEffect(isFinished, flutterDelayMs) {
+        if (!isFinished) {
+            shutterFlutter.snapTo(0f)
+            return@LaunchedEffect
+        }
+        delay(flutterDelayMs)
+        while (isActive) {
+            shutterFlutter.animateTo(-10.5f, tween(95, easing = FastOutSlowInEasing))
+            shutterFlutter.animateTo(5.2f, tween(95, easing = FastOutSlowInEasing))
+            shutterFlutter.animateTo(-2.6f, tween(85, easing = FastOutSlowInEasing))
+            shutterFlutter.animateTo(1.1f, tween(75, easing = FastOutSlowInEasing))
+            shutterFlutter.animateTo(0f, tween(110, easing = FastOutSlowInEasing))
+            delay(1300L)
+        }
+    }
 
     // Dual-channel Apple AirDrop-style luminous wave + elastic 3D spring physics
     val pulseA = remember { Animatable(0f) }
@@ -1028,8 +1059,8 @@ fun FlipCard(
                 val s = pressScaleState.value * airDropScale.value
                 scaleX = s
                 scaleY = s
-                rotationX = airDropTilt.value
-                cameraDistance = 28f
+                rotationX = airDropTilt.value + shutterFlutter.value
+                cameraDistance = 24f
             }
             .then(outerShadowModifier)
             .clip(cardShape)
@@ -1842,6 +1873,17 @@ fun FlipCard(
                     )
                 }
             }
+        }
+
+        if (isFinished && onPeelStop != null) {
+            DogEarPeelStopOverlay(
+                accentColor = accentColor,
+                cardColor = cardColor,
+                textColor = effDigitColor,
+                hapticsEnabled = hapticsEnabled,
+                onStop = onPeelStop,
+                onSnooze5m = onSnooze5m
+            )
         }
     }
 }

@@ -213,7 +213,7 @@ data class TimerUiState(
 class TimerViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repo = SettingsRepository(application)
-    private val alarmHelper = AlarmHelper(application)
+    private val alarmHelper = AlarmHelper.getInstance(application)
     private val audioEngine = FocusAudioEngine(viewModelScope)
 
     private val _uiState = MutableStateFlow(loadInitialState())
@@ -1307,7 +1307,11 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dismissActiveAlert(sourceOverride: String? = null) {
+        val ctx = getApplication<Application>()
         alarmHelper.stopAll()
+        AlarmScheduler.cancelCountdownWake(ctx, AlarmScheduler.REQ_POMODORO_WAKE)
+        AlarmScheduler.cancelCountdownWake(ctx, AlarmScheduler.REQ_TIMER_WAKE)
+        TimerOverlayService.stopAlertOnly(ctx)
         repo.clearPendingSnooze()
         val state = _uiState.value
         val resolvedSource = state.ringingSource ?: when (sourceOverride) {
@@ -1326,6 +1330,29 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(ringingSource = null, ringingAlarm = null) }
         syncAmbientAudio()
         syncForegroundService()
+    }
+
+    fun snoozeActiveAlertInApp(minutes: Int = 5) {
+        val state = _uiState.value
+        val src = when {
+            state.pomodoro.runState == TimerRunState.FINISHED -> "POMODORO"
+            state.timer.runState == TimerRunState.FINISHED -> "TIMER"
+            state.ringingSource == AlertSource.ALARM -> "ALARM"
+            else -> "TIMER"
+        }
+        if (src == "ALARM") {
+            snoozeRingingAlarm(minutes)
+            return
+        }
+        alarmHelper.stopAll()
+        TimerOverlayService.stopAlertOnly(getApplication())
+        repo.clearPendingSnooze()
+        applySnoozeToVisibleTimer(
+            minutes = minutes,
+            remainingMs = minutes * 60_000L,
+            source = src,
+            alertId = "alert_${src.lowercase()}"
+        )
     }
 
     private fun syncForegroundService() {

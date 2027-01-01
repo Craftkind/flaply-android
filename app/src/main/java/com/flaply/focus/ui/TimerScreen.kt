@@ -103,6 +103,9 @@ import com.flaply.focus.model.TimerFormatter
 import com.flaply.focus.model.TimerPreset
 import com.flaply.focus.model.TimerRunState
 import com.flaply.focus.model.contrastContentColor
+import com.flaply.focus.update.FlaplyUpdateManager
+import com.flaply.focus.update.RisingLiquidUpdateCapsule
+import com.flaply.focus.update.UpdateState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
@@ -201,6 +204,10 @@ fun TimerScreen(
     }
 
     val isRinging = state.ringingSource != null
+    val updateState by FlaplyUpdateManager.state.collectAsState()
+    LaunchedEffect(Unit) {
+        FlaplyUpdateManager.checkForUpdate(context, scope, force = false)
+    }
     var revealContent by remember { mutableStateOf(!state.showLaunchSplash) }
     val contentScale by animateFloatAsState(
         targetValue = if (revealContent) 1f else 0.94f,
@@ -224,6 +231,10 @@ fun TimerScreen(
     }
     val guideVisible = !state.showLaunchSplash &&
         (!state.appearance.hasSeenGestureGuide || replayGestureGuide)
+    val currentAppPage = AppPage.entries[pagerState.currentPage]
+    val viewingFinishedCountdown =
+        (currentAppPage == AppPage.POMODORO && state.pomodoro.runState == TimerRunState.FINISHED && state.ringingSource == AlertSource.POMODORO) ||
+            (currentAppPage == AppPage.TIMER && state.timer.runState == TimerRunState.FINISHED && state.ringingSource == AlertSource.TIMER)
 
     Box(
         modifier = Modifier
@@ -324,6 +335,14 @@ fun TimerScreen(
                             onSelectAlertSound = viewModel::setAlertSound,
                             onBackToClock = {
                                 scope.launch { pagerState.animateScrollToPage(AppPage.CLOCK.index) }
+                            },
+                            updateState = updateState,
+                            onCheckForUpdates = {
+                                when (val s = updateState) {
+                                    is UpdateState.ReadyToInstall -> FlaplyUpdateManager.installDownloadedApk(context, s.apkFile)
+                                    is UpdateState.Available -> FlaplyUpdateManager.startDownload(context, scope, s.info)
+                                    else -> FlaplyUpdateManager.checkForUpdate(context, scope, force = true)
+                                }
                             }
                         )
                     }
@@ -358,6 +377,8 @@ fun TimerScreen(
                                     }
                                 }
                             },
+                            onPeelStop = { viewModel.dismissActiveAlert() },
+                            onSnooze5m = { viewModel.snoozeActiveAlertInApp(5) },
                             onLongPressPresets = {
                                 performLongPressHaptic()
                                 showPomodoroPresetsSheet = true
@@ -403,6 +424,8 @@ fun TimerScreen(
                                     }
                                 }
                             },
+                            onPeelStop = { viewModel.dismissActiveAlert() },
+                            onSnooze5m = { viewModel.snoozeActiveAlertInApp(5) },
                             onLongPressPresets = {
                                 performLongPressHaptic()
                                 showTimerPresetsSheet = true
@@ -478,15 +501,16 @@ fun TimerScreen(
         }
         }
 
-        // Global Ringing Alert Overlay (works across all pages!)
+        // Global Ringing Alert Overlay (hidden when viewing finished Timer/Pomodoro directly so Dog-Ear Peel Stop owns the screen)
         AnimatedVisibility(
-            visible = isRinging,
+            visible = isRinging && !viewingFinishedCountdown,
             enter = fadeIn(tween(220)) + slideInVertically { -it / 2 },
             exit = fadeOut(tween(200)) + slideOutVertically { -it / 2 },
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .safeDrawingPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
+                .zIndex(9f)
         ) {
             ActiveAlertBanner(
                 source = state.ringingSource,
@@ -505,11 +529,30 @@ fun TimerScreen(
             )
         }
 
-        CelebrationConfettiBurst(
-            trigger = state.pomodoro.runState == TimerRunState.FINISHED ||
-                state.timer.runState == TimerRunState.FINISHED,
-            accentColor = state.appearance.accentColor
-        )
+        // Approved Option B #2 — Rising Liquid Tide Floating Top Update Capsule
+        if (!isRinging && !state.showLaunchSplash && !guideVisible) {
+            RisingLiquidUpdateCapsule(
+                state = updateState,
+                accentColor = state.appearance.accentColor,
+                cardColor = state.appearance.cardColor,
+                textColor = state.appearance.digitColor,
+                hapticsEnabled = state.appearance.hapticsEnabled,
+                onStartDownload = { info -> FlaplyUpdateManager.startDownload(context, scope, info) },
+                onCancelDownload = { FlaplyUpdateManager.cancelDownload() },
+                onInstall = { apkFile -> FlaplyUpdateManager.installDownloadedApk(context, apkFile) },
+                onRetry = { info ->
+                    if (info != null) {
+                        FlaplyUpdateManager.startDownload(context, scope, info)
+                    } else {
+                        FlaplyUpdateManager.checkForUpdate(context, scope, force = true)
+                    }
+                },
+                onDismiss = { FlaplyUpdateManager.dismiss() },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .zIndex(10f)
+            )
+        }
 
         BrightnessHudCapsule(
             trigger = brightnessHudTrigger,
@@ -830,6 +873,8 @@ private fun FullScreenPomodoroPage(
     onDigitFlip: () -> Unit,
     onToggleControls: () -> Unit,
     onToggleStartPause: () -> Unit,
+    onPeelStop: () -> Unit,
+    onSnooze5m: () -> Unit,
     onLongPressPresets: () -> Unit,
     onSelectPreset: (PomodoroPreset) -> Unit,
     onReorderPresets: (List<String>) -> Unit,
@@ -891,6 +936,8 @@ private fun FullScreenPomodoroPage(
             onLeftCardTap = onReset,
             onRightCardTap = onToggleStartPause,
             onRightCardLongPress = onLongPressPresets,
+            onPeelStop = onPeelStop,
+            onSnooze5m = onSnooze5m,
             leftBottomCenterHint = leftHint,
             rightBottomCenterHint = hintText,
             rightBottomHintExtraInset = if (showBottomControls) 42.dp + bottomControlClearance else 0.dp,
@@ -998,6 +1045,8 @@ private fun FullScreenTimerPage(
     onDigitFlip: () -> Unit,
     onToggleControls: () -> Unit,
     onToggleStartPause: () -> Unit,
+    onPeelStop: () -> Unit,
+    onSnooze5m: () -> Unit,
     onLongPressPresets: () -> Unit,
     onSelectPreset: (TimerPreset) -> Unit,
     onReorderPresets: (List<String>) -> Unit,
@@ -1054,6 +1103,8 @@ private fun FullScreenTimerPage(
             onLeftCardTap = onReset,
             onRightCardTap = onToggleStartPause,
             onRightCardLongPress = onLongPressPresets,
+            onPeelStop = onPeelStop,
+            onSnooze5m = onSnooze5m,
             leftBottomCenterHint = leftHint,
             rightBottomCenterHint = hintText,
             rightBottomHintExtraInset = if (showIdleChips) 42.dp + bottomControlClearance else 0.dp,

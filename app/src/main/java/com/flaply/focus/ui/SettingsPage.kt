@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -51,8 +52,8 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -103,6 +104,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.flaply.focus.BuildConfig
 import com.flaply.focus.alarm.TimerOverlayService
 import com.flaply.focus.model.AmbientSoundType
 import com.flaply.focus.model.AppearanceSettings
@@ -117,6 +119,7 @@ import com.flaply.focus.model.TimerProgressStyle
 import com.flaply.focus.model.WallpaperPreset
 import com.flaply.focus.ui.theme.JetBrainsMonoFontFamily
 import com.flaply.focus.ui.theme.toFontFamily
+import com.flaply.focus.update.UpdateState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -141,7 +144,9 @@ fun FullScreenSettingsPage(
     onPreviewSound: (String?) -> Unit,
     onStopSoundPreview: () -> Unit,
     onSelectAlertSound: (String?, String?) -> Unit,
-    onBackToClock: () -> Unit
+    onBackToClock: () -> Unit,
+    updateState: UpdateState = UpdateState.Hidden,
+    onCheckForUpdates: () -> Unit = {}
 ) {
     val appearance = state.appearance
     val textColor = appearance.digitColor
@@ -686,7 +691,7 @@ fun FullScreenSettingsPage(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.VolumeUp, contentDescription = null, tint = textColor.copy(alpha = 0.75f), modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, tint = textColor.copy(alpha = 0.75f), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Slider(
                         value = appearance.ambientVolume,
@@ -1036,7 +1041,7 @@ fun FullScreenSettingsPage(
             }
         }
 
-        // 5. Developer Credit
+        // 5. Developer Credit & App Updates
         SettingsSectionCard(cardBg = cardBg, borderColor = dividerColor) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1054,15 +1059,80 @@ fun FullScreenSettingsPage(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Flaply",
+                        text = "Flaply v${BuildConfig.VERSION_NAME}",
                         color = textColor,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 15.sp
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "Flip Clock & Focus • Craftkind · Built by Yahya",
                         color = textColor.copy(alpha = 0.64f),
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = dividerColor)
+            Spacer(Modifier.height(10.dp))
+            val updateLabel = when (updateState) {
+                is UpdateState.Checking -> "Checking GitHub Releases…"
+                is UpdateState.UpToDate -> "You're up to date"
+                is UpdateState.Available -> "Update ${updateState.info.tagName} available"
+                is UpdateState.Downloading -> "Downloading ${updateState.info.tagName}…"
+                is UpdateState.ReadyToInstall -> "${updateState.info.tagName} ready to install"
+                is UpdateState.Error -> updateState.message
+                UpdateState.Hidden -> "Check for updates"
+            }
+            val updateActionText = when (updateState) {
+                is UpdateState.Checking -> "…"
+                is UpdateState.Downloading -> "${(updateState.progress * 100f).toInt()}%"
+                is UpdateState.Available -> "Update"
+                is UpdateState.ReadyToInstall -> "Install"
+                else -> "Check"
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(enabled = updateState !is UpdateState.Checking && updateState !is UpdateState.Downloading) {
+                        onCheckForUpdates()
+                    }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SystemUpdate,
+                    contentDescription = null,
+                    tint = if (updateState is UpdateState.Available || updateState is UpdateState.ReadyToInstall) accent else textColor.copy(alpha = 0.72f),
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = updateLabel,
+                    color = textColor.copy(alpha = 0.88f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(accent.copy(alpha = 0.16f))
+                        .border(1.dp, accent.copy(alpha = 0.32f), RoundedCornerShape(50))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = updateActionText,
+                        color = accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
                     )
                 }
             }

@@ -11,10 +11,12 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import com.flaply.focus.model.SoundCategory
 import com.flaply.focus.model.SystemSoundItem
+import java.util.concurrent.CopyOnWriteArrayList
 
 class AlarmHelper(private val context: Context) {
 
-    private var activeRingtone: Ringtone? = null
+    private val appContext: Context = context.applicationContext
+    private val activeRingtones = CopyOnWriteArrayList<Ringtone>()
     private var previewRingtone: Ringtone? = null
 
     fun triggerAlert(
@@ -22,7 +24,7 @@ class AlarmHelper(private val context: Context) {
         vibrate: Boolean,
         soundUriString: String? = null
     ) {
-        stopPreview()
+        stopAll()
         if (playSound) {
             playAlarmTone(soundUriString)
         }
@@ -39,9 +41,9 @@ class AlarmHelper(private val context: Context) {
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
             ?: return
 
-        val ringtone = RingtoneManager.getRingtone(context, uri)
+        val ringtone = RingtoneManager.getRingtone(appContext, uri)
             ?: RingtoneManager.getRingtone(
-                context,
+                appContext,
                 RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             )
             ?: return
@@ -53,8 +55,8 @@ class AlarmHelper(private val context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             ringtone.isLooping = true
         }
+        activeRingtones.add(ringtone)
         runCatching { ringtone.play() }
-        activeRingtone = ringtone
     }
 
     fun previewSound(soundUriString: String?) {
@@ -63,7 +65,7 @@ class AlarmHelper(private val context: Context) {
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: return
 
-        val ringtone = RingtoneManager.getRingtone(context, uri) ?: return
+        val ringtone = RingtoneManager.getRingtone(appContext, uri) ?: return
         ringtone.audioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -71,30 +73,18 @@ class AlarmHelper(private val context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             ringtone.isLooping = false
         }
-        runCatching { ringtone.play() }
         previewRingtone = ringtone
+        runCatching { ringtone.play() }
     }
 
     fun stopPreview() {
-        previewRingtone?.let {
-            runCatching {
-                if (it.isPlaying) it.stop()
-            }
-        }
+        previewRingtone?.let { r -> runCatching { r.stop() } }
         previewRingtone = null
     }
 
     private fun vibratePattern() {
-        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-            manager?.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-        } ?: return
-
+        val vibrator = resolveVibrator() ?: return
         if (!vibrator.hasVibrator()) return
-
         val timings = longArrayOf(0L, 400L, 250L, 400L, 250L, 500L)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             vibrator.vibrate(VibrationEffect.createWaveform(timings, 0))
@@ -111,26 +101,37 @@ class AlarmHelper(private val context: Context) {
     }
 
     private fun stopSound() {
-        activeRingtone?.let {
-            runCatching {
-                if (it.isPlaying) it.stop()
-            }
+        // Stop every tracked ringtone unconditionally — Ringtone.isPlaying can return
+        // false transiently on looping boundaries across Samsung/Xiaomi/Pixel builds.
+        val snapshot = activeRingtones.toList()
+        activeRingtones.clear()
+        snapshot.forEach { ringtone ->
+            runCatching { ringtone.stop() }
         }
-        activeRingtone = null
     }
 
     private fun stopVibration() {
-        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-            manager?.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-        }
-        vibrator?.cancel()
+        runCatching { resolveVibrator()?.cancel() }
+    }
+
+    private fun resolveVibrator(): Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val manager = appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+        manager?.defaultVibrator
+    } else {
+        @Suppress("DEPRECATION")
+        appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
     }
 
     companion object {
+        @Volatile
+        private var instance: AlarmHelper? = null
+
+        fun getInstance(context: Context): AlarmHelper {
+            return instance ?: synchronized(this) {
+                instance ?: AlarmHelper(context.applicationContext).also { instance = it }
+            }
+        }
+
         fun loadAllSystemSounds(context: Context): List<SystemSoundItem> {
             val result = mutableListOf<SystemSoundItem>()
             val types = listOf(
