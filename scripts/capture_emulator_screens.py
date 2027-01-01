@@ -151,12 +151,18 @@ def main() -> None:
         log(f"Display size: {width}x{height}")
 
         adb("shell", "am", "start", "-W", "-S", "-n", ACTIVITY, timeout=30)
-        log("Waiting 6s for splash animation...")
-        time.sleep(6.0)
-        capture(out_dir, "debug-00-after-splash.png")
+        log("Waiting 8s for splash animation and Gesture Guide...")
+        time.sleep(8.0)
 
-        dismiss_overlays(out_dir, "launch", max_attempts=6)
-        time.sleep(1.2)
+        # Tap Gesture Guide 'Skip' (verified bounds [881,162][1017,288] on 1080x2400)
+        skip_x, skip_y = int(width * 0.878), int(height * 0.094)
+        log(f"Dismissing Gesture Guide 'Skip' at ({skip_x}, {skip_y})...")
+        adb("shell", "input", "tap", str(skip_x), str(skip_y), check=False)
+        time.sleep(1.5)
+
+        # Dismiss What's New overlay if present (Skip button via uiautomator, fallback to BACK)
+        dismiss_overlays(out_dir, "whatsnew", max_attempts=3)
+        time.sleep(1.5)
 
         # Capture Clock (page 1 — default landing page)
         capture(out_dir, "screenshot-clock.png")
@@ -164,7 +170,7 @@ def main() -> None:
         # Page 0: Settings (Studio) — swipe left-to-right from Clock
         log("Navigating to Settings (page 0)...")
         swipe_page(width, height, "left_to_right")
-        dismiss_overlays(out_dir, "settings", max_attempts=2)
+        time.sleep(0.8)
         capture(out_dir, "screenshot-settings.png")
 
         # Return to Clock (page 1)

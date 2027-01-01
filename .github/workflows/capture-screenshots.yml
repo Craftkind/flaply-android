@@ -61,7 +61,7 @@ jobs:
           ram-size: 3072M
           heap-size: 512M
           disk-size: 6G
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -feature -Vulkan -no-metrics -no-snapshot-save -camera-back none -camera-front none
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swangle -feature -Vulkan -no-metrics -no-snapshot-save -camera-back none -camera-front none
           disable-animations: false
           script: |
             python3 -u scripts/capture_emulator_screens.py "$APK_PATH" captures
