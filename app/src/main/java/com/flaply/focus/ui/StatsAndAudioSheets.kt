@@ -104,10 +104,12 @@ fun FocusAudioAndTagSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 AmbientSoundType.entries.forEach { sound ->
-                    FilterChip(
+                    FlaplyGhostChip(
+                        label = sound.label,
                         selected = sound == currentSound,
-                        onClick = { onSelectSound(sound) },
-                        label = { Text(sound.label) }
+                        accentColor = accentColor,
+                        textColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = { onSelectSound(sound) }
                     )
                 }
             }
@@ -145,10 +147,12 @@ fun FocusAudioAndTagSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 DefaultPresets.focusTags.forEach { tag ->
-                    FilterChip(
+                    FlaplyGhostChip(
+                        label = tag,
                         selected = tag.equals(currentTag, ignoreCase = true),
-                        onClick = { onSelectTag(tag) },
-                        label = { Text(tag) }
+                        accentColor = accentColor,
+                        textColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = { onSelectTag(tag) }
                     )
                 }
             }
@@ -165,16 +169,19 @@ fun FocusAudioAndTagSheet(
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
-                Button(
+                FlaplyGhostButton(
                     onClick = {
                         if (customTag.isNotBlank()) {
                             onSelectTag(customTag)
                             customTag = ""
                         }
                     },
-                    enabled = customTag.isNotBlank()
+                    enabled = customTag.isNotBlank(),
+                    accentColor = accentColor,
+                    isPrimary = true,
+                    textColor = accentColor
                 ) {
-                    Text("Set")
+                    Text("Set", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }
 
@@ -304,17 +311,25 @@ fun FocusStatsBottomSheet(
                         modifier = Modifier.padding(top = 4.dp)
                     ) {
                         Text("Daily goal:", style = MaterialTheme.typography.labelMedium)
-                        OutlinedButton(
+                        FlaplyGhostButton(
                             onClick = { if (dailyGoalSessions > 1) onChangeGoal(dailyGoalSessions - 1) },
-                            modifier = Modifier.size(30.dp),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
-                        ) { Text("-") }
+                            accentColor = accentColor,
+                            isPrimary = false,
+                            textColor = MaterialTheme.colorScheme.onSurface,
+                            cornerRadius = 10.dp,
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                            modifier = Modifier.size(32.dp)
+                        ) { Text("-", fontWeight = FontWeight.Bold) }
                         Text("$dailyGoalSessions", fontWeight = FontWeight.Bold)
-                        OutlinedButton(
+                        FlaplyGhostButton(
                             onClick = { if (dailyGoalSessions < 20) onChangeGoal(dailyGoalSessions + 1) },
-                            modifier = Modifier.size(30.dp),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
-                        ) { Text("+") }
+                            accentColor = accentColor,
+                            isPrimary = false,
+                            textColor = MaterialTheme.colorScheme.onSurface,
+                            cornerRadius = 10.dp,
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                            modifier = Modifier.size(32.dp)
+                        ) { Text("+", fontWeight = FontWeight.Bold) }
                     }
                 }
             }

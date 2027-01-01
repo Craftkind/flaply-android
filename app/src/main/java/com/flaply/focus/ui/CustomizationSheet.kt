@@ -786,17 +786,16 @@ private fun EmptyPresetsCard(
             textAlign = TextAlign.Center
         )
         if (hasRemovedBuiltIns) {
-            FilledTonalButton(
+            FlaplyGhostButton(
                 onClick = onRestoreDefaults,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = accentColor.copy(alpha = 0.18f),
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ),
+                accentColor = accentColor,
+                isPrimary = true,
+                textColor = accentColor,
+                cornerRadius = 12.dp,
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
             ) {
                 Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Restore Defaults", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Restore Defaults", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
     }
@@ -982,19 +981,25 @@ private fun PresetColorPickerDialog(
             }
         },
         confirmButton = {
-            Button(
+            FlaplyGhostButton(
                 onClick = { onSave(chosenHex) },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = previewColor,
-                    contentColor = contrastContentColor(previewColor)
-                )
+                accentColor = previewColor,
+                isPrimary = true,
+                textColor = previewColor,
+                cornerRadius = 12.dp
             ) {
-                Text("Save", fontWeight = FontWeight.Bold)
+                Text("Save", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
+            FlaplyGhostButton(
+                onClick = onDismiss,
+                accentColor = themeAccentColor,
+                isPrimary = false,
+                textColor = MaterialTheme.colorScheme.onSurface,
+                cornerRadius = 12.dp
+            ) {
+                Text("Cancel", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     )
@@ -1018,19 +1023,25 @@ private fun DeletePresetConfirmDialog(
             Text("Are you sure you want to delete \"$presetName\"?")
         },
         confirmButton = {
-            Button(
+            FlaplyGhostButton(
                 onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError
-                )
+                accentColor = MaterialTheme.colorScheme.error,
+                isPrimary = true,
+                textColor = MaterialTheme.colorScheme.error,
+                cornerRadius = 12.dp
             ) {
-                Text("Delete", fontWeight = FontWeight.Bold)
+                Text("Delete", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
+            FlaplyGhostButton(
+                onClick = onDismiss,
+                accentColor = MaterialTheme.colorScheme.onSurface,
+                isPrimary = false,
+                textColor = MaterialTheme.colorScheme.onSurface,
+                cornerRadius = 12.dp
+            ) {
+                Text("Cancel", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     )
@@ -1116,18 +1127,16 @@ private fun CustomPomodoroCreator(
         )
 
         val buttonBg = selectedColorHex?.let { Color(it) } ?: accentColor
-        val buttonFg = contrastContentColor(buttonBg)
-        Button(
+        FlaplyGhostButton(
             onClick = { onCreate(name, focus, shortBreak, longBreak, cycles, selectedColorHex) },
-            colors = ButtonDefaults.buttonColors(
-                containerColor = buttonBg,
-                contentColor = buttonFg
-            ),
+            accentColor = buttonBg,
+            isPrimary = true,
+            textColor = buttonBg,
+            cornerRadius = 14.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Icon(Icons.Rounded.Add, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("Save & Use Preset", fontWeight = FontWeight.Bold)
+            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text("Save & Use Preset", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
 }
@@ -1168,7 +1177,7 @@ private fun CustomTimerCreator(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text("Save to presets")
-            Switch(checked = saveAsPreset, onCheckedChange = { saveAsPreset = it })
+            FlaplyGhostSwitch(checked = saveAsPreset, onCheckedChange = { saveAsPreset = it }, accentColor = accentColor)
         }
         if (saveAsPreset) {
             OutlinedTextField(
@@ -1195,8 +1204,7 @@ private fun CustomTimerCreator(
         } else {
             accentColor
         }
-        val buttonFg = contrastContentColor(buttonBg)
-        Button(
+        FlaplyGhostButton(
             onClick = {
                 val label = if (saveAsPreset) {
                     presetName.ifBlank { TimerFormatter.formatDurationReadable(total) }
@@ -1204,13 +1212,13 @@ private fun CustomTimerCreator(
                 onApply(hours, minutes, seconds, label, if (saveAsPreset) selectedColorHex else null)
             },
             enabled = total > 0,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = buttonBg,
-                contentColor = buttonFg
-            ),
+            accentColor = buttonBg,
+            isPrimary = true,
+            textColor = buttonBg,
+            cornerRadius = 14.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(if (saveAsPreset) "Save & Set Timer" else "Set Timer", fontWeight = FontWeight.Bold)
+            Text(if (saveAsPreset) "Save & Set Timer" else "Set Timer", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
 }

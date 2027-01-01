@@ -405,38 +405,45 @@ fun FullScreenSettingsPage(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(
+                FlaplyGhostButton(
                     onClick = {
                         photoPicker.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp)
+                    accentColor = accent,
+                    isPrimary = false,
+                    textColor = textColor,
+                    cornerRadius = 14.dp,
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Custom Photo", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Icon(Icons.Rounded.Image, contentDescription = null, tint = textColor.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                    Text("Custom Photo", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE ||
                     appearance.selectedThemeId == "custom_solid"
                 ) {
-                    Button(
+                    FlaplyGhostButton(
                         onClick = { showSaveThemeDialog = true },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = accent.copy(alpha = 0.18f),
-                            contentColor = accent
-                        ),
-                        shape = RoundedCornerShape(14.dp)
+                        accentColor = accent,
+                        isPrimary = true,
+                        textColor = accent,
+                        cornerRadius = 14.dp
                     ) {
-                        Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Save Theme", fontWeight = FontWeight.Bold, maxLines = 1)
+                        Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text("Save Theme", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                     }
                 }
                 if (appearance.styleType == BackgroundStyleType.CUSTOM_IMAGE) {
-                    TextButton(onClick = onClearImage) {
-                        Text("Reset", color = accent, fontWeight = FontWeight.Bold)
+                    FlaplyGhostButton(
+                        onClick = onClearImage,
+                        accentColor = accent,
+                        isPrimary = false,
+                        textColor = textColor,
+                        cornerRadius = 14.dp,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Text("Reset", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }
@@ -539,19 +546,30 @@ fun FullScreenSettingsPage(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FlipFontStyle.entries.forEach { style ->
-                    FilterChip(
-                        selected = appearance.fontStyle == style,
-                        onClick = { onUpdateAppearance { it.copy(fontStyle = style) } },
-                        label = {
-                            Text(
-                                text = style.label,
-                                fontFamily = style.toFontFamily(),
-                                fontWeight = FontWeight.Bold
+                    val selected = appearance.fontStyle == style
+                    Box(
+                        modifier = Modifier
+                            .bottomGlowGhost(
+                                accentColor = accent,
+                                isActive = selected,
+                                cornerRadius = 11.dp,
+                                surfaceAlpha = if (selected) 0.90f else 0.62f,
+                                borderAlpha = if (selected) 0.34f else 0.10f,
+                                glowStrength = if (selected) 0.95f else 0f
                             )
-                        },
-                        colors = chipColors,
-                        border = chipBorder
-                    )
+                            .clickable { onUpdateAppearance { it.copy(fontStyle = style) } }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = style.label,
+                            color = if (selected) accent else textColor.copy(alpha = 0.72f),
+                            fontFamily = style.toFontFamily(),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -677,12 +695,12 @@ fun FullScreenSettingsPage(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 AmbientSoundType.entries.forEach { sound ->
-                    FilterChip(
+                    FlaplyGhostChip(
+                        label = sound.label,
                         selected = appearance.ambientSound == sound,
-                        onClick = { onSelectAmbientSound(sound) },
-                        label = { Text(sound.label) },
-                        colors = chipColors,
-                        border = chipBorder
+                        accentColor = accent,
+                        textColor = textColor,
+                        onClick = { onSelectAmbientSound(sound) }
                     )
                 }
             }
@@ -729,14 +747,17 @@ fun FullScreenSettingsPage(
                 Spacer(Modifier.width(8.dp))
                 Text("Orientation", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 RotationMode.entries.forEach { rot ->
-                    FilterChip(
+                    FlaplyGhostChip(
+                        label = rot.label,
                         selected = appearance.rotationMode == rot,
-                        onClick = { onUpdateAppearance { it.copy(rotationMode = rot) } },
-                        label = { Text(rot.label) },
-                        colors = chipColors,
-                        border = chipBorder
+                        accentColor = accent,
+                        textColor = textColor,
+                        onClick = { onUpdateAppearance { it.copy(rotationMode = rot) } }
                     )
                 }
             }
@@ -748,14 +769,17 @@ fun FullScreenSettingsPage(
                 Spacer(Modifier.width(8.dp))
                 Text("Progress Style", color = textColor.copy(alpha = 0.78f), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 TimerProgressStyle.entries.forEach { ps ->
-                    FilterChip(
+                    FlaplyGhostChip(
+                        label = ps.label,
                         selected = appearance.progressStyle == ps,
-                        onClick = { onUpdateAppearance { it.copy(progressStyle = ps) } },
-                        label = { Text(ps.label) },
-                        colors = chipColors,
-                        border = chipBorder
+                        accentColor = accent,
+                        textColor = textColor,
+                        onClick = { onUpdateAppearance { it.copy(progressStyle = ps) } }
                     )
                 }
             }
@@ -797,27 +821,27 @@ fun FullScreenSettingsPage(
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f)
                     )
-                    FilterChip(
+                    FlaplyGhostChip(
+                        label = "Start ${appearance.dayLeftStartHour.toString().padStart(2, '0')}:00",
                         selected = false,
+                        accentColor = accent,
+                        textColor = textColor,
                         onClick = {
                             onUpdateAppearance {
                                 it.copy(dayLeftStartHour = (it.dayLeftStartHour + 1) % 24)
                             }
-                        },
-                        label = { Text("Start ${appearance.dayLeftStartHour.toString().padStart(2, '0')}:00") },
-                        colors = chipColors,
-                        border = chipBorder
+                        }
                     )
-                    FilterChip(
+                    FlaplyGhostChip(
+                        label = "End ${appearance.dayLeftEndHour.toString().padStart(2, '0')}:00",
                         selected = false,
+                        accentColor = accent,
+                        textColor = textColor,
                         onClick = {
                             onUpdateAppearance {
                                 it.copy(dayLeftEndHour = (it.dayLeftEndHour + 1) % 24)
                             }
-                        },
-                        label = { Text("End ${appearance.dayLeftEndHour.toString().padStart(2, '0')}:00") },
-                        colors = chipColors,
-                        border = chipBorder
+                        }
                     )
                 }
             }
@@ -932,21 +956,27 @@ fun FullScreenSettingsPage(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (kotlin.math.abs(appearance.clockScale - 1.0f) > 0.02f) {
-                        OutlinedButton(
+                        FlaplyGhostButton(
                             onClick = onResetClockScale,
-                            shape = RoundedCornerShape(14.dp),
+                            accentColor = accent,
+                            isPrimary = false,
+                            textColor = textColor,
+                            cornerRadius = 14.dp,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Reset Size (${(appearance.clockScale * 100).toInt()}%)", fontSize = 12.sp)
+                            Text("Reset Size (${(appearance.clockScale * 100).toInt()}%)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
                     }
                     if (appearance.screenBrightness >= 0f) {
-                        OutlinedButton(
+                        FlaplyGhostButton(
                             onClick = onResetBrightness,
-                            shape = RoundedCornerShape(14.dp),
+                            accentColor = accent,
+                            isPrimary = false,
+                            textColor = textColor,
+                            cornerRadius = 14.dp,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Auto Brightness", fontSize = 12.sp)
+                            Text("Auto Brightness", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
                     }
                 }
@@ -1185,9 +1215,15 @@ fun FullScreenSettingsPage(
                     .align(Alignment.BottomEnd)
                     .safeDrawingPadding()
                     .padding(end = 18.dp, bottom = 14.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(cardBg.copy(alpha = 0.94f))
-                    .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(50))
+                    .bottomGlowGhost(
+                        accentColor = accent,
+                        isActive = true,
+                        cornerRadius = 50.dp,
+                        surfaceColor = cardBg,
+                        surfaceAlpha = 0.94f,
+                        borderAlpha = 0.34f,
+                        glowStrength = 0.95f
+                    )
                     .clickable(onClick = onBackToClock)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1457,19 +1493,25 @@ private fun SaveCustomThemeDialog(
             )
         },
         confirmButton = {
-            Button(
+            FlaplyGhostButton(
                 onClick = { onSave(themeName) },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accentColor,
-                    contentColor = onAccent
-                )
+                accentColor = accentColor,
+                isPrimary = true,
+                textColor = accentColor,
+                cornerRadius = 12.dp
             ) {
-                Text("Save", fontWeight = FontWeight.Bold)
+                Text("Save", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
+            FlaplyGhostButton(
+                onClick = onDismiss,
+                accentColor = accentColor,
+                isPrimary = false,
+                textColor = MaterialTheme.colorScheme.onSurface,
+                cornerRadius = 12.dp
+            ) {
+                Text("Cancel", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     )
@@ -1902,16 +1944,10 @@ private fun SettingsSwitchRow(
                 )
             }
         }
-        Switch(
+        FlaplyGhostSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = onAccent,
-                checkedTrackColor = accent,
-                uncheckedThumbColor = textColor.copy(alpha = 0.65f),
-                uncheckedTrackColor = textColor.copy(alpha = 0.12f),
-                uncheckedBorderColor = textColor.copy(alpha = 0.18f)
-            )
+            accentColor = accent
         )
     }
 }

@@ -1325,13 +1325,10 @@ private fun InlineDayLeftSettings(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Switch(
+            FlaplyGhostSwitch(
                 checked = appearance.dayLeftEnabled,
                 onCheckedChange = { enabled -> onUpdateAppearance { it.copy(dayLeftEnabled = enabled) } },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = contrastContentColor(accentColor),
-                    checkedTrackColor = accentColor
-                )
+                accentColor = accentColor
             )
         }
         if (appearance.dayLeftEnabled) {
@@ -2045,7 +2042,7 @@ private fun AddReminderOverlay(
                 }
             }
 
-            Button(
+            FlaplyGhostButton(
                 onClick = {
                     if (title.trim().isNotEmpty()) {
                         if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -2053,11 +2050,10 @@ private fun AddReminderOverlay(
                     }
                 },
                 enabled = title.trim().isNotEmpty(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accentColor,
-                    contentColor = onAccent
-                ),
-                shape = RoundedCornerShape(14.dp),
+                accentColor = accentColor,
+                isPrimary = true,
+                textColor = accentColor,
+                cornerRadius = 14.dp,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
             ) {
                 Text("Save Reminder", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)

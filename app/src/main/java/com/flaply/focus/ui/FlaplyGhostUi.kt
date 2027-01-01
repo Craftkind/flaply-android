@@ -205,3 +205,55 @@ fun FlaplyGhostChip(
         )
     }
 }
+
+/**
+ * Sleek OLED Bottom-Glow Ghost toggle switch replacing default chunky Material 3 Switches.
+ */
+@Composable
+fun FlaplyGhostSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val thumbOffset by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = tween(durationMillis = 160),
+        label = "ghostSwitchThumb"
+    )
+    Box(
+        modifier = modifier
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+            .heightIn(min = 28.dp)
+            .bottomGlowGhost(
+                accentColor = accentColor,
+                isActive = checked,
+                cornerRadius = 50.dp,
+                surfaceColor = Color(0xFF0E1117),
+                surfaceAlpha = if (checked) 0.94f else 0.72f,
+                borderAlpha = if (checked) 0.42f else 0.14f,
+                glowStrength = if (checked) 0.95f else 0f
+            )
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = { onCheckedChange(!checked) }
+            )
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(end = 22.dp)
+                .graphicsLayer {
+                    translationX = thumbOffset * 22.dp.toPx()
+                }
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(if (checked) accentColor else Color.White.copy(alpha = 0.48f))
+                .heightIn(min = 18.dp)
+                .padding(9.dp)
+        )
+    }
+}

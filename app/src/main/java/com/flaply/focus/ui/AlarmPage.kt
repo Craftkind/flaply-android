@@ -222,9 +222,10 @@ fun FullScreenAlarmPage(
                                 tint = textColor.copy(alpha = 0.55f)
                             )
                         }
-                        Switch(
+                        FlaplyGhostSwitch(
                             checked = alarm.enabled,
-                            onCheckedChange = { onToggleAlarm(alarm.id, it) }
+                            onCheckedChange = { onToggleAlarm(alarm.id, it) },
+                            accentColor = accent
                         )
                     }
                 }
@@ -453,7 +454,7 @@ private fun AlarmEditorBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text("Vibrate", fontWeight = FontWeight.Medium)
-                Switch(checked = vibrate, onCheckedChange = { vibrate = it })
+                FlaplyGhostSwitch(checked = vibrate, onCheckedChange = { vibrate = it }, accentColor = accentColor)
             }
 
             FlaplyGhostButton(

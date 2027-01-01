@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -121,10 +122,12 @@ fun SystemSoundPickerSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SoundCategory.entries.forEach { category ->
-                    FilterChip(
+                    FlaplyGhostChip(
+                        label = category.label,
                         selected = selectedCategory == category,
-                        onClick = { selectedCategory = category },
-                        label = { Text(category.label) }
+                        accentColor = accentColor,
+                        textColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = { selectedCategory = category }
                     )
                 }
             }
@@ -212,7 +215,7 @@ fun SystemSoundPickerSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedButton(
+                FlaplyGhostButton(
                     onClick = {
                         onStopPreview()
                         val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
@@ -226,22 +229,27 @@ fun SystemSoundPickerSheet(
                         }
                         nativePicker.launch(intent)
                     },
+                    accentColor = accentColor,
+                    isPrimary = false,
+                    textColor = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Rounded.FolderOpen, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("System Picker")
+                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text("System Picker", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
 
-                Button(
+                FlaplyGhostButton(
                     onClick = {
                         onStopPreview()
                         onSelectSound(pendingUri, pendingTitle)
                         onDismiss()
                     },
+                    accentColor = accentColor,
+                    isPrimary = true,
+                    textColor = accentColor,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Use Sound", fontWeight = FontWeight.Bold)
+                    Text("Use Sound", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                 }
             }
 

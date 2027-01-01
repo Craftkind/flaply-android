@@ -159,13 +159,12 @@ fun PomodoroIntroDialog(
                     RhythmStepPill("15m", "4th Round", Color(0xFF6FCF97), Modifier.weight(1f))
                 }
 
-                Button(
+                FlaplyGhostButton(
                     onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = accentColor,
-                        contentColor = contrastContentColor(accentColor)
-                    ),
-                    shape = RoundedCornerShape(50),
+                    accentColor = accentColor,
+                    isPrimary = true,
+                    textColor = accentColor,
+                    cornerRadius = 16.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -313,16 +312,15 @@ fun GestureTipsDialog(
                 Text("• Switching back to Clock keeps timers running!", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
 
                 Spacer(Modifier.height(4.dp))
-                Button(
+                FlaplyGhostButton(
                     onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = accentColor,
-                        contentColor = Color.Black
-                    ),
-                    shape = RoundedCornerShape(50),
+                    accentColor = accentColor,
+                    isPrimary = true,
+                    textColor = accentColor,
+                    cornerRadius = 14.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Nice, got it", fontWeight = FontWeight.Bold)
+                    Text("Nice, got it", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
@@ -391,22 +389,25 @@ fun OverlayPermissionDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    TextButton(
+                    FlaplyGhostButton(
                         onClick = onDismiss,
+                        accentColor = accentColor,
+                        isPrimary = false,
+                        textColor = MaterialTheme.colorScheme.onSurface,
+                        cornerRadius = 14.dp,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Not now")
+                        Text("Not now", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    Button(
+                    FlaplyGhostButton(
                         onClick = onAllow,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = accentColor,
-                            contentColor = Color.Black
-                        ),
-                        shape = RoundedCornerShape(50),
+                        accentColor = accentColor,
+                        isPrimary = true,
+                        textColor = accentColor,
+                        cornerRadius = 14.dp,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Allow", fontWeight = FontWeight.ExtraBold)
+                        Text("Allow", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }
