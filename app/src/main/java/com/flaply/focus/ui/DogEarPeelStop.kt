@@ -113,7 +113,7 @@ fun BoxScope.DogEarPeelStopOverlay(
         scope.launch {
             peelAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing)
             )
             onStop()
         }
@@ -147,15 +147,16 @@ fun BoxScope.DogEarPeelStopOverlay(
     // Full-card-bound Canvas renders the peeled triangle cleanly clipped to the card
     val baseLegPx = with(density) { 86.dp.toPx() }
     val breathPx = with(density) { 10.dp.toPx() }
-    val dragDistToFullPx = with(density) { 150.dp.toPx() }
+    val dragDistToFullPx = with(density) { 190.dp.toPx() }
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
-        val maxLeg = min(w, h) * 0.98f
-        val idleLeg = (baseLegPx + breath * breathPx).coerceAtMost(maxLeg * 0.65f)
+        // Full diagonal sweep across ANY rectangular card requires leg = w + h (not min(w, h))
+        val fullSweepLeg = (w + h) * 1.05f
+        val idleLeg = (baseLegPx + breath * breathPx).coerceAtMost(min(w, h) * 0.56f)
         val p = peelAnim.value.coerceIn(0f, 1f)
-        val leg = idleLeg + (maxLeg - idleLeg) * p
+        val leg = idleLeg + (fullSweepLeg - idleLeg) * p
 
         // Crease endpoints along bottom and right edges of the card
         val bottomPt = Offset(w - leg, h)
@@ -163,7 +164,7 @@ fun BoxScope.DogEarPeelStopOverlay(
         // Folded corner tip is the reflection of (w, h) across the diagonal crease (w-leg, h) <-> (w, h-leg)
         val tipPt = Offset(w - leg, h - leg)
 
-        // 1. Underlying exposed "STOP" wedge (lower-right corner triangle)
+        // 1. Underlying exposed "STOP" wedge (lower-right corner triangle expanding across entire tile)
         val exposedPath = Path().apply {
             moveTo(bottomPt.x, bottomPt.y)
             lineTo(w, h)
@@ -175,44 +176,47 @@ fun BoxScope.DogEarPeelStopOverlay(
             brush = Brush.linearGradient(
                 colors = listOf(
                     accentColor,
-                    lerp(accentColor, Color.Black, 0.12f)
+                    lerp(accentColor, Color.Black, 0.14f)
                 ),
-                start = Offset(w - leg * 0.7f, h - leg * 0.7f),
+                start = Offset((w - leg * 0.7f).coerceAtLeast(0f), (h - leg * 0.7f).coerceAtLeast(0f)),
                 end = Offset(w, h)
             )
         )
 
-        // Crisp "STOP" label angled cleanly inside the exposed wedge
-        val labelCx = w - leg * 0.29f
-        val labelCy = h - leg * 0.29f
-        stopTextPaint.textSize = (leg * 0.16f).coerceIn(12.sp.toPx(), 24.sp.toPx())
+        // Crisp "STOP" label angled in the exposed corner, settling smoothly toward tile center during full peel
+        val labelCx = (w - leg * 0.29f).coerceAtLeast(w * 0.50f)
+        val labelCy = (h - leg * 0.29f).coerceAtLeast(h * 0.50f)
+        val labelAngle = -45f * (1f - (p * 1.25f).coerceIn(0f, 1f))
+        stopTextPaint.textSize = (leg * 0.16f).coerceIn(13.sp.toPx(), 34.sp.toPx())
         drawContext.canvas.nativeCanvas.apply {
             save()
-            rotate(-45f, labelCx, labelCy)
+            rotate(labelAngle, labelCx, labelCy)
             drawText("STOP", labelCx, labelCy + stopTextPaint.textSize * 0.35f, stopTextPaint)
             restore()
         }
 
         // 2. Realistic diagonal crease drop shadow falling onto the exposed wedge
-        val shadowLen = (leg * 0.26f).coerceAtMost(30.dp.toPx())
-        val shadowPath = Path().apply {
-            moveTo(bottomPt.x, bottomPt.y)
-            lineTo((bottomPt.x + shadowLen * 0.72f).coerceAtMost(w), bottomPt.y)
-            lineTo(rightPt.x, (rightPt.y + shadowLen * 0.72f).coerceAtMost(h))
-            lineTo(rightPt.x, rightPt.y)
-            close()
-        }
-        drawPath(
-            path = shadowPath,
-            brush = Brush.linearGradient(
-                colors = listOf(Color.Black.copy(alpha = 0.46f), Color.Transparent),
-                start = Offset(w - leg * 0.5f, h - leg * 0.5f),
-                end = Offset(w - leg * 0.5f + shadowLen, h - leg * 0.5f + shadowLen)
+        if (p < 0.99f) {
+            val shadowLen = (leg * 0.24f).coerceAtMost(32.dp.toPx())
+            val shadowPath = Path().apply {
+                moveTo(bottomPt.x, bottomPt.y)
+                lineTo((bottomPt.x + shadowLen * 0.72f).coerceAtMost(w), bottomPt.y)
+                lineTo(rightPt.x, (rightPt.y + shadowLen * 0.72f).coerceAtMost(h))
+                lineTo(rightPt.x, rightPt.y)
+                close()
+            }
+            drawPath(
+                path = shadowPath,
+                brush = Brush.linearGradient(
+                    colors = listOf(Color.Black.copy(alpha = 0.46f * (1f - p * 0.4f)), Color.Transparent),
+                    start = Offset(w - leg * 0.5f, h - leg * 0.5f),
+                    end = Offset(w - leg * 0.5f + shadowLen, h - leg * 0.5f + shadowLen)
+                )
             )
-        )
+        }
 
-        // 3. The actual folded-back paper dog-ear triangle flap (with rounded card corner tip)
-        if (p < 0.96f) {
+        // 3. The actual folded-back paper dog-ear triangle flap (glides cleanly off the top-left corner)
+        if (p < 0.99f) {
             val tipRound = (20.dp.toPx()).coerceAtMost(leg * 0.32f)
             val flapPath = Path().apply {
                 moveTo(bottomPt.x, bottomPt.y)

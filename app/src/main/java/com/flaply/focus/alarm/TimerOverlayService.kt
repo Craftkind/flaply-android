@@ -98,6 +98,14 @@ class TimerOverlayService : Service() {
                 presentAlert(alarmId, title, source, soundUri, vibrate, accent)
             }
             ACTION_HIDE_OVERLAY -> removeFloatingOverlay()
+            ACTION_SILENCE_ALERT -> {
+                removeFloatingOverlay()
+                cancelAlertNotification()
+                releaseWakeLock()
+                AlarmHelper.getInstance(applicationContext).stopAll()
+                SettingsRepository(this).clearPendingSnooze()
+                stopSelfSafe()
+            }
             ACTION_STOP_ALERT -> {
                 removeFloatingOverlay()
                 cancelAlertNotification()
@@ -945,6 +953,7 @@ class TimerOverlayService : Service() {
         private const val ACTION_TRIGGER_ALARM = "com.flaply.focus.ACTION_TRIGGER_ALARM"
         private const val ACTION_HIDE_OVERLAY = "com.flaply.focus.ACTION_HIDE_OVERLAY"
         private const val ACTION_STOP_ALERT = "com.flaply.focus.ACTION_STOP_ALERT"
+        private const val ACTION_SILENCE_ALERT = "com.flaply.focus.ACTION_SILENCE_ALERT"
         private const val ACTION_SNOOZE_5 = "com.flaply.focus.ACTION_SNOOZE_5"
         private const val ACTION_SNOOZE_10 = "com.flaply.focus.ACTION_SNOOZE_10"
         private const val ACTION_STOP_SERVICE = "com.flaply.focus.ACTION_STOP_SERVICE"
@@ -1032,7 +1041,7 @@ class TimerOverlayService : Service() {
 
         fun stopAlertOnly(context: Context) {
             val intent = Intent(context, TimerOverlayService::class.java).apply {
-                action = ACTION_STOP_ALERT
+                action = ACTION_SILENCE_ALERT
             }
             runCatching { context.startService(intent) }
         }

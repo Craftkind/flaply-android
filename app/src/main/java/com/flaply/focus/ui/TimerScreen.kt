@@ -128,9 +128,24 @@ fun TimerScreen(
         pageCount = { AppPage.entries.size }
     )
 
+    val jumpAlpha = remember { androidx.compose.animation.core.Animatable(1f) }
+    val quickJumpToPage: (AppPage) -> Unit = { target ->
+        scope.launch {
+            val delta = abs(target.index - pagerState.currentPage)
+            if (delta == 0) return@launch
+            if (delta > 1) {
+                jumpAlpha.snapTo(0.66f)
+                pagerState.scrollToPage(target.index)
+                jumpAlpha.animateTo(1f, tween(durationMillis = 140, easing = FastOutSlowInEasing))
+            } else {
+                pagerState.animateScrollToPage(target.index)
+            }
+        }
+    }
+
     LaunchedEffect(requestedPage) {
         val target = requestedPage ?: return@LaunchedEffect
-        pagerState.animateScrollToPage(target.index)
+        quickJumpToPage(target)
         onConsumeRequestedPage()
     }
 
@@ -284,6 +299,7 @@ fun TimerScreen(
                     .graphicsLayer {
                         scaleX = contentScale
                         scaleY = contentScale
+                        alpha = jumpAlpha.value
                     },
                 beyondViewportPageCount = 1
             ) { pageIndex ->
@@ -334,7 +350,7 @@ fun TimerScreen(
                             onStopSoundPreview = viewModel::stopSoundPreview,
                             onSelectAlertSound = viewModel::setAlertSound,
                             onBackToClock = {
-                                scope.launch { pagerState.animateScrollToPage(AppPage.CLOCK.index) }
+                                quickJumpToPage(AppPage.CLOCK)
                             },
                             updateState = updateState,
                             onCheckForUpdates = {
@@ -355,7 +371,7 @@ fun TimerScreen(
                             onToggleControls = viewModel::toggleControlsVisibility,
                             onJumpToPage = { target ->
                                 performTapHaptic()
-                                scope.launch { pagerState.animateScrollToPage(target.index) }
+                                quickJumpToPage(target)
                             }
                         )
                     }
@@ -553,6 +569,23 @@ fun TimerScreen(
                     .zIndex(10f)
             )
         }
+
+        RightEdgeThumbScrubber(
+            currentPageIndex = pagerState.currentPage,
+            accentColor = state.appearance.accentColor,
+            cardColor = state.appearance.cardColor,
+            textColor = state.appearance.digitColor,
+            hapticsEnabled = state.appearance.hapticsEnabled,
+            enabled = !state.showLaunchSplash &&
+                !guideVisible &&
+                !isRinging &&
+                !isTwoFingerActive &&
+                !viewingFinishedCountdown,
+            onJumpToPage = quickJumpToPage,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .zIndex(8f)
+        )
 
         BrightnessHudCapsule(
             trigger = brightnessHudTrigger,

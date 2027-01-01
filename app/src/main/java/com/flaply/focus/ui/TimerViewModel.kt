@@ -386,7 +386,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     private fun observeOverlayActions() {
         viewModelScope.launch {
             OverlayAlertBridge.dismissEvents.collect { source ->
-                dismissActiveAlert(source)
+                dismissActiveAlert(sourceOverride = source, notifyService = false)
             }
         }
         viewModelScope.launch {
@@ -1306,30 +1306,41 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         syncForegroundService()
     }
 
-    fun dismissActiveAlert(sourceOverride: String? = null) {
-        val ctx = getApplication<Application>()
-        alarmHelper.stopAll()
-        AlarmScheduler.cancelCountdownWake(ctx, AlarmScheduler.REQ_POMODORO_WAKE)
-        AlarmScheduler.cancelCountdownWake(ctx, AlarmScheduler.REQ_TIMER_WAKE)
-        TimerOverlayService.stopAlertOnly(ctx)
-        repo.clearPendingSnooze()
-        val state = _uiState.value
-        val resolvedSource = state.ringingSource ?: when (sourceOverride) {
-            "POMODORO" -> AlertSource.POMODORO
-            "TIMER" -> AlertSource.TIMER
-            "ALARM" -> AlertSource.ALARM
-            else -> null
-        }
+    @Volatile
+    private var isDismissingAlert: Boolean = false
 
-        if (resolvedSource == AlertSource.POMODORO || state.pomodoro.runState == TimerRunState.FINISHED) {
-            advancePomodoroPhase(autoStart = false)
+    fun dismissActiveAlert(sourceOverride: String? = null, notifyService: Boolean = true) {
+        if (isDismissingAlert) return
+        isDismissingAlert = true
+        try {
+            val ctx = getApplication<Application>()
+            alarmHelper.stopAll()
+            AlarmScheduler.cancelCountdownWake(ctx, AlarmScheduler.REQ_POMODORO_WAKE)
+            AlarmScheduler.cancelCountdownWake(ctx, AlarmScheduler.REQ_TIMER_WAKE)
+            if (notifyService) {
+                TimerOverlayService.stopAlertOnly(ctx)
+            }
+            repo.clearPendingSnooze()
+            val state = _uiState.value
+            val resolvedSource = state.ringingSource ?: when (sourceOverride) {
+                "POMODORO" -> AlertSource.POMODORO
+                "TIMER" -> AlertSource.TIMER
+                "ALARM" -> AlertSource.ALARM
+                else -> null
+            }
+
+            if (resolvedSource == AlertSource.POMODORO || state.pomodoro.runState == TimerRunState.FINISHED) {
+                advancePomodoroPhase(autoStart = false)
+            }
+            if (resolvedSource == AlertSource.TIMER || state.timer.runState == TimerRunState.FINISHED) {
+                resetTimer()
+            }
+            _uiState.update { it.copy(ringingSource = null, ringingAlarm = null) }
+            syncAmbientAudio()
+            syncForegroundService()
+        } finally {
+            isDismissingAlert = false
         }
-        if (resolvedSource == AlertSource.TIMER || state.timer.runState == TimerRunState.FINISHED) {
-            resetTimer()
-        }
-        _uiState.update { it.copy(ringingSource = null, ringingAlarm = null) }
-        syncAmbientAudio()
-        syncForegroundService()
     }
 
     fun snoozeActiveAlertInApp(minutes: Int = 5) {
