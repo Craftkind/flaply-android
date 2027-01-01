@@ -167,17 +167,8 @@ def main() -> None:
         # Capture Clock (page 1 — default landing page)
         capture(out_dir, "screenshot-clock.png")
 
-        # Page 0: Settings (Studio) — swipe left-to-right from Clock
-        log("Navigating to Settings (page 0)...")
-        swipe_page(width, height, "left_to_right")
-        time.sleep(0.8)
-        capture(out_dir, "screenshot-settings.png")
-
-        # Return to Clock (page 1)
-        log("Returning to Clock (page 1)...")
-        swipe_page(width, height, "right_to_left")
-
         # Pages 2..7: Pomodoro, Timer, Stopwatch, Alarms, Calendar, World Clock
+        # (Navigate forward BEFORE Settings so Settings' horizontal carousels can't swallow a swipe!)
         pages = [
             ("pomodoro", "screenshot-pomodoro.png"),
             ("timer", "screenshot-timer.png"),
@@ -190,10 +181,19 @@ def main() -> None:
             log(f"Navigating to {name}...")
             swipe_page(width, height, "right_to_left")
             dismiss_overlays(out_dir, name, max_attempts=3)
-            time.sleep(1.2 if name != "calendar" else 2.0)
+            time.sleep(1.5 if name in ("calendar", "world") else 1.1)
             capture(out_dir, filename)
 
-        # Record a short 10s comparison clip on World/Clock
+        # Page 0: Settings (Studio) — relaunch cleanly on Clock (page 1) and swipe left-to-right once
+        log("Relaunching cleanly to capture Settings (page 0)...")
+        adb("shell", "am", "start", "-W", "-S", "-n", ACTIVITY, timeout=30)
+        time.sleep(7.0)
+        dismiss_overlays(out_dir, "relaunch", max_attempts=2)
+        swipe_page(width, height, "left_to_right")
+        time.sleep(1.0)
+        capture(out_dir, "screenshot-settings.png")
+
+        # Record a short 8s comparison clip
         log("Recording 8s emulator comparison clip...")
         rec_remote = "/sdcard/flaply-emu-test.mp4"
         adb("shell", "screenrecord", "--time-limit", "8", "--bit-rate", "6000000", rec_remote, check=False, timeout=25)
