@@ -145,48 +145,9 @@
     if (e.key === "Escape") closeLightbox();
   });
 
-  // ---------- SHA-256 Copy ----------
-  const shaBtn = document.getElementById("copy-sha");
-  const shaShort = document.getElementById("sha-short");
-  shaBtn.addEventListener("click", async () => {
-    const full = shaBtn.dataset.sha || "";
-    if (!full) return;
-    try {
-      await navigator.clipboard.writeText(full);
-      const prev = shaShort.textContent;
-      shaShort.textContent = "Copied!";
-      setTimeout(() => (shaShort.textContent = prev), 1400);
-    } catch {
-      // ignore if clipboard blocked
-    }
-  });
-
-  // ---------- Live GitHub Releases Sync (Download Button at End!) ----------
+  // ---------- Live Release Sync (version, size, date, and download link only) ----------
   function formatMb(bytes) {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  }
-
-  function escapeHtml(str) {
-    return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  }
-
-  function parseBullets(md) {
-    if (!md) return [];
-    const out = [];
-    let inSection = false;
-    for (const raw of md.split(/\r?\n/)) {
-      const line = raw.trim();
-      if (/^###\s+What's New/i.test(line)) { inSection = true; continue; }
-      if (inSection && /^###\s+/.test(line)) break;
-      if (inSection && line.startsWith("- ")) {
-        out.push(
-          escapeHtml(line.slice(2))
-            .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-            .replace(/`(.+?)`/g, '<code style="font-family:var(--font-mono);font-size:0.86em;">$1</code>')
-        );
-      }
-    }
-    return out.slice(0, 5);
   }
 
   fetch(REPO_API, { headers: { Accept: "application/vnd.github+json" } })
@@ -197,30 +158,22 @@
       if (!apk) return;
 
       const sizeStr = apk.size ? formatMb(apk.size) : "";
-      document.getElementById("download-btn").href = apk.browser_download_url;
-      document.getElementById("download-ver").textContent = sizeStr ? `${data.tag_name} · ${sizeStr}` : data.tag_name;
-      document.getElementById("release-tag").textContent = data.tag_name;
+      const dlBtn = document.getElementById("download-btn");
+      const dlVer = document.getElementById("download-ver");
+      const relTag = document.getElementById("release-tag");
+      const relDate = document.getElementById("release-date");
 
-      if (data.published_at) {
+      if (dlBtn) dlBtn.href = apk.browser_download_url;
+      if (dlVer) dlVer.textContent = sizeStr ? `${data.tag_name} · ${sizeStr}` : data.tag_name;
+      if (relTag) relTag.textContent = data.tag_name;
+
+      if (data.published_at && relDate) {
         const dt = new Date(data.published_at);
-        document.getElementById("release-date").textContent = dt.toLocaleDateString(undefined, {
+        relDate.textContent = dt.toLocaleDateString(undefined, {
           year: "numeric",
           month: "short",
           day: "numeric",
         });
-      }
-
-      if (apk.digest && apk.digest.startsWith("sha256:")) {
-        const sha = apk.digest.slice(7);
-        shaBtn.dataset.sha = sha;
-        shaShort.textContent = `${sha.slice(0, 8)}…${sha.slice(-4)}`;
-      }
-
-      const bullets = parseBullets(data.body);
-      if (bullets.length > 0) {
-        document.getElementById("release-bullets").innerHTML = bullets
-          .map((b) => `<li><span>${b}</span></li>`)
-          .join("");
       }
     })
     .catch(() => {});
