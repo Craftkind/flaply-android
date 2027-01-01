@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.flaply.focus.data.SettingsRepository
+import com.flaply.focus.widget.FlaplyWidgetUpdater
 
 class BootCompletedReceiver : BroadcastReceiver() {
 
@@ -14,6 +15,8 @@ class BootCompletedReceiver : BroadcastReceiver() {
             Intent.ACTION_TIMEZONE_CHANGED -> {
                 val repo = SettingsRepository(context)
                 AlarmScheduler.syncAllAlarms(context, repo.loadAlarms())
+                AlarmScheduler.syncAllReminders(context, repo.loadCalendarReminders())
+                FlaplyWidgetUpdater.refreshAllWidgets(context)
             }
         }
     }

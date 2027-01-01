@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">Flaply</string>
+    <string name="widget_clock_label">Flaply Flip Clock</string>
+    <string name="widget_clock_desc">Live split-flap desk clock with optional Day Left countdown.</string>
+    <string name="widget_world_label">Flaply Dual World Clock</string>
+    <string name="widget_world_desc">Side-by-side Home and World city clocks with DST-aware offset.</string>
+    <string name="widget_day_label">Flaply Day &amp; Focus</string>
+    <string name="widget_day_desc">Daily tear-sheet date card with live Day Left bar and focus count.</string>
 </resources>

@@ -769,6 +769,55 @@ fun FullScreenSettingsPage(
 
             HorizontalDivider(color = dividerColor)
 
+            SettingsSwitchRow(
+                label = "Day Left countdown",
+                textColor = textColor,
+                accent = accent,
+                onAccent = onAccent,
+                checked = appearance.dayLeftEnabled
+            ) { v ->
+                onUpdateAppearance { it.copy(dayLeftEnabled = v) }
+            }
+            if (appearance.dayLeftEnabled) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Window",
+                        color = textColor.copy(alpha = 0.65f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            onUpdateAppearance {
+                                it.copy(dayLeftStartHour = (it.dayLeftStartHour + 1) % 24)
+                            }
+                        },
+                        label = { Text("Start ${appearance.dayLeftStartHour.toString().padStart(2, '0')}:00") },
+                        colors = chipColors,
+                        border = chipBorder
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            onUpdateAppearance {
+                                it.copy(dayLeftEndHour = (it.dayLeftEndHour + 1) % 24)
+                            }
+                        },
+                        label = { Text("End ${appearance.dayLeftEndHour.toString().padStart(2, '0')}:00") },
+                        colors = chipColors,
+                        border = chipBorder
+                    )
+                }
+            }
+
+            HorizontalDivider(color = dividerColor)
+
             SettingsSwitchRow("Animate background", textColor, accent, onAccent, appearance.animateBackground) { v ->
                 onUpdateAppearance { it.copy(animateBackground = v, ambientOrbsEnabled = v) }
             }
@@ -1073,6 +1122,9 @@ fun FullScreenSettingsPage(
     }
 }
 
+private val wallpaperThumbCache = android.util.LruCache<Int, ImageBitmap>(16)
+private val customThumbCache = android.util.LruCache<String, ImageBitmap>(16)
+
 @Composable
 private fun WallpaperThemeTile(
     wallpaper: WallpaperPreset,
@@ -1083,8 +1135,15 @@ private fun WallpaperThemeTile(
 ) {
     val context = LocalContext.current
     val drawableId = wallpaperDrawableId(wallpaper.drawableName)
-    val thumb by produceState<ImageBitmap?>(initialValue = null, drawableId) {
-        value = withContext(Dispatchers.IO) {
+    val thumb by produceState<ImageBitmap?>(
+        initialValue = wallpaperThumbCache.get(drawableId),
+        drawableId
+    ) {
+        wallpaperThumbCache.get(drawableId)?.let {
+            value = it
+            return@produceState
+        }
+        val decoded = withContext(Dispatchers.IO) {
             runCatching {
                 val opts = BitmapFactory.Options().apply {
                     inSampleSize = 8
@@ -1092,6 +1151,10 @@ private fun WallpaperThemeTile(
                 }
                 BitmapFactory.decodeResource(context.resources, drawableId, opts)?.asImageBitmap()
             }.getOrNull()
+        }
+        if (decoded != null) {
+            wallpaperThumbCache.put(drawableId, decoded)
+            value = decoded
         }
     }
 
@@ -1164,9 +1227,16 @@ private fun CustomThemeSwatchTile(
     onSelect: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val thumb by produceState<ImageBitmap?>(initialValue = null, theme.imagePath) {
-        value = withContext(Dispatchers.IO) {
-            val path = theme.imagePath ?: return@withContext null
+    val thumb by produceState<ImageBitmap?>(
+        initialValue = theme.imagePath?.let { customThumbCache.get(it) },
+        theme.imagePath
+    ) {
+        val path = theme.imagePath ?: return@produceState
+        customThumbCache.get(path)?.let {
+            value = it
+            return@produceState
+        }
+        val decoded = withContext(Dispatchers.IO) {
             runCatching {
                 val opts = BitmapFactory.Options().apply {
                     inSampleSize = 8
@@ -1174,6 +1244,10 @@ private fun CustomThemeSwatchTile(
                 }
                 BitmapFactory.decodeFile(path, opts)?.asImageBitmap()
             }.getOrNull()
+        }
+        if (decoded != null) {
+            customThumbCache.put(path, decoded)
+            value = decoded
         }
     }
 
@@ -1305,7 +1379,7 @@ private fun VisualStyleOptionTile(
     val previewBg = when (style) {
         ClockVisualStyle.SPLIT_FLAP -> cardColor
         ClockVisualStyle.FROSTED_GLASS -> cardColor.copy(alpha = 0.34f)
-        ClockVisualStyle.LIQUID_GLASS -> Color.White.copy(alpha = 0.08f)
+        ClockVisualStyle.LIQUID_GLASS -> Color.Black.copy(alpha = 0.42f)
         ClockVisualStyle.BRUTALIST -> cardColor
         ClockVisualStyle.AIRY_MINIMAL -> Color.Transparent
         ClockVisualStyle.HERITAGE_IVORY -> Color(0xFFF4ECDB)

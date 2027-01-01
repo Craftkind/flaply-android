@@ -42,6 +42,14 @@ class AlarmReceiver : BroadcastReceiver() {
                 if (it.id == alarmId) it.copy(enabled = false) else it
             }
             repo.saveAlarms(updated)
+        } else if (!isSnooze && alarmId.startsWith("cal_rem_")) {
+            val remId = alarmId.removePrefix("cal_rem_")
+            val reminders = repo.loadCalendarReminders()
+            if (reminders.any { it.id == remId }) {
+                repo.saveCalendarReminders(
+                    reminders.map { if (it.id == remId) it.copy(enabled = false) else it }
+                )
+            }
         } else if (!isSnooze && matched != null && matched.enabled) {
             AlarmScheduler.scheduleAlarm(context, matched)
         }

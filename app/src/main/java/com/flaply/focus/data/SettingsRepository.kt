@@ -6,6 +6,7 @@ import com.flaply.focus.model.AlarmEntry
 import com.flaply.focus.model.AmbientSoundType
 import com.flaply.focus.model.AppearanceSettings
 import com.flaply.focus.model.BackgroundStyleType
+import com.flaply.focus.model.CalendarReminder
 import com.flaply.focus.model.ClockVisualStyle
 import com.flaply.focus.model.CustomThemeEntry
 import com.flaply.focus.model.DailyFocusDay
@@ -114,6 +115,11 @@ class SettingsRepository(private val context: Context) {
             ambientSound = ambientSound,
             ambientVolume = prefs.getFloat("ambient_volume", 0.45f),
             dailyGoalSessions = prefs.getInt("daily_goal", 4),
+            dayLeftEnabled = prefs.getBoolean("day_left_enabled", true),
+            dayLeftStartHour = prefs.getInt("day_left_start_h", 9).coerceIn(0, 23),
+            dayLeftStartMinute = prefs.getInt("day_left_start_m", 0).coerceIn(0, 59),
+            dayLeftEndHour = prefs.getInt("day_left_end_h", 18).coerceIn(0, 23),
+            dayLeftEndMinute = prefs.getInt("day_left_end_m", 0).coerceIn(0, 59),
             hasSeenPomodoroIntro = prefs.getBoolean("seen_pomo_intro", false),
             hasSeenOverlayPrompt = prefs.getBoolean("seen_overlay_prompt", false),
             hasSeenGestureGuide = prefs.getBoolean("seen_gesture_guide", false)
@@ -169,10 +175,163 @@ class SettingsRepository(private val context: Context) {
             .putString("ambient_sound", settings.ambientSound.name)
             .putFloat("ambient_volume", settings.ambientVolume)
             .putInt("daily_goal", settings.dailyGoalSessions)
+            .putBoolean("day_left_enabled", settings.dayLeftEnabled)
+            .putInt("day_left_start_h", settings.dayLeftStartHour)
+            .putInt("day_left_start_m", settings.dayLeftStartMinute)
+            .putInt("day_left_end_h", settings.dayLeftEndHour)
+            .putInt("day_left_end_m", settings.dayLeftEndMinute)
             .putBoolean("seen_pomo_intro", settings.hasSeenPomodoroIntro)
             .putBoolean("seen_overlay_prompt", settings.hasSeenOverlayPrompt)
             .putBoolean("seen_gesture_guide", settings.hasSeenGestureGuide)
             .apply()
+    }
+
+    fun loadLastCalendarTearDay(): String = prefs.getString("last_calendar_tear_day", "") ?: ""
+
+    fun saveLastCalendarTearDay(dayKey: String) {
+        prefs.edit().putString("last_calendar_tear_day", dayKey).apply()
+    }
+
+    fun loadWorldClockCityId(): String = prefs.getString("world_clock_city_id", "") ?: ""
+
+    fun saveWorldClockCityId(cityId: String) {
+        prefs.edit().putString("world_clock_city_id", cityId).apply()
+    }
+
+    fun loadWorldClockLocalCityId(): String = prefs.getString("world_clock_local_city_id", "") ?: ""
+
+    fun saveWorldClockLocalCityId(cityId: String) {
+        prefs.edit().putString("world_clock_local_city_id", cityId).apply()
+    }
+
+    fun loadCustomWorldCities(): List<com.flaply.focus.model.WorldCity> {
+        val raw = prefs.getString("custom_world_cities_json", null) ?: return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id", "")
+                    val name = o.optString("name", "")
+                    val tz = o.optString("zoneId", "")
+                    if (id.isEmpty() || name.isEmpty() || tz.isEmpty()) continue
+                    add(
+                        com.flaply.focus.model.WorldCity(
+                            id = id,
+                            code = o.optString("code", com.flaply.focus.model.WorldCityCatalog.makeCityCode(name)),
+                            name = name,
+                            country = o.optString("country", ""),
+                            zoneId = tz,
+                            latDeg = o.optDouble("latDeg", 0.0).toFloat(),
+                            lonDeg = o.optDouble("lonDeg", 0.0).toFloat(),
+                            isCustom = true
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveCustomWorldCities(cities: List<com.flaply.focus.model.WorldCity>) {
+        val arr = org.json.JSONArray()
+        cities.forEach { c ->
+            arr.put(
+                JSONObject()
+                    .put("id", c.id)
+                    .put("code", c.code)
+                    .put("name", c.name)
+                    .put("country", c.country)
+                    .put("zoneId", c.zoneId)
+                    .put("latDeg", c.latDeg.toDouble())
+                    .put("lonDeg", c.lonDeg.toDouble())
+            )
+        }
+        prefs.edit().putString("custom_world_cities_json", arr.toString()).apply()
+    }
+
+    fun recordDailyAppOpen(): Set<String> {
+        val days = loadAppOpenDays().toMutableSet()
+        val todayKey = dayKeyFormat.format(Date())
+        if (days.add(todayKey)) {
+            val arr = org.json.JSONArray()
+            days.sorted().takeLast(366).forEach { arr.put(it) }
+            prefs.edit().putString("app_open_days_json", arr.toString()).apply()
+        }
+        return days
+    }
+
+    fun loadAppOpenDays(): Set<String> {
+        val raw = prefs.getString("app_open_days_json", null) ?: return emptySet()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            buildSet {
+                for (i in 0 until arr.length()) {
+                    val v = arr.optString(i, "")
+                    if (v.isNotEmpty()) add(v)
+                }
+            }
+        }.getOrDefault(emptySet())
+    }
+
+    fun calculateAppOpenStreakDays(openDays: Set<String> = loadAppOpenDays()): Int {
+        if (openDays.isEmpty()) return 0
+        if (com.flaply.focus.nativecore.FlaplyNative.isLoaded) {
+            val todayIdx = epochDayForLocal(System.currentTimeMillis())
+            val active = openDays.mapNotNull { parseEpochDay(it) }.toLongArray()
+            com.flaply.focus.nativecore.FlaplyNative.calculateStreakDays(active, todayIdx)?.let { return it }
+        }
+        val cal = Calendar.getInstance()
+        if (dayKeyFormat.format(cal.time) !in openDays) {
+            cal.add(Calendar.DAY_OF_YEAR, -1)
+        }
+        var streak = 0
+        while (dayKeyFormat.format(cal.time) in openDays) {
+            streak++
+            cal.add(Calendar.DAY_OF_YEAR, -1)
+        }
+        return streak
+    }
+
+    fun loadCalendarReminders(): List<CalendarReminder> {
+        val raw = prefs.getString("calendar_reminders_json", null) ?: return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id", "")
+                    val title = o.optString("title", "")
+                    val dateKey = o.optString("dateKey", "")
+                    if (id.isEmpty() || title.isEmpty() || dateKey.isEmpty()) continue
+                    add(
+                        CalendarReminder(
+                            id = id,
+                            title = title,
+                            dateKey = dateKey,
+                            hour = o.optInt("hour", 9).coerceIn(0, 23),
+                            minute = o.optInt("minute", 0).coerceIn(0, 59),
+                            enabled = o.optBoolean("enabled", true)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveCalendarReminders(reminders: List<CalendarReminder>) {
+        val arr = org.json.JSONArray()
+        reminders.forEach { r ->
+            arr.put(
+                JSONObject()
+                    .put("id", r.id)
+                    .put("title", r.title)
+                    .put("dateKey", r.dateKey)
+                    .put("hour", r.hour)
+                    .put("minute", r.minute)
+                    .put("enabled", r.enabled)
+            )
+        }
+        prefs.edit().putString("calendar_reminders_json", arr.toString()).apply()
     }
 
     fun copyBackgroundImage(uri: Uri): String? {
@@ -394,6 +553,27 @@ class SettingsRepository(private val context: Context) {
             focusMinutes = obj?.optInt("minutes", 0) ?: 0,
             completedSessions = obj?.optInt("sessions", 0) ?: 0
         )
+    }
+
+    fun loadAllFocusHistory(): Map<String, DailyFocusDay> {
+        val map = loadFocusHistoryMap()
+        val result = LinkedHashMap<String, DailyFocusDay>()
+        val keys = map.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val obj = map.optJSONObject(key) ?: continue
+            val minutes = obj.optInt("minutes", 0)
+            val sessions = obj.optInt("sessions", 0)
+            if (minutes > 0 || sessions > 0) {
+                result[key] = DailyFocusDay(
+                    dateKey = key,
+                    shortLabel = key,
+                    focusMinutes = minutes,
+                    completedSessions = sessions
+                )
+            }
+        }
+        return result
     }
 
     fun calculateStreakDays(): Int {

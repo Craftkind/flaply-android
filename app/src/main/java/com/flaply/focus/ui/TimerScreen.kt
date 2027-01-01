@@ -89,6 +89,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -110,7 +111,9 @@ import kotlin.math.absoluteValue
 
 @Composable
 fun TimerScreen(
-    viewModel: TimerViewModel = viewModel()
+    viewModel: TimerViewModel = viewModel(),
+    requestedPage: AppPage? = null,
+    onConsumeRequestedPage: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -121,6 +124,12 @@ fun TimerScreen(
         initialPage = AppPage.CLOCK.index,
         pageCount = { AppPage.entries.size }
     )
+
+    LaunchedEffect(requestedPage) {
+        val target = requestedPage ?: return@LaunchedEffect
+        pagerState.animateScrollToPage(target.index)
+        onConsumeRequestedPage()
+    }
 
     var showPomodoroIntro by remember { mutableStateOf(false) }
     var showOverlayPrompt by remember { mutableStateOf(false) }
@@ -205,9 +214,13 @@ fun TimerScreen(
         rootSize = rootSize
     )
 
-    val isClockBoardPage = when (AppPage.entries[pagerState.currentPage]) {
-        AppPage.CLOCK, AppPage.POMODORO, AppPage.TIMER, AppPage.STOPWATCH -> true
-        AppPage.SETTINGS, AppPage.ALARM -> false
+    val isClockBoardPage by remember {
+        androidx.compose.runtime.derivedStateOf {
+            when (AppPage.entries[pagerState.currentPage]) {
+                AppPage.CLOCK, AppPage.POMODORO, AppPage.TIMER, AppPage.STOPWATCH -> true
+                AppPage.SETTINGS, AppPage.ALARM, AppPage.CALENDAR, AppPage.WORLD_CLOCK -> false
+            }
+        }
     }
     val guideVisible = !state.showLaunchSplash &&
         (!state.appearance.hasSeenGestureGuide || replayGestureGuide)
@@ -435,6 +448,29 @@ fun TimerScreen(
                             onDeleteAlarm = viewModel::deleteAlarm,
                             onPreviewSound = viewModel::previewSystemSound,
                             onStopSoundPreview = viewModel::stopSoundPreview
+                        )
+                    }
+
+                    AppPage.CALENDAR -> {
+                        FullScreenCalendarPage(
+                            state = state,
+                            isActivePage = pagerState.currentPage == AppPage.CALENDAR.index,
+                            onMarkTornToday = viewModel::markCalendarTornForDay,
+                            onUpdateAppearance = viewModel::updateAppearance,
+                            onAddReminder = viewModel::addCalendarReminder,
+                            onToggleReminder = viewModel::toggleCalendarReminder,
+                            onDeleteReminder = viewModel::deleteCalendarReminder
+                        )
+                    }
+
+                    AppPage.WORLD_CLOCK -> {
+                        FullScreenWorldClockPage(
+                            state = state,
+                            onSelectRemoteCity = viewModel::setWorldClockCity,
+                            onSelectLocalCity = viewModel::setWorldClockLocalCity,
+                            onAddCustomCity = viewModel::addCustomWorldCity,
+                            onRemoveCustomCity = viewModel::removeCustomWorldCity,
+                            onDigitFlip = viewModel::onDigitFlip
                         )
                     }
                 }
@@ -674,6 +710,68 @@ private fun FullScreenClockPage(
                 .fillMaxSize()
                 .padding(horizontal = 10.dp, vertical = 10.dp)
         )
+
+        val dayLeftSnap = remember(
+            state.clockEpochMs / 15_000L,
+            state.appearance.dayLeftEnabled,
+            state.appearance.dayLeftStartHour,
+            state.appearance.dayLeftStartMinute,
+            state.appearance.dayLeftEndHour,
+            state.appearance.dayLeftEndMinute
+        ) {
+            if (state.appearance.dayLeftEnabled) {
+                DayLeftHelper.compute(state.clockEpochMs, state.appearance)
+            } else {
+                null
+            }
+        }
+        AnimatedVisibility(
+            visible = state.controlsVisible && dayLeftSnap != null,
+            enter = fadeIn(tween(220)) + slideInVertically { -it / 2 },
+            exit = fadeOut(tween(180)) + slideOutVertically { -it / 2 },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+                    )
+                )
+                .padding(top = 8.dp)
+        ) {
+            if (dayLeftSnap != null) {
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 30.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(state.appearance.cardColor.copy(alpha = 0.72f))
+                        .border(
+                            1.dp,
+                            state.appearance.digitColor.copy(alpha = 0.14f),
+                            RoundedCornerShape(50)
+                        )
+                        .clickable { onJumpToPage(AppPage.CALENDAR) }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(state.appearance.accentColor)
+                    )
+                    Text(
+                        text = DayLeftHelper.formatClockPillText(dayLeftSnap),
+                        color = state.appearance.digitColor.copy(alpha = 0.88f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.9.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
 
         val pomoRunning = state.pomodoro.runState == TimerRunState.RUNNING
         val timerRunning = state.timer.runState == TimerRunState.RUNNING
@@ -1427,7 +1525,9 @@ private fun RunningBackgroundPill(
             text = label,
             color = textColor,
             fontSize = 11.sp,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -1559,7 +1659,9 @@ private fun QuickChip(
             text = label,
             color = fg,
             fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

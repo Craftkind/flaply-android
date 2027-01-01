@@ -1,5 +1,6 @@
 package com.flaply.focus.model
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -12,9 +13,12 @@ enum class AppPage(val index: Int, val label: String) {
     POMODORO(2, "Pomodoro"),
     TIMER(3, "Timer"),
     STOPWATCH(4, "Stopwatch"),
-    ALARM(5, "Alarm")
+    ALARM(5, "Alarm"),
+    CALENDAR(6, "Calendar"),
+    WORLD_CLOCK(7, "World")
 }
 
+@Immutable
 data class StopwatchLap(
     val index: Int,
     val lapMillis: Long,
@@ -84,12 +88,14 @@ enum class SoundCategory(val label: String) {
     RINGTONE("Ringtones")
 }
 
+@Immutable
 data class SystemSoundItem(
     val title: String,
     val uriString: String,
     val category: SoundCategory
 )
 
+@Immutable
 data class AlarmEntry(
     val id: String,
     val hour: Int,
@@ -194,6 +200,7 @@ fun hour12To24(hour12: Int, isPm: Boolean): Int {
     return wrapped + if (isPm) 12 else 0
 }
 
+@Immutable
 data class PomodoroPreset(
     val id: String,
     val name: String,
@@ -205,6 +212,7 @@ data class PomodoroPreset(
     val colorHex: Long? = null
 )
 
+@Immutable
 data class TimerPreset(
     val id: String,
     val label: String,
@@ -220,6 +228,7 @@ enum class BackgroundStyleType {
     CUSTOM_IMAGE
 }
 
+@Immutable
 data class WallpaperPreset(
     val id: String,
     val name: String,
@@ -231,6 +240,7 @@ data class WallpaperPreset(
     val accentColorHex: Long
 )
 
+@Immutable
 data class BackgroundThemePreset(
     val id: String,
     val name: String,
@@ -242,6 +252,7 @@ data class BackgroundThemePreset(
     val accentColorHex: Long
 )
 
+@Immutable
 data class CustomThemeEntry(
     val id: String,
     val name: String,
@@ -256,6 +267,7 @@ data class CustomThemeEntry(
     val cardOpacity: Float = 0.90f
 )
 
+@Immutable
 data class DailyFocusDay(
     val dateKey: String,
     val shortLabel: String,
@@ -263,6 +275,17 @@ data class DailyFocusDay(
     val completedSessions: Int
 )
 
+@Immutable
+data class CalendarReminder(
+    val id: String,
+    val title: String,
+    val dateKey: String, // yyyy-MM-dd
+    val hour: Int = 9,
+    val minute: Int = 0,
+    val enabled: Boolean = true
+)
+
+@Immutable
 data class AppearanceSettings(
     val selectedThemeId: String = "wall_crescent_tide",
     val styleType: BackgroundStyleType = BackgroundStyleType.WALLPAPER,
@@ -300,6 +323,11 @@ data class AppearanceSettings(
     val ambientSound: AmbientSoundType = AmbientSoundType.NONE,
     val ambientVolume: Float = 0.45f,
     val dailyGoalSessions: Int = 4,
+    val dayLeftEnabled: Boolean = true,
+    val dayLeftStartHour: Int = 9,
+    val dayLeftStartMinute: Int = 0,
+    val dayLeftEndHour: Int = 18,
+    val dayLeftEndMinute: Int = 0,
     val hasSeenPomodoroIntro: Boolean = false,
     val hasSeenOverlayPrompt: Boolean = false,
     val hasSeenGestureGuide: Boolean = false

@@ -2,6 +2,7 @@ package com.flaply.focus
 
 import android.Manifest
 import android.content.ComponentCallbacks2
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Build
@@ -15,6 +16,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.luminance
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -23,14 +25,20 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.flaply.focus.model.AppPage
 import com.flaply.focus.model.RotationMode
 import com.flaply.focus.ui.TimerScreen
 import com.flaply.focus.ui.TimerViewModel
 import com.flaply.focus.ui.clearWallpaperBitmapCache
 import com.flaply.focus.ui.theme.TimerAppTheme
+import com.flaply.focus.widget.FlaplyWidgetUpdater
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 class MainActivity : ComponentActivity() {
     private var currentIsLightBackground: Boolean = false
+    private val requestedPageFlow = MutableStateFlow<AppPage?>(null)
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* Live status shown in Settings */ }
@@ -41,15 +49,20 @@ class MainActivity : ComponentActivity() {
         configureDisplayCutoutMode()
         applySystemBarPolicy()
         requestNotificationPermissionIfNeeded()
+        handleOpenPageIntent(intent)
 
         setContent {
             val vm: TimerViewModel = viewModel()
-            val state by vm.uiState.collectAsState()
-            val isLightBg = state.appearance.backgroundPrimary.luminance() > 0.5f
+            val appearanceFlow = remember(vm) {
+                vm.uiState.map { it.appearance }.distinctUntilChanged()
+            }
+            val appearance by appearanceFlow.collectAsState(initial = vm.uiState.value.appearance)
+            val requestedPage by requestedPageFlow.collectAsState()
+            val isLightBg = appearance.backgroundPrimary.luminance() > 0.5f
 
             currentIsLightBackground = isLightBg
 
-            TimerAppTheme(appearance = state.appearance) {
+            TimerAppTheme(appearance = appearance) {
                 val lifecycleOwner = LocalLifecycleOwner.current
 
                 LaunchedEffect(isLightBg) {
@@ -71,16 +84,16 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                LaunchedEffect(state.appearance.rotationMode) {
-                    requestedOrientation = when (state.appearance.rotationMode) {
+                LaunchedEffect(appearance.rotationMode) {
+                    requestedOrientation = when (appearance.rotationMode) {
                         RotationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
                         RotationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                         RotationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
                     }
                 }
 
-                LaunchedEffect(state.appearance.screenBrightness) {
-                    val target = state.appearance.screenBrightness
+                LaunchedEffect(appearance.screenBrightness) {
+                    val target = appearance.screenBrightness
                     val value = if (target < 0f) {
                         WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                     } else {
@@ -91,8 +104,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                DisposableEffect(state.appearance.keepScreenOn) {
-                    if (state.appearance.keepScreenOn) {
+                DisposableEffect(appearance.keepScreenOn) {
+                    if (appearance.keepScreenOn) {
                         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     } else {
                         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -102,9 +115,25 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                TimerScreen(viewModel = vm)
+                TimerScreen(
+                    viewModel = vm,
+                    requestedPage = requestedPage,
+                    onConsumeRequestedPage = { requestedPageFlow.value = null }
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleOpenPageIntent(intent)
+    }
+
+    private fun handleOpenPageIntent(intent: Intent?) {
+        val raw = intent?.getStringExtra(FlaplyWidgetUpdater.EXTRA_OPEN_PAGE) ?: return
+        val target = AppPage.entries.firstOrNull { it.name == raw } ?: return
+        requestedPageFlow.value = target
     }
 
     override fun onTrimMemory(level: Int) {

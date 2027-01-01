@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,6 +71,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -138,14 +140,14 @@ private val BottomHalfShape = object : Shape {
         Outline.Rectangle(Rect(0f, size.height * 0.5f, size.width, size.height))
 }
 
-// Smooth preview-matched split-flap physics: gravity acceleration into 90°, cushioned settle after 90°.
+// C1-continuous harmonic hinge physics: zero velocity kink across 90° (23.3°/frame peak vs 50° spike).
 internal val TopFlapGravityEasing = Easing { fraction ->
     val t = fraction.coerceIn(0f, 1f)
-    t * t * (0.65f + 0.35f * t)
+    1f - cos(t * (PI * 0.5)).toFloat()
 }
 internal val BottomFlapDropEasing = Easing { fraction ->
     val t = fraction.coerceIn(0f, 1f)
-    1f - (1f - t).pow(2.5f)
+    sin(t * (PI * 0.5)).toFloat()
 }
 internal val AirySlideEasing = CubicBezierEasing(0.22f, 0.65f, 0.25f, 1.0f)
 internal val AirDropEasing = CubicBezierEasing(0.22f, 0.62f, 0.30f, 1.0f)
@@ -307,7 +309,8 @@ fun AnimatedBackgroundLayer(
 @Composable
 fun AnimatedBackgroundLayer(
     backdrop: ClockBackdropState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    crossfadeWallpaper: Boolean = true
 ) {
     val appearance = backdrop.appearance
     val bitmap = backdrop.customBitmap
@@ -315,11 +318,29 @@ fun AnimatedBackgroundLayer(
     Box(modifier = modifier.fillMaxSize()) {
         when {
             appearance.styleType == BackgroundStyleType.WALLPAPER -> {
-                Crossfade(
-                    targetState = backdrop.wallpaperBitmap,
-                    animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing),
-                    label = "wallpaperCrossfade"
-                ) { wpBitmap ->
+                if (crossfadeWallpaper) {
+                    Crossfade(
+                        targetState = backdrop.wallpaperBitmap,
+                        animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing),
+                        label = "wallpaperCrossfade"
+                    ) { wpBitmap ->
+                        if (wpBitmap != null) {
+                            Image(
+                                bitmap = wpBitmap,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(backdrop.primaryColor.value)
+                            )
+                        }
+                    }
+                } else {
+                    val wpBitmap = backdrop.wallpaperBitmap
                     if (wpBitmap != null) {
                         Image(
                             bitmap = wpBitmap,
@@ -537,18 +558,14 @@ fun FlipClockBoard(
         label = "oledStepShift"
     )
 
-    // Match the preview's crisp weighted timings for every visual style.
+    // Readable, tactile mechanical flip durations (320–420 ms) across every 1-second tick.
     val baseFlipMs = when (appearance.visualStyle) {
-        ClockVisualStyle.BRUTALIST -> 210
-        ClockVisualStyle.HERITAGE_IVORY -> 410
-        else -> 380
+        ClockVisualStyle.BRUTALIST -> 320
+        ClockVisualStyle.HERITAGE_IVORY -> 420
+        else -> 400
     }
     val leftFlipMs = baseFlipMs
-    val rightFlipMs = if (isFastTicking && appearance.visualStyle != ClockVisualStyle.BRUTALIST) {
-        240
-    } else {
-        baseFlipMs
-    }
+    val rightFlipMs = baseFlipMs
     val resolvedFontFamily = appearance.fontStyle.toFontFamily()
 
     BoxWithConstraints(
@@ -850,7 +867,7 @@ fun FlipCard(
             }
         }
         ClockVisualStyle.LIQUID_GLASS -> {
-            if (isLightThemeBg) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.06f)
+            if (isLightThemeBg) Color.Black.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.36f)
         }
         ClockVisualStyle.BRUTALIST -> cardColor
         ClockVisualStyle.AIRY_MINIMAL -> Color.Transparent
@@ -881,12 +898,12 @@ fun FlipCard(
     val digitShadow = remember(visualStyle, isLightThemeBg) {
         when (visualStyle) {
             ClockVisualStyle.AIRY_MINIMAL, ClockVisualStyle.LIQUID_GLASS -> Shadow(
-                color = if (isLightThemeBg) Color.Black.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.44f),
-                blurRadius = 24f
+                color = if (isLightThemeBg) Color.Black.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.44f),
+                blurRadius = 12f
             )
             ClockVisualStyle.FROSTED_GLASS -> Shadow(
                 color = Color.Black.copy(alpha = 0.28f),
-                blurRadius = 16f
+                blurRadius = 8f
             )
             else -> null
         }
@@ -1027,9 +1044,10 @@ fun FlipCard(
         val bezelPx = with(density) { 46.dp.toPx() }
         val refractPx = with(density) { 20.dp.toPx() }
         val chromaPx = with(density) { 2.8.dp.toPx() }
-        // Match the preview's calm ~3.2x height perspective (Android Skia multiplies cameraDistance by 72px).
-        val flapCameraDistance = ((cardHpx * 3.2f) / 72f).coerceIn(22f, 64f)
-        val flapCameraPx = flapCameraDistance * 72f
+        // Strong, realistic 3D hinge perspective (~1.45x card height => +32% edge flare at 45°, +43% at 60°).
+        // Android Skia multiplies RenderNode cameraDistance by 72px.
+        val flapCameraDistance = remember(cardHpx) { ((cardHpx * 1.45f) / 72f).coerceIn(14f, 28f) }
+        val flapCameraPx = remember(flapCameraDistance) { flapCameraDistance * 72f }
         val digitSp = with(density) { (minDimPx * 0.60f).toSp() }
         val cornerSp = with(density) { (minDimPx * 0.065f).coerceIn(12.dp.toPx(), 20.dp.toPx()).toSp() }
         val hintSp = with(density) { (minDimPx * 0.048f).coerceIn(10.dp.toPx(), 13.dp.toPx()).toSp() }
@@ -1077,6 +1095,7 @@ fun FlipCard(
                     content = {
                         AnimatedBackgroundLayer(
                             backdrop = backdrop,
+                            crossfadeWallpaper = false,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .then(effectMod)
@@ -1170,14 +1189,50 @@ fun FlipCard(
                     }
             )
         } else {
-            // Unified ghost-free 4-layer split-flap for Split-Flap, Glass, Liquid Glass, Brutalist, and Ivory.
-            // Opaque cards stay 100% solid like the preview. Translucent glass cards use exact
-            // perspective-projected scissor clipRects so old & new digits never overlap or dip in opacity.
-            val maxCastShadow = if (isOpaqueCardPanel) 0.28f else 0.14f
-            val maxFlapShade = if (isOpaqueCardPanel) 0.40f else 0.18f
-            val isBrutalist = visualStyle == ClockVisualStyle.BRUTALIST
+            // Zero-FBO, C1-smooth 2-phase split-flap for Split-Flap, Glass, Liquid Glass, Brutalist, and Ivory.
+            // Digits stay crisp & opaque (alpha = 1f). On opaque plates, SrcOver shades plate + digit together.
+            // On transparent wallpaper themes, BasicText ColorProducer shades ONLY the glyph color in the draw phase —
+            // zero offscreen FBOs, zero ghost rectangles, zero recomposition.
+            val maxCastShadow = if (isOpaqueCardPanel) 0.34f else 0.22f
+            val maxTopFlapShade = 0.45f
+            val maxBotFlapShade = 0.40f
+            val panel2ColorProducer = remember(effDigitColor, isOpaqueCardPanel) {
+                if (!isOpaqueCardPanel) {
+                    ColorProducer {
+                        val p = flipAnim.value.coerceIn(0f, 1f)
+                        val castAlpha = if (p < SPLIT_FLAP_MIDPOINT) {
+                            TopFlapGravityEasing.transform((p / SPLIT_FLAP_MIDPOINT).coerceIn(0f, 1f)) * maxCastShadow
+                        } else {
+                            (1f - BottomFlapDropEasing.transform(((p - SPLIT_FLAP_MIDPOINT) / (1f - SPLIT_FLAP_MIDPOINT)).coerceIn(0f, 1f))) * maxCastShadow
+                        }
+                        darkenDigitColor(effDigitColor, castAlpha)
+                    }
+                } else null
+            }
+            val panel3ColorProducer = remember(effDigitColor, isOpaqueCardPanel) {
+                if (!isOpaqueCardPanel) {
+                    ColorProducer {
+                        val p = flipAnim.value.coerceIn(0f, 1f)
+                        val shade = if (p < SPLIT_FLAP_MIDPOINT) {
+                            TopFlapGravityEasing.transform((p / SPLIT_FLAP_MIDPOINT).coerceIn(0f, 1f)) * maxTopFlapShade
+                        } else 0f
+                        darkenDigitColor(effDigitColor, shade)
+                    }
+                } else null
+            }
+            val panel4ColorProducer = remember(effDigitColor, isOpaqueCardPanel) {
+                if (!isOpaqueCardPanel) {
+                    ColorProducer {
+                        val p = flipAnim.value.coerceIn(0f, 1f)
+                        val shade = if (p >= SPLIT_FLAP_MIDPOINT && p < 1f) {
+                            (1f - BottomFlapDropEasing.transform(((p - SPLIT_FLAP_MIDPOINT) / (1f - SPLIT_FLAP_MIDPOINT)).coerceIn(0f, 1f))) * maxBotFlapShade
+                        } else 0f
+                        darkenDigitColor(effDigitColor, shade)
+                    }
+                } else null
+            }
 
-            // Panel 1: Exposed static top half (targetValue)
+            // Panel 1: Static Base Top (newValue / targetValue) — always flat at rotationX = 0°, alpha = 1f
             FlipHalfPanel(
                 text = targetValue,
                 cardColor = panelCardColor,
@@ -1194,7 +1249,7 @@ fun FlipCard(
                             }
                         } else {
                             val uTop = (p / SPLIT_FLAP_MIDPOINT).coerceIn(0f, 1f)
-                            val topEased = if (isBrutalist) uTop.pow(1.8f) else TopFlapGravityEasing.transform(uTop)
+                            val topEased = TopFlapGravityEasing.transform(uTop)
                             val theta = (topEased * PI * 0.5).toFloat()
                             val projScale = flapCameraPx / (flapCameraPx - mid * sin(theta)).coerceAtLeast(flapCameraPx * 0.4f)
                             val uncoveredBottom = (mid - mid * cos(theta) * projScale - 1.5f).coerceIn(0f, mid)
@@ -1207,12 +1262,13 @@ fun FlipCard(
                     }
             )
 
-            // Panel 2: Exposed static bottom half (previousValue) with continuous cast shadow
+            // Panel 2: Static Base Bottom (oldValue / previousValue) — visible until covered by Phase 2
             FlipHalfPanel(
                 text = previousValue,
                 cardColor = panelCardColor,
                 digitColor = effDigitColor,
                 textStyle = digitStyle,
+                colorProducer = panel2ColorProducer,
                 modifier = Modifier
                     .fillMaxSize()
                     .drawWithContent {
@@ -1223,7 +1279,7 @@ fun FlipCard(
                             mid
                         } else {
                             val uBot = ((p - SPLIT_FLAP_MIDPOINT) / (1f - SPLIT_FLAP_MIDPOINT)).coerceIn(0f, 1f)
-                            val botEased = if (isBrutalist) 1f - (1f - uBot).pow(3f) else BottomFlapDropEasing.transform(uBot)
+                            val botEased = BottomFlapDropEasing.transform(uBot)
                             val theta = ((1f - botEased) * PI * 0.5).toFloat()
                             val projScale = flapCameraPx / (flapCameraPx - mid * sin(theta)).coerceAtLeast(flapCameraPx * 0.4f)
                             (mid + mid * cos(theta) * projScale + 1.5f).coerceIn(mid, size.height)
@@ -1231,29 +1287,28 @@ fun FlipCard(
                         if (clipTop < size.height - 0.5f) {
                             clipRect(left = 0f, top = clipTop, right = size.width, bottom = size.height) {
                                 this@drawWithContent.drawContent()
-                                val castAlpha = if (p < SPLIT_FLAP_MIDPOINT) {
-                                    val uTop = (p / SPLIT_FLAP_MIDPOINT).coerceIn(0f, 1f)
-                                    val te = if (isBrutalist) uTop.pow(1.8f) else TopFlapGravityEasing.transform(uTop)
-                                    te * maxCastShadow
-                                } else {
-                                    val uBot = ((p - SPLIT_FLAP_MIDPOINT) / (1f - SPLIT_FLAP_MIDPOINT)).coerceIn(0f, 1f)
-                                    val be = if (isBrutalist) 1f - (1f - uBot).pow(3f) else BottomFlapDropEasing.transform(uBot)
-                                    (1f - be) * maxCastShadow
-                                }
-                                if (castAlpha > 0.004f) {
-                                    drawRect(Color.Black.copy(alpha = castAlpha))
+                                if (isOpaqueCardPanel) {
+                                    val castAlpha = if (p < SPLIT_FLAP_MIDPOINT) {
+                                        TopFlapGravityEasing.transform((p / SPLIT_FLAP_MIDPOINT).coerceIn(0f, 1f)) * maxCastShadow
+                                    } else {
+                                        (1f - BottomFlapDropEasing.transform(((p - SPLIT_FLAP_MIDPOINT) / (1f - SPLIT_FLAP_MIDPOINT)).coerceIn(0f, 1f))) * maxCastShadow
+                                    }
+                                    if (castAlpha > 0.004f) {
+                                        drawRect(Color.Black.copy(alpha = castAlpha))
+                                    }
                                 }
                             }
                         }
                     }
             )
 
-            // Panel 3: Falling Top Flap (previousValue)
+            // Panel 3: Phase 1 — Falling Top Flap (oldValue / previousValue, t in [0.0, 0.5], 0° -> -90°)
             FlipHalfPanel(
                 text = previousValue,
                 cardColor = panelCardColor,
                 digitColor = effDigitColor,
                 textStyle = digitStyle,
+                colorProducer = panel3ColorProducer,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -1261,41 +1316,34 @@ fun FlipCard(
                         shape = TopHalfShape
                         transformOrigin = TransformOrigin(0.5f, 0.5f)
                         val p = flipAnim.value.coerceIn(0f, 1f)
-                        val uTop = (p / SPLIT_FLAP_MIDPOINT).coerceIn(0f, 1f)
-                        val topEased = if (isBrutalist) {
-                            uTop.pow(1.8f)
-                        } else {
-                            TopFlapGravityEasing.transform(uTop)
-                        }
+                        val topEased = TopFlapGravityEasing.transform((p / SPLIT_FLAP_MIDPOINT).coerceIn(0f, 1f))
                         rotationX = -90f * topEased
-                        alpha = if (p < SPLIT_FLAP_MIDPOINT) {
-                            if (isOpaqueCardPanel) 1f
-                            else (1f - ((p - 0.44f) / 0.06f).coerceIn(0f, 1f))
-                        } else {
-                            0f
-                        }
+                        alpha = if (p < SPLIT_FLAP_MIDPOINT) 1f else 0f
                         cameraDistance = flapCameraDistance
                     }
-                    .drawWithContent {
-                        drawContent()
-                        val p = flipAnim.value.coerceIn(0f, 1f)
-                        if (p < SPLIT_FLAP_MIDPOINT) {
-                            val uTop = (p / SPLIT_FLAP_MIDPOINT).coerceIn(0f, 1f)
-                            val te = if (isBrutalist) uTop.pow(1.8f) else TopFlapGravityEasing.transform(uTop)
-                            val shade = te * maxFlapShade
-                            if (shade > 0.004f) {
-                                drawRect(Color.Black.copy(alpha = shade))
+                    .then(
+                        if (isOpaqueCardPanel) {
+                            Modifier.drawWithContent {
+                                drawContent()
+                                val p = flipAnim.value.coerceIn(0f, 1f)
+                                if (p < SPLIT_FLAP_MIDPOINT) {
+                                    val shade = TopFlapGravityEasing.transform((p / SPLIT_FLAP_MIDPOINT).coerceIn(0f, 1f)) * maxTopFlapShade
+                                    if (shade > 0.004f) {
+                                        drawRect(Color.Black.copy(alpha = shade))
+                                    }
+                                }
                             }
-                        }
-                    }
+                        } else Modifier
+                    )
             )
 
-            // Panel 4: Dropping Bottom Flap (targetValue) — settles cleanly at rotationX = 0f, alpha = 1f
+            // Panel 4: Phase 2 — Landing Bottom Flap (newValue / targetValue, t in [0.5, 1.0], +90° -> 0°)
             FlipHalfPanel(
                 text = targetValue,
                 cardColor = panelCardColor,
                 digitColor = effDigitColor,
                 textStyle = digitStyle,
+                colorProducer = panel4ColorProducer,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -1303,61 +1351,63 @@ fun FlipCard(
                         shape = BottomHalfShape
                         transformOrigin = TransformOrigin(0.5f, 0.5f)
                         val p = flipAnim.value.coerceIn(0f, 1f)
-                        val uBot = ((p - SPLIT_FLAP_MIDPOINT) / (1f - SPLIT_FLAP_MIDPOINT)).coerceIn(0f, 1f)
-                        val botEased = if (isBrutalist) {
-                            1f - (1f - uBot).pow(3f)
-                        } else {
-                            BottomFlapDropEasing.transform(uBot)
-                        }
+                        val botEased = BottomFlapDropEasing.transform(((p - SPLIT_FLAP_MIDPOINT) / (1f - SPLIT_FLAP_MIDPOINT)).coerceIn(0f, 1f))
                         rotationX = 90f * (1f - botEased)
-                        alpha = if (p >= SPLIT_FLAP_MIDPOINT) {
-                            if (isOpaqueCardPanel) 1f
-                            else ((p - SPLIT_FLAP_MIDPOINT) / 0.06f).coerceIn(0f, 1f)
-                        } else {
-                            0f
-                        }
+                        alpha = if (p >= SPLIT_FLAP_MIDPOINT) 1f else 0f
                         cameraDistance = flapCameraDistance
                     }
-                    .drawWithContent {
-                        drawContent()
-                        val p = flipAnim.value.coerceIn(0f, 1f)
-                        if (p >= SPLIT_FLAP_MIDPOINT && p < 1f) {
-                            val uBot = ((p - SPLIT_FLAP_MIDPOINT) / (1f - SPLIT_FLAP_MIDPOINT)).coerceIn(0f, 1f)
-                            val be = if (isBrutalist) 1f - (1f - uBot).pow(3f) else BottomFlapDropEasing.transform(uBot)
-                            val shade = (1f - be) * maxFlapShade
-                            if (shade > 0.004f) {
-                                drawRect(Color.Black.copy(alpha = shade))
+                    .then(
+                        if (isOpaqueCardPanel) {
+                            Modifier.drawWithContent {
+                                drawContent()
+                                val p = flipAnim.value.coerceIn(0f, 1f)
+                                if (p >= SPLIT_FLAP_MIDPOINT && p < 1f) {
+                                    val shade = (1f - BottomFlapDropEasing.transform(((p - SPLIT_FLAP_MIDPOINT) / (1f - SPLIT_FLAP_MIDPOINT)).coerceIn(0f, 1f))) * maxBotFlapShade
+                                    if (shade > 0.004f) {
+                                        drawRect(Color.Black.copy(alpha = shade))
+                                    }
+                                }
                             }
-                        }
-                    }
+                        } else Modifier
+                    )
             )
         }
 
-        // Bespoke physical instrument overlays for each of the 6 styles
+        // Static style overlay brushes/strokes cached per size & color (zero per-frame allocations).
         when (visualStyle) {
             ClockVisualStyle.SPLIT_FLAP -> {
                 // Anodized mechanical Solari housing bezel + top catchlight + lower flap shadow
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0.0f to Color.White.copy(alpha = 0.06f),
-                            0.04f to Color.White.copy(alpha = 0.02f),
-                            0.495f to Color.Transparent,
-                            0.505f to Color.Black.copy(alpha = 0.16f),
-                            0.56f to Color.Black.copy(alpha = 0.04f),
-                            1.0f to Color.Black.copy(alpha = 0.08f)
-                        )
-                    )
-                    val bezelInset = 3.dp.toPx()
-                    val cr = (effCornerRadius.toPx() - bezelInset).coerceAtLeast(6f)
-                    drawRoundRect(
-                        color = hingeColor.copy(alpha = 0.55f),
-                        topLeft = Offset(bezelInset, bezelInset),
-                        size = Size((size.width - bezelInset * 2f).coerceAtLeast(1f), (size.height - bezelInset * 2f).coerceAtLeast(1f)),
-                        cornerRadius = CornerRadius(cr, cr),
-                        style = Stroke(width = 1.dp.toPx())
-                    )
-                }
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val grad = Brush.verticalGradient(
+                                0.0f to Color.White.copy(alpha = 0.06f),
+                                0.04f to Color.White.copy(alpha = 0.02f),
+                                0.495f to Color.Transparent,
+                                0.505f to Color.Black.copy(alpha = 0.16f),
+                                0.56f to Color.Black.copy(alpha = 0.04f),
+                                1.0f to Color.Black.copy(alpha = 0.08f)
+                            )
+                            val bezelInset = 3.dp.toPx()
+                            val cr = (effCornerRadius.toPx() - bezelInset).coerceAtLeast(6f)
+                            val bezelColor = hingeColor.copy(alpha = 0.55f)
+                            val bezelSize = Size((size.width - bezelInset * 2f).coerceAtLeast(1f), (size.height - bezelInset * 2f).coerceAtLeast(1f))
+                            val stroke = Stroke(width = 1.dp.toPx())
+                            val topLeft = Offset(bezelInset, bezelInset)
+                            val cornerRadiusObj = CornerRadius(cr, cr)
+                            onDrawBehind {
+                                drawRect(brush = grad)
+                                drawRoundRect(
+                                    color = bezelColor,
+                                    topLeft = topLeft,
+                                    size = bezelSize,
+                                    cornerRadius = cornerRadiusObj,
+                                    style = stroke
+                                )
+                            }
+                        }
+                )
                 if (effShowCrease) {
                     SplitFlapHingePin(
                         digitColor = effDigitColor,
@@ -1376,94 +1426,126 @@ fun FlipCard(
                 }
             }
             ClockVisualStyle.FROSTED_GLASS -> {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            0.0f to Color.White.copy(alpha = 0.24f),
-                            0.24f to Color.White.copy(alpha = 0.06f),
-                            0.52f to Color.Transparent,
-                            0.82f to accentColor.copy(alpha = 0.04f),
-                            1.0f to Color.White.copy(alpha = 0.07f),
-                            start = Offset.Zero,
-                            end = Offset(size.width, size.height)
-                        )
-                    )
-                    val inset = 1.6.dp.toPx()
-                    val cr = (effCornerRadius.toPx() - inset).coerceAtLeast(4f)
-                    drawRoundRect(
-                        brush = Brush.linearGradient(
-                            0.0f to Color.White.copy(alpha = 0.42f),
-                            0.40f to Color.White.copy(alpha = 0.10f),
-                            1.0f to Color.Transparent
-                        ),
-                        topLeft = Offset(inset, inset),
-                        size = Size((size.width - inset * 2f).coerceAtLeast(1f), (size.height - inset * 2f).coerceAtLeast(1f)),
-                        cornerRadius = CornerRadius(cr, cr),
-                        style = Stroke(width = 1.1.dp.toPx())
-                    )
-                }
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val faceGrad = Brush.linearGradient(
+                                0.0f to Color.White.copy(alpha = 0.24f),
+                                0.24f to Color.White.copy(alpha = 0.06f),
+                                0.52f to Color.Transparent,
+                                0.82f to accentColor.copy(alpha = 0.04f),
+                                1.0f to Color.White.copy(alpha = 0.07f),
+                                start = Offset.Zero,
+                                end = Offset(size.width, size.height)
+                            )
+                            val rimGrad = Brush.linearGradient(
+                                0.0f to Color.White.copy(alpha = 0.42f),
+                                0.40f to Color.White.copy(alpha = 0.10f),
+                                1.0f to Color.Transparent
+                            )
+                            val inset = 1.6.dp.toPx()
+                            val cr = (effCornerRadius.toPx() - inset).coerceAtLeast(4f)
+                            val topLeft = Offset(inset, inset)
+                            val rimSize = Size((size.width - inset * 2f).coerceAtLeast(1f), (size.height - inset * 2f).coerceAtLeast(1f))
+                            val cornerRadiusObj = CornerRadius(cr, cr)
+                            val stroke = Stroke(width = 1.1.dp.toPx())
+                            onDrawBehind {
+                                drawRect(brush = faceGrad)
+                                drawRoundRect(
+                                    brush = rimGrad,
+                                    topLeft = topLeft,
+                                    size = rimSize,
+                                    cornerRadius = cornerRadiusObj,
+                                    style = stroke
+                                )
+                            }
+                        }
+                )
             }
             ClockVisualStyle.LIQUID_GLASS -> {
-                // Gyro-tracked specular caustic sheen + double-bevel chromatic optical rim
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val tilt = progressTiltState.value
-                    val cx = size.width * (0.5f + (tilt / 60f)).coerceIn(0.12f, 0.88f)
-                    val cy = size.height * (0.18f + kotlin.math.abs(tilt) * 0.003f)
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            0.0f to Color.White.copy(alpha = 0.24f),
-                            0.35f to Color(0xFF88ECFF).copy(alpha = 0.10f),
-                            0.72f to Color.Transparent,
-                            center = Offset(cx, cy),
-                            radius = size.maxDimension * 0.72f
-                        )
-                    )
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            0.0f to Color(0xFFFFD088).copy(alpha = 0.12f),
-                            0.55f to Color.Transparent,
-                            center = Offset(size.width - cx, size.height * 0.88f),
-                            radius = size.maxDimension * 0.52f
-                        )
-                    )
-                    val inset = 2.dp.toPx()
-                    val cr = (effCornerRadius.toPx() - inset).coerceAtLeast(4f)
-                    drawRoundRect(
-                        brush = Brush.linearGradient(
-                            0.0f to Color.White.copy(alpha = 0.68f),
-                            0.28f to Color(0xFF80EAFF).copy(alpha = 0.36f),
-                            0.64f to Color.Transparent,
-                            0.88f to Color(0xFFFFCB80).copy(alpha = 0.32f),
-                            1.0f to Color.White.copy(alpha = 0.28f)
-                        ),
-                        topLeft = Offset(inset, inset),
-                        size = Size((size.width - inset * 2f).coerceAtLeast(1f), (size.height - inset * 2f).coerceAtLeast(1f)),
-                        cornerRadius = CornerRadius(cr, cr),
-                        style = Stroke(width = 1.4.dp.toPx())
-                    )
-                }
+                // Static chromatic optical rim cached separately from the gyro-tracked sheen.
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val inset = 2.dp.toPx()
+                            val cr = (effCornerRadius.toPx() - inset).coerceAtLeast(4f)
+                            val rimGrad = Brush.linearGradient(
+                                0.0f to Color.White.copy(alpha = 0.68f),
+                                0.28f to Color(0xFF80EAFF).copy(alpha = 0.36f),
+                                0.64f to Color.Transparent,
+                                0.88f to Color(0xFFFFCB80).copy(alpha = 0.32f),
+                                1.0f to Color.White.copy(alpha = 0.28f)
+                            )
+                            val topLeft = Offset(inset, inset)
+                            val rimSize = Size((size.width - inset * 2f).coerceAtLeast(1f), (size.height - inset * 2f).coerceAtLeast(1f))
+                            val cornerRadiusObj = CornerRadius(cr, cr)
+                            val stroke = Stroke(width = 1.4.dp.toPx())
+                            val topGlowColors = listOf(Color.White.copy(alpha = 0.13f), Color(0xFF88ECFF).copy(alpha = 0.06f), Color.Transparent)
+                            val botGlowColors = listOf(Color(0xFFFFD088).copy(alpha = 0.07f), Color.Transparent)
+                            val topRadius = size.maxDimension * 0.72f
+                            val botRadius = size.maxDimension * 0.52f
+                            onDrawBehind {
+                                val tilt = progressTiltState.value
+                                val cx = size.width * (0.5f + (tilt / 60f)).coerceIn(0.12f, 0.88f)
+                                val cy = size.height * (0.18f + kotlin.math.abs(tilt) * 0.003f)
+                                drawRect(
+                                    brush = Brush.radialGradient(
+                                        colors = topGlowColors,
+                                        center = Offset(cx, cy),
+                                        radius = topRadius
+                                    )
+                                )
+                                drawRect(
+                                    brush = Brush.radialGradient(
+                                        colors = botGlowColors,
+                                        center = Offset(size.width - cx, size.height * 0.88f),
+                                        radius = botRadius
+                                    )
+                                )
+                                drawRoundRect(
+                                    brush = rimGrad,
+                                    topLeft = topLeft,
+                                    size = rimSize,
+                                    cornerRadius = cornerRadiusObj,
+                                    style = stroke
+                                )
+                            }
+                        }
+                )
             }
             ClockVisualStyle.HERITAGE_IVORY -> {
                 // Warm vintage airport ceramic tile sheen + subtle bronze inner lip + brass hinge pins
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0.0f to Color.White.copy(alpha = 0.34f),
-                            0.495f to Color.Transparent,
-                            0.505f to Color(0xFF4A3620).copy(alpha = 0.12f),
-                            1.0f to Color(0xFF4A3620).copy(alpha = 0.09f)
-                        )
-                    )
-                    val bezelInset = 3.dp.toPx()
-                    val cr = (effCornerRadius.toPx() - bezelInset).coerceAtLeast(6f)
-                    drawRoundRect(
-                        color = Color(0xFF3A2B1C).copy(alpha = 0.25f),
-                        topLeft = Offset(bezelInset, bezelInset),
-                        size = Size((size.width - bezelInset * 2f).coerceAtLeast(1f), (size.height - bezelInset * 2f).coerceAtLeast(1f)),
-                        cornerRadius = CornerRadius(cr, cr),
-                        style = Stroke(width = 1.dp.toPx())
-                    )
-                }
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val grad = Brush.verticalGradient(
+                                0.0f to Color.White.copy(alpha = 0.34f),
+                                0.495f to Color.Transparent,
+                                0.505f to Color(0xFF4A3620).copy(alpha = 0.12f),
+                                1.0f to Color(0xFF4A3620).copy(alpha = 0.09f)
+                            )
+                            val bezelInset = 3.dp.toPx()
+                            val cr = (effCornerRadius.toPx() - bezelInset).coerceAtLeast(6f)
+                            val bezelColor = Color(0xFF3A2B1C).copy(alpha = 0.25f)
+                            val topLeft = Offset(bezelInset, bezelInset)
+                            val bezelSize = Size((size.width - bezelInset * 2f).coerceAtLeast(1f), (size.height - bezelInset * 2f).coerceAtLeast(1f))
+                            val cornerRadiusObj = CornerRadius(cr, cr)
+                            val stroke = Stroke(width = 1.dp.toPx())
+                            onDrawBehind {
+                                drawRect(brush = grad)
+                                drawRoundRect(
+                                    color = bezelColor,
+                                    topLeft = topLeft,
+                                    size = bezelSize,
+                                    cornerRadius = cornerRadiusObj,
+                                    style = stroke
+                                )
+                            }
+                        }
+                )
                 if (effShowCrease) {
                     SplitFlapHingePin(
                         digitColor = Color(0xFFD8A94E),
@@ -1482,74 +1564,100 @@ fun FlipCard(
                 }
             }
             ClockVisualStyle.BRUTALIST -> {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val gridStep = 28.dp.toPx()
-                    val gridColor = effDigitColor.copy(alpha = 0.045f)
-                    var gx = gridStep
-                    while (gx < size.width) {
-                        drawLine(gridColor, Offset(gx, 0f), Offset(gx, size.height), 0.7f)
-                        gx += gridStep
-                    }
-                    var gy = gridStep
-                    while (gy < size.height) {
-                        drawLine(gridColor, Offset(0f, gy), Offset(size.width, gy), 0.7f)
-                        gy += gridStep
-                    }
-                    val m = 11.dp.toPx()
-                    val t = 10.dp.toPx()
-                    val c = effDigitColor.copy(alpha = 0.72f)
-                    val s = 1.8.dp.toPx()
-                    drawLine(c, Offset(m, m), Offset(m + t, m), s)
-                    drawLine(c, Offset(m, m), Offset(m, m + t), s)
-                    drawLine(c, Offset(size.width - m, m), Offset(size.width - m - t, m), s)
-                    drawLine(c, Offset(size.width - m, m), Offset(size.width - m, m + t), s)
-                    drawLine(c, Offset(m, size.height - m), Offset(m + t, size.height - m), s)
-                    drawLine(c, Offset(m, size.height - m), Offset(m, size.height - m - t), s)
-                    drawLine(c, Offset(size.width - m, size.height - m), Offset(size.width - m - t, size.height - m), s)
-                    drawLine(c, Offset(size.width - m, size.height - m), Offset(size.width - m, size.height - m - t), s)
-                    val blockW = 18.dp.toPx()
-                    val blockH = 3.dp.toPx()
-                    drawRect(
-                        color = accentColor,
-                        topLeft = Offset((size.width - blockW) * 0.5f, m - blockH * 0.5f),
-                        size = Size(blockW, blockH)
-                    )
-                }
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val gridStep = 28.dp.toPx()
+                            val gridColor = effDigitColor.copy(alpha = 0.045f)
+                            val m = 11.dp.toPx()
+                            val t = 10.dp.toPx()
+                            val c = effDigitColor.copy(alpha = 0.72f)
+                            val s = 1.8.dp.toPx()
+                            val blockW = 18.dp.toPx()
+                            val blockH = 3.dp.toPx()
+                            val blockTopLeft = Offset((size.width - blockW) * 0.5f, m - blockH * 0.5f)
+                            val blockSize = Size(blockW, blockH)
+                            onDrawBehind {
+                                var gx = gridStep
+                                while (gx < size.width) {
+                                    drawLine(gridColor, Offset(gx, 0f), Offset(gx, size.height), 0.7f)
+                                    gx += gridStep
+                                }
+                                var gy = gridStep
+                                while (gy < size.height) {
+                                    drawLine(gridColor, Offset(0f, gy), Offset(size.width, gy), 0.7f)
+                                    gy += gridStep
+                                }
+                                drawLine(c, Offset(m, m), Offset(m + t, m), s)
+                                drawLine(c, Offset(m, m), Offset(m, m + t), s)
+                                drawLine(c, Offset(size.width - m, m), Offset(size.width - m - t, m), s)
+                                drawLine(c, Offset(size.width - m, m), Offset(size.width - m, m + t), s)
+                                drawLine(c, Offset(m, size.height - m), Offset(m + t, size.height - m), s)
+                                drawLine(c, Offset(m, size.height - m), Offset(m, size.height - m - t), s)
+                                drawLine(c, Offset(size.width - m, size.height - m), Offset(size.width - m - t, size.height - m), s)
+                                drawLine(c, Offset(size.width - m, size.height - m), Offset(size.width - m, size.height - m - t), s)
+                                drawRect(color = accentColor, topLeft = blockTopLeft, size = blockSize)
+                            }
+                        }
+                )
             }
             ClockVisualStyle.AIRY_MINIMAL -> {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                if (isLightThemeBg) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.24f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.5f, size.height * 0.5f),
-                            radius = size.minDimension * 0.56f
-                        )
-                    )
-                    // Delicate floating editorial accent hairline at bottom
-                    val lineW = size.width * 0.14f
-                    drawLine(
-                        color = accentColor.copy(alpha = 0.55f),
-                        start = Offset((size.width - lineW) * 0.5f, size.height - 6.dp.toPx()),
-                        end = Offset((size.width + lineW) * 0.5f, size.height - 6.dp.toPx()),
-                        strokeWidth = 1.5.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                }
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val halo = Brush.radialGradient(
+                                colors = listOf(
+                                    if (isLightThemeBg) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.24f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.5f, size.height * 0.5f),
+                                radius = size.minDimension * 0.56f
+                            )
+                            val lineW = size.width * 0.14f
+                            val yLine = size.height - 6.dp.toPx()
+                            val lineStart = Offset((size.width - lineW) * 0.5f, yLine)
+                            val lineEnd = Offset((size.width + lineW) * 0.5f, yLine)
+                            val lineStroke = 1.5.dp.toPx()
+                            val lineColor = accentColor.copy(alpha = 0.55f)
+                            onDrawBehind {
+                                drawRect(brush = halo)
+                                drawLine(
+                                    color = lineColor,
+                                    start = lineStart,
+                                    end = lineEnd,
+                                    strokeWidth = lineStroke,
+                                    cap = StrokeCap.Round
+                                )
+                            }
+                        }
+                )
             }
         }
 
         if (effShowCrease) {
+            val isBrutalist = visualStyle == ClockVisualStyle.BRUTALIST
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .fillMaxWidth()
-                    .height(if (visualStyle == ClockVisualStyle.BRUTALIST) 2.dp else 3.dp)
+                    .height(if (isBrutalist) 1.5.dp else 2.dp)
+                    .drawBehind {
+                        val shadowH = 3.5.dp.toPx()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(Color.Black.copy(alpha = 0.30f), Color.Transparent),
+                                startY = size.height,
+                                endY = size.height + shadowH
+                            ),
+                            topLeft = Offset(0f, size.height),
+                            size = Size(size.width, shadowH)
+                        )
+                    }
                     .background(
-                        if (visualStyle == ClockVisualStyle.BRUTALIST) effDigitColor.copy(alpha = 0.30f)
-                        else hingeColor.copy(alpha = 0.92f)
+                        if (isBrutalist) effDigitColor.copy(alpha = 0.34f)
+                        else hingeColor.copy(alpha = 0.94f)
                     )
             )
         }
@@ -1761,6 +1869,16 @@ private fun SplitFlapHingePin(
     }
 }
 
+private fun darkenDigitColor(base: Color, shade: Float): Color {
+    val factor = (1f - shade).coerceIn(0f, 1f)
+    return Color(
+        red = base.red * factor,
+        green = base.green * factor,
+        blue = base.blue * factor,
+        alpha = base.alpha
+    )
+}
+
 @Composable
 private fun FlipHalfPanel(
     text: String,
@@ -1768,6 +1886,7 @@ private fun FlipHalfPanel(
     digitColor: Color,
     textStyle: TextStyle,
     modifier: Modifier = Modifier,
+    colorProducer: ColorProducer? = null,
     ghostText: String? = null,
     ghostStyle: TextStyle? = null
 ) {
@@ -1784,13 +1903,23 @@ private fun FlipHalfPanel(
                 softWrap = false
             )
         }
-        Text(
-            text = text,
-            color = digitColor,
-            style = textStyle,
-            maxLines = 1,
-            softWrap = false
-        )
+        if (colorProducer != null) {
+            BasicText(
+                text = text,
+                style = textStyle,
+                color = colorProducer,
+                maxLines = 1,
+                softWrap = false
+            )
+        } else {
+            Text(
+                text = text,
+                color = digitColor,
+                style = textStyle,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }
 

@@ -79,20 +79,20 @@ half4 main(float2 fragCoord) {
 
     half3 refracted = half3(rChan, gChan, bChan);
 
-    // Soft glass internal lift (tiny crisp contrast boost, crystal-clear center).
+    // Deep smoked optical glass tint (rich contrast behind digits, crystal-clear refraction).
     float luma = dot(refracted, half3(0.299, 0.587, 0.114));
-    refracted = mix(half3(luma), refracted, 1.24);
-    refracted += half3(0.035) * (1.0 - rim * 0.4);
+    refracted = mix(half3(luma), refracted, 1.18);
+    refracted *= 0.62;
 
     // Gyro-reactive Fresnel specular rim lighting + subtle opposite bounce light.
-    float fresnel = pow(rim, 2.2);
+    float fresnel = pow(rim, 2.4);
     float specMain = max(dot(normal, normalize(lightDir)), 0.0);
     float specOpp = max(dot(normal, normalize(-lightDir)), 0.0);
-    float rimGlow = fresnel * (0.20 + 0.52 * specMain + 0.18 * specOpp);
+    float rimGlow = fresnel * (0.11 + 0.42 * specMain + 0.12 * specOpp);
 
     // Faint prismatic dispersion glaze right on the outermost curved edge.
-    half3 prism = half3(0.45, 0.90, 1.0) * (specMain * fresnel * 0.18)
-                + half3(1.0, 0.78, 0.48) * (specOpp * fresnel * 0.14);
+    half3 prism = half3(0.45, 0.90, 1.0) * (specMain * fresnel * 0.16)
+                + half3(1.0, 0.78, 0.48) * (specOpp * fresnel * 0.12);
 
     half3 finalRgb = clamp(refracted + half3(rimGlow) + prism, half3(0.0), half3(1.0));
     return half4(finalRgb, aChan);

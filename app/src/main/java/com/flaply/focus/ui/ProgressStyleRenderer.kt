@@ -38,6 +38,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.flaply.focus.model.TimerProgressStyle
+import com.flaply.focus.nativecore.FlaplyNative
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -245,9 +246,34 @@ private class SandParticlePool(
     }
 }
 
+private class RingPathCache {
+    var w = -1f
+    var h = -1f
+    var r = -1f
+    val fullPath = Path()
+    val progressPath = Path()
+    val shimmerPath = Path()
+    val measure = PathMeasure()
+}
+
+private class ContainerFrameState {
+    var widthPx = 0f
+    var heightPx = 0f
+    var density = 2f
+    var lastDt = 0.016f
+    var lastNanos = 0L
+    val liquidOut = FloatArray(FlaplyNative.LIQUID_OUT_LEN)
+    val sandOut = FloatArray(FlaplyNative.SAND_OUT_LEN)
+    var hasNativeLiquidFrame = false
+    var hasNativeSandFrame = false
+    var needsFastFrame = true
+}
+
 /**
  * Renders the Liquid Fill or Sand Fill container inside the seconds card.
- * Keeps all per-frame state updates inside the Compose draw phase (zero recompositions).
+ * Physics & wave sampling execute inside the compiled Rust `flaply-core` engine
+ * (`libflaply_core.so`) writing into pre-allocated float buffers (zero heap allocation,
+ * zero recompositions, zero Skia `clipPath` masks).
  */
 @Composable
 fun ContainerProgressFill(
@@ -259,26 +285,85 @@ fun ContainerProgressFill(
     alphaScale: Float,
     modifier: Modifier = Modifier
 ) {
-    val liquidPool = remember { LiquidParticlePool() }
-    val sandPool = remember { SandParticlePool() }
+    val useNative = FlaplyNative.isLoaded
+    val liquidPool = remember { if (!useNative) LiquidParticlePool() else null }
+    val sandPool = remember { if (!useNative) SandParticlePool() else null }
     val wavePath = remember { Path() }
     val backWavePath = remember { Path() }
     val streamPath = remember { Path() }
     val crestPath = remember { Path() }
     val frameClockNanos = remember { mutableLongStateOf(0L) }
+    val frameState = remember { ContainerFrameState() }
+
+    val liquidHandleState = remember { mutableLongStateOf(0L) }
+    val sandHandleState = remember { mutableLongStateOf(0L) }
+
+    DisposableEffect(style, useNative) {
+        if (useNative && style == TimerProgressStyle.LIQUID && liquidHandleState.longValue == 0L) {
+            liquidHandleState.longValue = FlaplyNative.liquidCreate()
+        }
+        if (useNative && style == TimerProgressStyle.SAND && sandHandleState.longValue == 0L) {
+            sandHandleState.longValue = FlaplyNative.sandCreate()
+        }
+        onDispose {
+            val lh = liquidHandleState.longValue
+            if (lh != 0L) {
+                FlaplyNative.liquidDestroy(lh)
+                liquidHandleState.longValue = 0L
+            }
+            val sh = sandHandleState.longValue
+            if (sh != 0L) {
+                FlaplyNative.sandDestroy(sh)
+                sandHandleState.longValue = 0L
+            }
+        }
+    }
+
+    // Precompute accent-derived palettes once per color change (zero lerp per frame).
+    val liquidTopColor = remember(accentColor) { lerp(accentColor, Color.White, 0.30f) }
+    val liquidBotColor = remember(accentColor) { lerp(accentColor, Color(0xFF040A0B), 0.52f) }
+    val liquidStreamColor = remember(accentColor) { lerp(accentColor, Color.White, 0.45f) }
+
+    val sandTop = remember(accentColor) { lerp(accentColor, Color(0xFFFFFDF7), 0.36f) }
+    val sandMid = remember(accentColor) { lerp(accentColor, Color(0xFF1A1916), 0.14f) }
+    val sandBot = remember(accentColor) { lerp(accentColor, Color(0xFF0A0A0C), 0.56f) }
+    val sandDarkGrain = remember(accentColor) { lerp(accentColor, Color.Black, 0.64f) }
+    val sandLightGrain = remember(accentColor) { lerp(accentColor, Color.White, 0.58f) }
 
     LaunchedEffect(style, isRunning) {
         if (style != TimerProgressStyle.LIQUID && style != TimerProgressStyle.SAND) {
             return@LaunchedEffect
         }
-        var lastNanos = 0L
+        frameState.lastNanos = 0L
         while (true) {
             withFrameNanos { now ->
-                val dt = if (lastNanos == 0L) 0.016f else ((now - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                lastNanos = now
+                val dt = if (frameState.lastNanos == 0L) 0.016f else {
+                    ((now - frameState.lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                }
+                frameState.lastNanos = now
+                frameState.lastDt = dt
                 val targetTilt = tiltDegState.value
+                val w = frameState.widthPx
+                val h = frameState.heightPx
 
-                if (style == TimerProgressStyle.LIQUID) {
+                if (useNative && w > 4f && h > 4f) {
+                    val fill = progressState.value.coerceIn(0f, 1f)
+                    if (style == TimerProgressStyle.LIQUID) {
+                        val lh = liquidHandleState.longValue
+                        val ok = FlaplyNative.liquidStepAndSample(
+                            lh, dt, targetTilt, isRunning, w, h, frameState.density, fill, frameState.liquidOut
+                        )
+                        frameState.hasNativeLiquidFrame = ok
+                        frameState.needsFastFrame = if (ok) frameState.liquidOut[7] > 0.5f else isRunning
+                    } else {
+                        val sh = sandHandleState.longValue
+                        val ok = FlaplyNative.sandStepAndSample(
+                            sh, dt, targetTilt, isRunning, w, h, frameState.density, fill, frameState.sandOut
+                        )
+                        frameState.hasNativeSandFrame = ok
+                        frameState.needsFastFrame = if (ok) frameState.sandOut[5] > 0.5f else isRunning
+                    }
+                } else if (style == TimerProgressStyle.LIQUID && liquidPool != null) {
                     liquidPool.smoothTilt += (targetTilt - liquidPool.smoothTilt) * min(1f, dt * 8.5f)
                     val desiredAngle = (-liquidPool.smoothTilt * PI.toFloat()) / 180f
                     val accel = (desiredAngle - liquidPool.sloshAngle) * 18f - liquidPool.sloshVel * 3.2f
@@ -297,7 +382,8 @@ fun ContainerProgressFill(
                             }
                         }
                     }
-                } else {
+                    frameState.needsFastFrame = isRunning || abs(targetTilt - liquidPool.smoothTilt) + abs(liquidPool.sloshVel) >= 0.08f
+                } else if (style == TimerProgressStyle.SAND && sandPool != null) {
                     sandPool.smoothTilt += (targetTilt - sandPool.smoothTilt) * min(1f, dt * 8.5f)
                     val targetSlope = (-sandPool.smoothTilt * 0.72f * PI.toFloat()) / 180f
                     sandPool.slopeRad += (targetSlope - sandPool.slopeRad) * min(1f, dt * 4.2f)
@@ -313,20 +399,13 @@ fun ContainerProgressFill(
                             sandPool.gy[i] = (sandPool.gy[i] + dt * sandPool.gv[i] * 1.35f) % 1f
                         }
                     }
+                    frameState.needsFastFrame = isRunning || abs(targetTilt - sandPool.smoothTilt) >= 0.08f
                 }
 
                 frameClockNanos.longValue = now
             }
-            if (!isRunning) {
-                // Keep gyro response silky at low overhead when paused/idle
-                val tiltDelta = if (style == TimerProgressStyle.LIQUID) {
-                    abs(tiltDegState.value - liquidPool.smoothTilt) + abs(liquidPool.sloshVel)
-                } else {
-                    abs(tiltDegState.value - sandPool.smoothTilt)
-                }
-                if (tiltDelta < 0.08f) {
-                    kotlinx.coroutines.delay(90L)
-                }
+            if (!isRunning && !frameState.needsFastFrame) {
+                kotlinx.coroutines.delay(90L)
             }
         }
     }
@@ -339,304 +418,258 @@ fun ContainerProgressFill(
         val w = size.width
         val h = size.height
         if (w <= 4f || h <= 4f) return@Canvas
+        frameState.widthPx = w
+        frameState.heightPx = h
+        frameState.density = density
         val fill = progressState.value.coerceIn(0f, 1f)
 
         if (style == TimerProgressStyle.LIQUID) {
-            val topColor = lerp(accentColor, Color.White, 0.30f)
-            val midColor = accentColor
-            val botColor = lerp(accentColor, Color(0xFF040A0B), 0.52f)
-            val streamColor = lerp(accentColor, Color.White, 0.45f)
-
-            val fillH = max(8.dp.toPx(), fill * (h - 10.dp.toPx()))
-            val baseLineY = h - fillH
-            val tanA = tan(liquidPool.sloshAngle.coerceIn(-0.62f, 0.62f))
-            val t = liquidPool.elapsedSec
-            val waveAmp = if (!isRunning) {
-                1.4.dp.toPx()
-            } else {
-                (3.6f + min(7.5f, abs(liquidPool.sloshVel) * 10f)).dp.toPx()
-            }
-
-            fun surfaceY(x: Float): Float {
-                val dx = x - w * 0.5f
-                val slopeY = baseLineY + dx * tanA
-                val w1 = sin(x * 0.011f + t * if (isRunning) 2.7f else 0.6f) * waveAmp
-                val w2 = cos(x * 0.020f - t * 1.9f) * (waveAmp * 0.36f)
-                return slopeY + w1 + w2
-            }
-
-            // 1) Trickling stream + falling droplets + ripple ring
-            if (isRunning && fill < 0.995f) {
-                val swayX = sin(liquidPool.smoothTilt * PI.toFloat() / 180f) * 18.dp.toPx()
+            if (useNative && frameState.hasNativeLiquidFrame) {
+                val buf = frameState.liquidOut
+                val baseLineY = buf[0]
+                val swayX = buf[2]
+                val streamEndY = buf[3]
+                val rip = buf[4]
+                val sampleCount = buf[6].toInt().coerceIn(2, FlaplyNative.LIQUID_WAVE_SAMPLES)
                 val topX = w * 0.5f
-                val streamEndY = surfaceY(topX + swayX).coerceIn(4f, h)
 
-                streamPath.reset()
-                streamPath.moveTo(topX, 2f)
-                streamPath.quadraticTo(
-                    topX + swayX * 0.55f,
-                    streamEndY * 0.52f,
-                    topX + swayX,
-                    streamEndY
-                )
-                drawPath(
-                    path = streamPath,
-                    color = streamColor.copy(alpha = 0.56f * alphaScale),
-                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
-                )
-
-                for (i in liquidPool.dy.indices) {
-                    val u = liquidPool.dy[i]
-                    val px = (1f - u) * (1f - u) * topX +
-                        2f * (1f - u) * u * (topX + swayX * 0.55f) +
-                        u * u * (topX + swayX)
-                    val py = u * streamEndY
-                    drawCircle(
-                        color = streamColor.copy(alpha = 0.85f * alphaScale),
-                        radius = liquidPool.dr[i].dp.toPx() * 0.55f,
-                        center = Offset(px, py)
+                // 1) Trickling stream + droplets + ripple ring
+                val dropStart = FlaplyNative.LIQUID_HEADER_LEN + FlaplyNative.LIQUID_WAVE_SAMPLES * 3
+                if (isRunning && fill < 0.995f) {
+                    streamPath.reset()
+                    streamPath.moveTo(topX, 2f)
+                    streamPath.quadraticTo(topX + swayX * 0.55f, streamEndY * 0.52f, topX + swayX, streamEndY)
+                    drawPath(
+                        path = streamPath,
+                        color = liquidStreamColor.copy(alpha = 0.56f * alphaScale),
+                        style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                    val dropColor = liquidStreamColor.copy(alpha = 0.85f * alphaScale)
+                    for (i in 0 until FlaplyNative.LIQUID_DROP_COUNT) {
+                        val o = dropStart + i * 3
+                        drawCircle(color = dropColor, radius = buf[o + 2], center = Offset(buf[o], buf[o + 1]))
+                    }
+                    val rx = (4f + rip * 16f).dp.toPx()
+                    val ry = (1.6f + rip * 3.5f).dp.toPx()
+                    drawOval(
+                        color = Color.White.copy(alpha = (1f - rip) * 0.44f * alphaScale),
+                        topLeft = Offset(topX + swayX - rx, streamEndY - ry),
+                        size = Size(rx * 2f, ry * 2f),
+                        style = Stroke(width = 1.4.dp.toPx())
                     )
                 }
 
-                val rip = (t * 2.2f) % 1f
-                val rx = (4f + rip * 16f).dp.toPx()
-                val ry = (1.6f + rip * 3.5f).dp.toPx()
-                drawOval(
-                    color = Color.White.copy(alpha = (1f - rip) * 0.44f * alphaScale),
-                    topLeft = Offset(topX + swayX - rx, streamEndY - ry),
-                    size = Size(rx * 2f, ry * 2f),
-                    style = Stroke(width = 1.4.dp.toPx())
-                )
-            }
-
-            val stepPx = max(8f, w / 44f)
-
-            // 2) Back translucent wave layer for 3D depth
-            backWavePath.reset()
-            backWavePath.moveTo(0f, h)
-            var bx = 0f
-            while (bx <= w + stepPx) {
-                val px = min(bx, w)
-                val py = surfaceY(px) - 5.dp.toPx() + sin(px * 0.012f - t * 2.1f) * 2.4.dp.toPx()
-                backWavePath.lineTo(px, py)
-                bx += stepPx
-            }
-            backWavePath.lineTo(w, h)
-            backWavePath.close()
-            drawPath(
-                path = backWavePath,
-                color = accentColor.copy(alpha = (if (isRunning) 0.24f else 0.14f) * alphaScale)
-            )
-
-            // 3) Main liquid body gradient + rising micro-bubbles
-            wavePath.reset()
-            crestPath.reset()
-            wavePath.moveTo(0f, h)
-            var x = 0f
-            var first = true
-            while (x <= w + stepPx) {
-                val px = min(x, w)
-                val py = surfaceY(px)
-                wavePath.lineTo(px, py)
-                if (first) {
-                    crestPath.moveTo(px, py)
-                    first = false
-                } else {
-                    crestPath.lineTo(px, py)
+                // 2) Wave paths built straight from precomputed Rust samples (zero Kotlin trig!)
+                backWavePath.reset()
+                wavePath.reset()
+                crestPath.reset()
+                backWavePath.moveTo(0f, h)
+                wavePath.moveTo(0f, h)
+                for (i in 0 until sampleCount) {
+                    val o = FlaplyNative.LIQUID_HEADER_LEN + i * 3
+                    val px = buf[o]
+                    val fy = buf[o + 1]
+                    val by = buf[o + 2]
+                    wavePath.lineTo(px, fy)
+                    backWavePath.lineTo(px, by)
+                    if (i == 0) crestPath.moveTo(px, fy) else crestPath.lineTo(px, fy)
                 }
-                x += stepPx
-            }
-            wavePath.lineTo(w, h)
-            wavePath.close()
+                backWavePath.lineTo(w, h)
+                backWavePath.close()
+                wavePath.lineTo(w, h)
+                wavePath.close()
 
-            drawPath(
-                path = wavePath,
-                brush = Brush.verticalGradient(
-                    0.0f to topColor.copy(alpha = (if (isRunning) 0.80f else 0.54f) * alphaScale),
-                    0.30f to midColor.copy(alpha = (if (isRunning) 0.78f else 0.52f) * alphaScale),
-                    1.0f to botColor.copy(alpha = (if (isRunning) 0.86f else 0.58f) * alphaScale),
-                    startY = max(0f, baseLineY - 26.dp.toPx()),
-                    endY = h
+                drawPath(
+                    path = backWavePath,
+                    color = accentColor.copy(alpha = (if (isRunning) 0.24f else 0.14f) * alphaScale)
                 )
-            )
+                drawPath(
+                    path = wavePath,
+                    brush = Brush.verticalGradient(
+                        0.0f to liquidTopColor.copy(alpha = (if (isRunning) 0.80f else 0.54f) * alphaScale),
+                        0.30f to accentColor.copy(alpha = (if (isRunning) 0.78f else 0.52f) * alphaScale),
+                        1.0f to liquidBotColor.copy(alpha = (if (isRunning) 0.86f else 0.58f) * alphaScale),
+                        startY = max(0f, baseLineY - 26.dp.toPx()),
+                        endY = h
+                    )
+                )
 
-            clipPath(wavePath) {
-                for (i in liquidPool.bx.indices) {
-                    val px = liquidPool.bx[i] * w + sin(t * 2.2f + liquidPool.bWobble[i]) * 5.dp.toPx()
-                    val topY = surfaceY(px)
-                    val py = topY + (h - topY) * liquidPool.by[i]
-                    if (py > topY + 6.dp.toPx() && py < h - 4.dp.toPx()) {
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.22f * alphaScale),
-                            radius = liquidPool.br[i].dp.toPx() * 0.65f,
-                            center = Offset(px, py)
+                // 3) Rising micro-bubbles — pre-bounded in Rust, ZERO Skia clipPath needed!
+                val bubbleStart = dropStart + FlaplyNative.LIQUID_DROP_COUNT * 3
+                val bubbleColor = Color.White.copy(alpha = 0.22f * alphaScale)
+                for (i in 0 until FlaplyNative.LIQUID_BUBBLE_COUNT) {
+                    val o = bubbleStart + i * 3
+                    val r = buf[o + 2]
+                    if (r > 0f) {
+                        drawCircle(color = bubbleColor, radius = r, center = Offset(buf[o], buf[o + 1]))
+                    }
+                }
+
+                // 4) Specular meniscus line + nozzle lip
+                drawPath(
+                    path = crestPath,
+                    color = Color.White.copy(alpha = (if (isRunning) 0.72f else 0.34f) * alphaScale),
+                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                )
+                val nozzleW = 28.dp.toPx()
+                val nozzleH = 3.5.dp.toPx()
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.28f * alphaScale),
+                    topLeft = Offset((w - nozzleW) * 0.5f, 0f),
+                    size = Size(nozzleW, nozzleH),
+                    cornerRadius = CornerRadius(nozzleH, nozzleH)
+                )
+            } else if (liquidPool != null) {
+                val fillH = max(8.dp.toPx(), fill * (h - 10.dp.toPx()))
+                val baseLineY = h - fillH
+                val tanA = tan(liquidPool.sloshAngle.coerceIn(-0.62f, 0.62f))
+                val t = liquidPool.elapsedSec
+                val waveAmp = if (!isRunning) 1.4.dp.toPx() else (3.6f + min(7.5f, abs(liquidPool.sloshVel) * 10f)).dp.toPx()
+                fun surfaceY(x: Float): Float {
+                    val dx = x - w * 0.5f
+                    return baseLineY + dx * tanA + sin(x * 0.011f + t * if (isRunning) 2.7f else 0.6f) * waveAmp +
+                        cos(x * 0.020f - t * 1.9f) * (waveAmp * 0.36f)
+                }
+                val stepPx = max(8f, w / 44f)
+                wavePath.reset()
+                wavePath.moveTo(0f, h)
+                var x = 0f
+                while (x <= w + stepPx) {
+                    wavePath.lineTo(min(x, w), surfaceY(min(x, w)))
+                    x += stepPx
+                }
+                wavePath.lineTo(w, h)
+                wavePath.close()
+                drawPath(
+                    path = wavePath,
+                    brush = Brush.verticalGradient(
+                        0.0f to liquidTopColor.copy(alpha = 0.72f * alphaScale),
+                        1.0f to liquidBotColor.copy(alpha = 0.80f * alphaScale),
+                        startY = max(0f, baseLineY - 26.dp.toPx()),
+                        endY = h
+                    )
+                )
+            }
+        } else if (style == TimerProgressStyle.SAND) {
+            if (useNative && frameState.hasNativeSandFrame) {
+                val buf = frameState.sandOut
+                val baseY = buf[0]
+                val coneStrength = buf[1]
+                val sampleCount = buf[4].toInt().coerceIn(2, FlaplyNative.SAND_WAVE_SAMPLES)
+
+                val grainStart = FlaplyNative.SAND_HEADER_LEN + FlaplyNative.SAND_WAVE_SAMPLES * 3
+                val speckStart = grainStart + FlaplyNative.SAND_GRAIN_COUNT * 4
+                val avStart = speckStart + FlaplyNative.SAND_SPECK_COUNT * 5
+
+                // 1) Scattered falling grain stream
+                if (isRunning && fill < 0.995f) {
+                    val gLight = sandLightGrain.copy(alpha = 0.88f * alphaScale)
+                    val gMid = sandMid.copy(alpha = 0.88f * alphaScale)
+                    val gDark = sandDarkGrain.copy(alpha = 0.88f * alphaScale)
+                    for (i in 0 until FlaplyNative.SAND_GRAIN_COUNT) {
+                        val o = grainStart + i * 4
+                        val gSize = buf[o + 2]
+                        val c = when (buf[o + 3].toInt()) {
+                            2 -> gLight
+                            1 -> gMid
+                            else -> gDark
+                        }
+                        drawRect(
+                            color = c,
+                            topLeft = Offset(buf[o] - gSize * 0.5f, buf[o + 1] - gSize * 0.5f),
+                            size = Size(gSize, gSize)
                         )
                     }
                 }
-            }
 
-            // 4) Crisp specular meniscus line
-            drawPath(
-                path = crestPath,
-                color = Color.White.copy(alpha = (if (isRunning) 0.72f else 0.34f) * alphaScale),
-                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
-            )
-
-            // 5) Tiny inlet nozzle lip at top center
-            val nozzleW = 28.dp.toPx()
-            val nozzleH = 3.5.dp.toPx()
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.28f * alphaScale),
-                topLeft = Offset((w - nozzleW) * 0.5f, 0f),
-                size = Size(nozzleW, nozzleH),
-                cornerRadius = CornerRadius(nozzleH, nozzleH)
-            )
-        } else if (style == TimerProgressStyle.SAND) {
-            // UI-matched granular sand palette derived directly from the active theme accent.
-            val sandTop = lerp(accentColor, Color(0xFFFFFDF7), 0.36f)
-            val sandMid = lerp(accentColor, Color(0xFF1A1916), 0.14f)
-            val sandBot = lerp(accentColor, Color(0xFF0A0A0C), 0.56f)
-            val sandDarkGrain = lerp(accentColor, Color.Black, 0.64f)
-            val sandLightGrain = lerp(accentColor, Color.White, 0.58f)
-
-            val baseFillH = max(6.dp.toPx(), fill * (h - 14.dp.toPx()))
-            val baseY = h - baseFillH
-            val coneStrength = sin(min(1f, fill * 1.4f) * PI.toFloat() * 0.85f) * 32.dp.toPx()
-            val tiltShiftX = sin(sandPool.smoothTilt * PI.toFloat() / 180f) * (w * 0.25f)
-            val tanS = tan(sandPool.slopeRad.coerceIn(-0.58f, 0.58f))
-
-            fun sandY(x: Float): Float {
-                val dxCenter = x - w * 0.5f
-                val dxApex = x - (w * 0.5f + tiltShiftX * 0.68f)
-                val cone = -coneStrength * max(0f, 1f - abs(dxApex) / (w * 0.60f))
-                // Subtle multi-frequency granular roughness so the dune edge never looks silky.
-                val rough = (sin(x * 0.19f) * 1.35f + cos(x * 0.43f) * 0.85f + sin(x * 0.91f) * 0.55f).dp.toPx()
-                return (baseY + dxCenter * tanS + cone + coneStrength * 0.38f + rough).coerceAtMost(h - 1f)
-            }
-
-            // 1) Scattered falling grain stream (no solid smooth line)
-            if (isRunning && fill < 0.995f) {
-                val landX = w * 0.5f + tiltShiftX * 0.64f
-                val landY = sandY(landX).coerceIn(6f, h - 2f)
-
-                for (i in sandPool.gy.indices) {
-                    val u = sandPool.gy[i]
-                    val spread = (0.35f + u * u * 1.35f)
-                    val gx = w * 0.5f + (landX - w * 0.5f) * u + sandPool.gxOff[i].dp.toPx() * spread
-                    val gy = u * landY
-                    val grainColor = when {
-                        sandPool.gShade[i] > 0.66f -> sandLightGrain
-                        sandPool.gShade[i] > 0.28f -> sandMid
-                        else -> sandDarkGrain
-                    }
-                    val gSize = sandPool.gr[i].dp.toPx() * 0.68f
-                    drawRect(
-                        color = grainColor.copy(alpha = 0.88f * alphaScale),
-                        topLeft = Offset(gx - gSize * 0.5f, gy - gSize * 0.5f),
-                        size = Size(gSize, gSize)
-                    )
+                // 2) Back & front rough dune paths from Rust cache
+                backWavePath.reset()
+                wavePath.reset()
+                backWavePath.moveTo(0f, h)
+                wavePath.moveTo(0f, h)
+                for (i in 0 until sampleCount) {
+                    val o = FlaplyNative.SAND_HEADER_LEN + i * 3
+                    val px = buf[o]
+                    wavePath.lineTo(px, buf[o + 1])
+                    backWavePath.lineTo(px, buf[o + 2])
                 }
-            }
+                backWavePath.lineTo(w, h)
+                backWavePath.close()
+                wavePath.lineTo(w, h)
+                wavePath.close()
 
-            val stepPx = max(5f, w / 68f)
-
-            // 2) Darker recessed back dune ridge for granular depth
-            backWavePath.reset()
-            backWavePath.moveTo(0f, h)
-            var bx = 0f
-            while (bx <= w + stepPx) {
-                val px = min(bx, w)
-                val py = min(h, sandY(px) - 4.5.dp.toPx() + sin(px * 0.11f) * 1.8.dp.toPx())
-                backWavePath.lineTo(px, py)
-                bx += stepPx
-            }
-            backWavePath.lineTo(w, h)
-            backWavePath.close()
-            drawPath(
-                path = backWavePath,
-                color = sandBot.copy(alpha = (if (isRunning) 0.44f else 0.30f) * alphaScale)
-            )
-
-            // 3) Main textured sand dune body
-            wavePath.reset()
-            wavePath.moveTo(0f, h)
-            var x = 0f
-            while (x <= w + stepPx) {
-                val px = min(x, w)
-                wavePath.lineTo(px, sandY(px))
-                x += stepPx
-            }
-            wavePath.lineTo(w, h)
-            wavePath.close()
-
-            drawPath(
-                path = wavePath,
-                brush = Brush.verticalGradient(
-                    0.0f to sandTop.copy(alpha = (if (isRunning) 0.72f else 0.50f) * alphaScale),
-                    0.24f to sandMid.copy(alpha = (if (isRunning) 0.84f else 0.58f) * alphaScale),
-                    1.0f to sandBot.copy(alpha = (if (isRunning) 0.92f else 0.66f) * alphaScale),
-                    startY = max(0f, baseY - coneStrength),
-                    endY = h
+                drawPath(
+                    path = backWavePath,
+                    color = sandBot.copy(alpha = (if (isRunning) 0.44f else 0.30f) * alphaScale)
                 )
-            )
+                drawPath(
+                    path = wavePath,
+                    brush = Brush.verticalGradient(
+                        0.0f to sandTop.copy(alpha = (if (isRunning) 0.72f else 0.50f) * alphaScale),
+                        0.24f to sandMid.copy(alpha = (if (isRunning) 0.84f else 0.58f) * alphaScale),
+                        1.0f to sandBot.copy(alpha = (if (isRunning) 0.92f else 0.66f) * alphaScale),
+                        startY = max(0f, baseY - coneStrength),
+                        endY = h
+                    )
+                )
 
-            // 4) Dense discrete square/grit mineral grains clipped inside mound (tactile real sand!)
-            clipPath(wavePath) {
-                for (i in sandPool.su.indices) {
-                    val sx = sandPool.su[i] * w
-                    val surfaceAtX = max(0f, sandY(sx))
-                    val depthRange = max(8f, h - surfaceAtX)
-                    val sy = surfaceAtX + sandPool.sv[i] * depthRange
-                    if (sy < h - 1f) {
-                        val grainColor = when {
-                            sandPool.sShade[i] > 0.72f -> sandLightGrain
-                            sandPool.sShade[i] > 0.36f -> sandMid
+                // 3) 260 discrete mineral specks — strictly bounded in Rust, ZERO Skia clipPath needed!
+                for (i in 0 until FlaplyNative.SAND_SPECK_COUNT) {
+                    val o = speckStart + i * 5
+                    val gPx = buf[o + 2]
+                    if (gPx > 0f) {
+                        val baseC = when (buf[o + 4].toInt()) {
+                            2 -> sandLightGrain
+                            1 -> sandMid
                             else -> sandDarkGrain
                         }
-                        val gPx = sandPool.sr[i].dp.toPx() * 0.82f
                         drawRect(
-                            color = grainColor.copy(alpha = sandPool.sa[i] * alphaScale),
-                            topLeft = Offset(sx - gPx * 0.5f, sy - gPx * 0.5f),
+                            color = baseC.copy(alpha = buf[o + 3] * alphaScale),
+                            topLeft = Offset(buf[o] - gPx * 0.5f, buf[o + 1] - gPx * 0.5f),
                             size = Size(gPx, gPx)
                         )
                     }
                 }
-            }
 
-            // 5) Loose crest & avalanche grains rolling down the tilted slope
-            val apexX = w * 0.5f + tiltShiftX * 0.65f
-            val slideDir = if (sandPool.smoothTilt >= 0f) -1f else 1f
-            for (i in sandPool.avU.indices) {
-                val u = sandPool.avU[i]
-                val side = if (abs(sandPool.smoothTilt) > 6f) slideDir else if (i % 2 == 0) 1f else -1f
-                val gx = (apexX + side * u * (w * 0.52f)).coerceIn(2f, w - 2f)
-                val bounce = (sin(u * 22f + sandPool.timeSec * 8f) * 1.4f).coerceAtLeast(0f).dp.toPx()
-                val gy = (sandY(gx) - 1.dp.toPx() - bounce).coerceIn(2f, h - 2f)
-                val gPx = sandPool.avSize[i].dp.toPx() * 0.85f
-                drawRect(
-                    color = (if (i % 3 == 0) sandLightGrain else sandTop).copy(alpha = (1f - u * 0.45f) * 0.82f * alphaScale),
-                    topLeft = Offset(gx - gPx * 0.5f, gy - gPx * 0.5f),
-                    size = Size(gPx, gPx)
+                // 4) Downhill avalanche grains
+                for (i in 0 until FlaplyNative.SAND_AVALANCHE_COUNT) {
+                    val o = avStart + i * 4
+                    val gPx = buf[o + 2]
+                    val baseC = if (i % 3 == 0) sandLightGrain else sandTop
+                    drawRect(
+                        color = baseC.copy(alpha = buf[o + 3] * alphaScale),
+                        topLeft = Offset(buf[o] - gPx * 0.5f, buf[o + 1] - gPx * 0.5f),
+                        size = Size(gPx, gPx)
+                    )
+                }
+
+                // 5) Tiny inlet nozzle lip at top center
+                val nozzleW = 28.dp.toPx()
+                val nozzleH = 3.5.dp.toPx()
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.28f * alphaScale),
+                    topLeft = Offset((w - nozzleW) * 0.5f, 0f),
+                    size = Size(nozzleW, nozzleH),
+                    cornerRadius = CornerRadius(nozzleH, nozzleH)
                 )
+            } else if (sandPool != null) {
+                val baseFillH = max(6.dp.toPx(), fill * (h - 14.dp.toPx()))
+                val baseY = h - baseFillH
+                wavePath.reset()
+                wavePath.moveTo(0f, h)
+                wavePath.lineTo(0f, baseY)
+                wavePath.lineTo(w, baseY)
+                wavePath.lineTo(w, h)
+                wavePath.close()
+                drawPath(path = wavePath, color = sandMid.copy(alpha = 0.78f * alphaScale))
             }
-
-            // 6) Tiny inlet nozzle lip at top center
-            val nozzleW = 28.dp.toPx()
-            val nozzleH = 3.5.dp.toPx()
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.28f * alphaScale),
-                topLeft = Offset((w - nozzleW) * 0.5f, 0f),
-                size = Size(nozzleW, nozzleH),
-                cornerRadius = CornerRadius(nozzleH, nozzleH)
-            )
         }
     }
 }
 
 /**
  * Winning C · Energy Shimmer border strip around the rounded seconds card.
- * Glides a calm bright highlight along the lit segment while [isRunning] is true;
- * flattens and dims cleanly when paused. Uses [accentColor] directly (no Final 60s amber shift).
+ * Caches the rounded-rect Path & PathMeasure by (w, h, r) so frames only slice segments.
  */
 @Composable
 fun ShimmerBorderProgressRing(
@@ -647,10 +680,7 @@ fun ShimmerBorderProgressRing(
     accentColor: Color,
     modifier: Modifier = Modifier
 ) {
-    val fullRingPath = remember { Path() }
-    val progressRingPath = remember { Path() }
-    val shimmerPath = remember { Path() }
-    val pathMeasure = remember { PathMeasure() }
+    val cache = remember { RingPathCache() }
     val shimmerPhase = remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(isRunning) {
@@ -685,31 +715,36 @@ fun ShimmerBorderProgressRing(
         val ringVal = ringProgressState.value.coerceIn(0f, 1f)
         if (ringVal <= 0.002f) return@Canvas
 
-        val left = inset
-        val top = inset
-        val right = w - inset
-        val bottom = h - inset
-        val cx = w / 2f
+        // Rebuild full perimeter path + PathMeasure ONLY when size or corner radius changes.
+        if (cache.w != w || cache.h != h || cache.r != r) {
+            cache.w = w
+            cache.h = h
+            cache.r = r
+            val left = inset
+            val top = inset
+            val right = w - inset
+            val bottom = h - inset
+            val cx = w / 2f
+            cache.fullPath.reset()
+            cache.fullPath.moveTo(cx, top)
+            cache.fullPath.lineTo(right - r, top)
+            cache.fullPath.arcTo(Rect(right - 2f * r, top, right, top + 2f * r), -90f, 90f, false)
+            cache.fullPath.lineTo(right, bottom - r)
+            cache.fullPath.arcTo(Rect(right - 2f * r, bottom - 2f * r, right, bottom), 0f, 90f, false)
+            cache.fullPath.lineTo(left + r, bottom)
+            cache.fullPath.arcTo(Rect(left, bottom - 2f * r, left + 2f * r, bottom), 90f, 90f, false)
+            cache.fullPath.lineTo(left, top + r)
+            cache.fullPath.arcTo(Rect(left, top, left + 2f * r, top + 2f * r), 180f, 90f, false)
+            cache.fullPath.lineTo(cx, top)
+            cache.measure.setPath(cache.fullPath, false)
+        }
 
-        fullRingPath.reset()
-        fullRingPath.moveTo(cx, top)
-        fullRingPath.lineTo(right - r, top)
-        fullRingPath.arcTo(Rect(right - 2f * r, top, right, top + 2f * r), -90f, 90f, false)
-        fullRingPath.lineTo(right, bottom - r)
-        fullRingPath.arcTo(Rect(right - 2f * r, bottom - 2f * r, right, bottom), 0f, 90f, false)
-        fullRingPath.lineTo(left + r, bottom)
-        fullRingPath.arcTo(Rect(left, bottom - 2f * r, left + 2f * r, bottom), 90f, 90f, false)
-        fullRingPath.lineTo(left, top + r)
-        fullRingPath.arcTo(Rect(left, top, left + 2f * r, top + 2f * r), 180f, 90f, false)
-        fullRingPath.lineTo(cx, top)
-
-        pathMeasure.setPath(fullRingPath, false)
-        val segEnd = pathMeasure.length * ringVal
-        progressRingPath.reset()
-        pathMeasure.getSegment(0f, segEnd, progressRingPath, true)
+        val segEnd = cache.measure.length * ringVal
+        cache.progressPath.reset()
+        cache.measure.getSegment(0f, segEnd, cache.progressPath, true)
 
         drawPath(
-            path = progressRingPath,
+            path = cache.progressPath,
             color = if (isRunning) accentColor else accentColor.copy(alpha = 0.45f),
             style = Stroke(width = strokePx, cap = StrokeCap.Round)
         )
@@ -723,17 +758,15 @@ fun ShimmerBorderProgressRing(
                 val visStart = max(0f, startPos)
                 val visEnd = min(segEnd, startPos + shimLen)
                 if (visEnd - visStart > 2f) {
-                    shimmerPath.reset()
-                    pathMeasure.getSegment(visStart, visEnd, shimmerPath, true)
-                    // Soft halo under gliding highlight
+                    cache.shimmerPath.reset()
+                    cache.measure.getSegment(visStart, visEnd, cache.shimmerPath, true)
                     drawPath(
-                        path = shimmerPath,
+                        path = cache.shimmerPath,
                         color = accentColor.copy(alpha = 0.28f * env),
                         style = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round)
                     )
-                    // Crisp luminous energy highlight
                     drawPath(
-                        path = shimmerPath,
+                        path = cache.shimmerPath,
                         color = Color.White.copy(alpha = 0.78f * env),
                         style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
                     )

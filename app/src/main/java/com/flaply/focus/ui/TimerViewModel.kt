@@ -32,6 +32,10 @@ import com.flaply.focus.model.TimerFormatter
 import com.flaply.focus.model.TimerPreset
 import com.flaply.focus.model.TimerRunState
 import com.flaply.focus.model.WallpaperPreset
+import com.flaply.focus.model.CalendarReminder
+import com.flaply.focus.model.WorldCity
+import com.flaply.focus.widget.FlaplyWidgetUpdater
+import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -47,6 +51,14 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+private val timerEndFmt24 = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue() = SimpleDateFormat("HH:mm", Locale.getDefault())
+}
+private val timerEndFmt12 = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue() = SimpleDateFormat("hh:mm a", Locale.getDefault())
+}
+
+@Immutable
 data class PomodoroSessionState(
     val presets: List<PomodoroPreset> = DefaultPresets.pomodoroPresets,
     val selectedPreset: PomodoroPreset = DefaultPresets.pomodoroPresets.first(),
@@ -62,6 +74,7 @@ data class PomodoroSessionState(
         else ((totalSeconds - remainingSeconds).toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f)
 }
 
+@Immutable
 data class TimerSessionState(
     val presets: List<TimerPreset> = DefaultPresets.timerPresets,
     val selectedPreset: TimerPreset = DefaultPresets.timerPresets[4], // 15m
@@ -75,12 +88,14 @@ data class TimerSessionState(
         else ((totalSeconds - remainingSeconds).toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f)
 }
 
+@Immutable
 data class StopwatchSessionState(
     val running: Boolean = false,
     val elapsedMillis: Long = 0L,
     val laps: List<StopwatchLap> = emptyList()
 )
 
+@Immutable
 data class TimerUiState(
     val currentPage: AppPage = AppPage.CLOCK,
     val clockEpochMs: Long = System.currentTimeMillis(),
@@ -92,6 +107,7 @@ data class TimerUiState(
     val focusTag: String = "Deep Work",
     val todayFocus: DailyFocusDay = DailyFocusDay("", "", 0, 0),
     val last7DaysFocus: List<DailyFocusDay> = emptyList(),
+    val focusHistory: Map<String, DailyFocusDay> = emptyMap(),
     val streakDays: Int = 0,
     val appearance: AppearanceSettings = AppearanceSettings(),
     val customThemes: List<CustomThemeEntry> = emptyList(),
@@ -99,7 +115,14 @@ data class TimerUiState(
     val ringingSource: AlertSource? = null,
     val ringingAlarm: AlarmEntry? = null,
     val controlsVisible: Boolean = true,
-    val showLaunchSplash: Boolean = true
+    val showLaunchSplash: Boolean = true,
+    val lastCalendarTearDayKey: String = "",
+    val worldClockCityId: String = "",
+    val worldClockLocalCityId: String = "",
+    val customWorldCities: List<WorldCity> = emptyList(),
+    val appOpenDays: Set<String> = emptySet(),
+    val appOpenStreakDays: Int = 0,
+    val calendarReminders: List<CalendarReminder> = emptyList()
 ) {
     fun clockFlipDisplay(): FlipClockDisplay =
         TimerFormatter.formatClockDisplay(
@@ -140,8 +163,8 @@ data class TimerUiState(
         val (left, right, extraSec) = TimerFormatter.splitCountdown(timer.remainingSeconds)
         val endTimeText = if (timer.runState == TimerRunState.RUNNING) {
             val endMillis = clockEpochMs + timer.remainingSeconds * 1000L
-            val pattern = if (appearance.use24HourClock) "HH:mm" else "hh:mm a"
-            "Done at ${SimpleDateFormat(pattern, Locale.getDefault()).format(Date(endMillis))}"
+            val fmt = if (appearance.use24HourClock) timerEndFmt24.get() else timerEndFmt12.get()
+            "Done at ${fmt?.format(Date(endMillis)) ?: ""}"
         } else {
             TimerFormatter.formatDurationReadable(timer.totalSeconds.toInt())
         }
@@ -399,6 +422,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         val timerPresets = repo.getAllTimerPresets()
         val lastTimerId = repo.loadLastTimerPresetId()
         val defaultTimer = PresetCatalogLogic.resolveInitialTimerPreset(timerPresets, lastTimerId)
+        val openDays = repo.recordDailyAppOpen()
         return TimerUiState(
             currentPage = AppPage.CLOCK,
             pomodoro = PomodoroSessionState(
@@ -420,9 +444,17 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             focusTag = repo.loadFocusTag(),
             todayFocus = repo.loadTodayStats(),
             last7DaysFocus = repo.loadLast7DaysStats(),
+            focusHistory = repo.loadAllFocusHistory(),
             streakDays = repo.calculateStreakDays(),
             appearance = appearance,
-            customThemes = repo.loadCustomThemes()
+            customThemes = repo.loadCustomThemes(),
+            lastCalendarTearDayKey = repo.loadLastCalendarTearDay(),
+            worldClockCityId = repo.loadWorldClockCityId(),
+            worldClockLocalCityId = repo.loadWorldClockLocalCityId(),
+            customWorldCities = repo.loadCustomWorldCities(),
+            appOpenDays = openDays,
+            appOpenStreakDays = repo.calculateAppOpenStreakDays(openDays),
+            calendarReminders = repo.loadCalendarReminders()
         )
     }
 
@@ -453,7 +485,9 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         if (visible) {
             TimerOverlayService.hideOverlayOnly(getApplication())
-        } else if (state.ringingSource != null) {
+        } else {
+            FlaplyWidgetUpdater.refreshAllWidgets(getApplication())
+            if (state.ringingSource != null) {
             val title = when (state.ringingSource) {
                 AlertSource.ALARM -> state.ringingAlarm?.label ?: "Alarm!"
                 AlertSource.POMODORO -> "Session Complete!"
@@ -468,6 +502,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                 soundUri = state.ringingAlarm?.soundUri ?: state.appearance.alertSoundUri,
                 vibrate = state.ringingAlarm?.vibrate ?: true
             )
+            }
         }
     }
 
@@ -803,6 +838,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                     completedPomodoros = newCompleted,
                     todayFocus = repo.loadTodayStats(),
                     last7DaysFocus = repo.loadLast7DaysStats(),
+                    focusHistory = repo.loadAllFocusHistory(),
                     streakDays = repo.calculateStreakDays()
                 )
             }
@@ -817,6 +853,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                     completedPomodoros = newCompleted,
                     todayFocus = repo.loadTodayStats(),
                     last7DaysFocus = repo.loadLast7DaysStats(),
+                    focusHistory = repo.loadAllFocusHistory(),
                     streakDays = repo.calculateStreakDays(),
                     ringingSource = AlertSource.POMODORO
                 )
@@ -1144,6 +1181,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                 ),
                 todayFocus = repo.loadTodayStats(),
                 last7DaysFocus = repo.loadLast7DaysStats(),
+                focusHistory = repo.loadAllFocusHistory(),
                 streakDays = repo.calculateStreakDays(),
                 ringingSource = AlertSource.TIMER
             )
@@ -1546,6 +1584,96 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             state.copy(appearance = updated)
         }
         syncAmbientAudio()
+        FlaplyWidgetUpdater.refreshAllWidgets(getApplication())
+    }
+
+    fun markCalendarTornForDay(dayKey: String) {
+        if (_uiState.value.lastCalendarTearDayKey == dayKey) return
+        repo.saveLastCalendarTearDay(dayKey)
+        _uiState.update { it.copy(lastCalendarTearDayKey = dayKey) }
+    }
+
+    fun setWorldClockCity(cityId: String) {
+        if (_uiState.value.worldClockCityId == cityId) return
+        repo.saveWorldClockCityId(cityId)
+        _uiState.update { it.copy(worldClockCityId = cityId) }
+        FlaplyWidgetUpdater.refreshAllWidgets(getApplication())
+    }
+
+    fun setWorldClockLocalCity(cityId: String) {
+        if (_uiState.value.worldClockLocalCityId == cityId) return
+        repo.saveWorldClockLocalCityId(cityId)
+        _uiState.update { it.copy(worldClockLocalCityId = cityId) }
+        FlaplyWidgetUpdater.refreshAllWidgets(getApplication())
+    }
+
+    fun addCustomWorldCity(city: WorldCity, selectAsLocal: Boolean) {
+        val existing = _uiState.value.customWorldCities
+        val updated = (listOf(city) + existing.filterNot { it.id == city.id }).take(40)
+        repo.saveCustomWorldCities(updated)
+        if (selectAsLocal) {
+            repo.saveWorldClockLocalCityId(city.id)
+            _uiState.update { it.copy(customWorldCities = updated, worldClockLocalCityId = city.id) }
+        } else {
+            repo.saveWorldClockCityId(city.id)
+            _uiState.update { it.copy(customWorldCities = updated, worldClockCityId = city.id) }
+        }
+        FlaplyWidgetUpdater.refreshAllWidgets(getApplication())
+    }
+
+    fun removeCustomWorldCity(cityId: String) {
+        val updated = _uiState.value.customWorldCities.filterNot { it.id == cityId }
+        repo.saveCustomWorldCities(updated)
+        _uiState.update { state ->
+            val nextRemote = if (state.worldClockCityId == cityId) "" else state.worldClockCityId
+            val nextLocal = if (state.worldClockLocalCityId == cityId) "" else state.worldClockLocalCityId
+            if (nextRemote != state.worldClockCityId) repo.saveWorldClockCityId(nextRemote)
+            if (nextLocal != state.worldClockLocalCityId) repo.saveWorldClockLocalCityId(nextLocal)
+            state.copy(
+                customWorldCities = updated,
+                worldClockCityId = nextRemote,
+                worldClockLocalCityId = nextLocal
+            )
+        }
+        FlaplyWidgetUpdater.refreshAllWidgets(getApplication())
+    }
+
+    fun addCalendarReminder(title: String, dateKey: String, hour: Int, minute: Int) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty() || dateKey.isEmpty()) return
+        val reminder = CalendarReminder(
+            id = "r_${System.currentTimeMillis()}",
+            title = cleanTitle,
+            dateKey = dateKey,
+            hour = hour.coerceIn(0, 23),
+            minute = minute.coerceIn(0, 59),
+            enabled = true
+        )
+        val updated = (_uiState.value.calendarReminders + reminder).sortedWith(
+            compareBy({ it.dateKey }, { it.hour }, { it.minute })
+        )
+        repo.saveCalendarReminders(updated)
+        AlarmScheduler.scheduleCalendarReminder(getApplication(), reminder)
+        _uiState.update { it.copy(calendarReminders = updated) }
+    }
+
+    fun toggleCalendarReminder(reminderId: String) {
+        var toggled: CalendarReminder? = null
+        val updated = _uiState.value.calendarReminders.map { r ->
+            if (r.id == reminderId) {
+                r.copy(enabled = !r.enabled).also { toggled = it }
+            } else r
+        }
+        repo.saveCalendarReminders(updated)
+        toggled?.let { AlarmScheduler.scheduleCalendarReminder(getApplication(), it) }
+        _uiState.update { it.copy(calendarReminders = updated) }
+    }
+
+    fun deleteCalendarReminder(reminderId: String) {
+        val updated = _uiState.value.calendarReminders.filterNot { it.id == reminderId }
+        repo.saveCalendarReminders(updated)
+        AlarmScheduler.cancelCalendarReminder(getApplication(), reminderId)
+        _uiState.update { it.copy(calendarReminders = updated) }
     }
 
     private fun syncAmbientAudio() {
@@ -1558,7 +1686,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         val anyRunning = state.pomodoro.runState == TimerRunState.RUNNING ||
             state.timer.runState == TimerRunState.RUNNING
         val shouldPlay = when (state.currentPage) {
-            AppPage.CLOCK, AppPage.SETTINGS, AppPage.ALARM, AppPage.STOPWATCH -> true
+            AppPage.CLOCK, AppPage.SETTINGS, AppPage.ALARM, AppPage.STOPWATCH, AppPage.CALENDAR, AppPage.WORLD_CLOCK -> true
             AppPage.POMODORO -> state.pomodoro.runState != TimerRunState.PAUSED || anyRunning
             AppPage.TIMER -> state.timer.runState != TimerRunState.PAUSED || anyRunning
         }

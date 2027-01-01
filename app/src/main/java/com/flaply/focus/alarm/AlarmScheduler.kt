@@ -103,6 +103,61 @@ object AlarmScheduler {
         scheduleExactClock(context, am, triggerAt, pending)
     }
 
+    fun scheduleCalendarReminder(context: Context, reminder: com.flaply.focus.model.CalendarReminder) {
+        if (!reminder.enabled) {
+            cancelCalendarReminder(context, reminder.id)
+            return
+        }
+        val parts = reminder.dateKey.split("-")
+        if (parts.size != 3) return
+        val year = parts[0].toIntOrNull() ?: return
+        val month0 = (parts[1].toIntOrNull() ?: return) - 1
+        val day = parts[2].toIntOrNull() ?: return
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, month0)
+            set(Calendar.DAY_OF_MONTH, day)
+            set(Calendar.HOUR_OF_DAY, reminder.hour.coerceIn(0, 23))
+            set(Calendar.MINUTE, reminder.minute.coerceIn(0, 59))
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val triggerAt = cal.timeInMillis
+        if (triggerAt <= System.currentTimeMillis()) return
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val pending = buildAlarmPendingIntent(
+            context = context,
+            requestCode = ("cal_rem_${reminder.id}").hashCode(),
+            alarmId = "cal_rem_${reminder.id}",
+            label = reminder.title,
+            soundUri = null,
+            vibrate = true,
+            isOneTime = true,
+            isSnooze = false,
+            hour = reminder.hour,
+            minute = reminder.minute,
+            alertSource = "ALARM"
+        )
+        scheduleExactClock(context, am, triggerAt, pending)
+    }
+
+    fun cancelCalendarReminder(context: Context, reminderId: String) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val intent = Intent(context, AlarmReceiver::class.java)
+        val flags = PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        PendingIntent.getBroadcast(context, ("cal_rem_$reminderId").hashCode(), intent, flags)?.let {
+            am.cancel(it)
+            it.cancel()
+        }
+    }
+
+    fun syncAllReminders(context: Context, reminders: List<com.flaply.focus.model.CalendarReminder>) {
+        reminders.forEach { reminder ->
+            if (reminder.enabled) scheduleCalendarReminder(context, reminder)
+            else cancelCalendarReminder(context, reminder.id)
+        }
+    }
+
     fun scheduleSnooze(
         context: Context,
         alarmId: String,

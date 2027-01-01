@@ -1,10 +1,14 @@
 use crate::audio::AudioSynth;
+use crate::calendar::{
+    build_month_grid, compute_day_left, compute_solar_times_minutes, sample_falling_pages,
+};
 use crate::formatter::{split_countdown, split_stopwatch, SplitDigits};
 use crate::model::{AmbientSoundType, DayMask};
 use crate::palette::extract_palette_rgba;
+use crate::particle::{LiquidPhysics, SandPhysics};
 use crate::scheduler::{calculate_streak_days, compute_next_trigger_millis};
 
-use jni::objects::{JByteArray, JClass, JIntArray, JLongArray, JShortArray, ReleaseMode};
+use jni::objects::{JByteArray, JClass, JFloatArray, JIntArray, JLongArray, JShortArray, ReleaseMode};
 use jni::sys::{jboolean, jfloat, jint, jlong, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 
@@ -186,5 +190,223 @@ pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeCalcu
         let len = elements.len();
         let slice = core::slice::from_raw_parts(elements.as_ptr(), len);
         calculate_streak_days(slice, today_day_index) as jint
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeLiquidCreate(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jlong {
+    Box::into_raw(Box::new(LiquidPhysics::new())) as jlong
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeLiquidDestroy(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) {
+    if handle != 0 {
+        unsafe {
+            drop(Box::from_raw(handle as *mut LiquidPhysics));
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeLiquidStepAndSample(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    dt: jfloat,
+    target_tilt_deg: jfloat,
+    is_running: jboolean,
+    width: jfloat,
+    height: jfloat,
+    density: jfloat,
+    fill: jfloat,
+    out_buf: JFloatArray,
+) -> jboolean {
+    if handle == 0 {
+        return JNI_FALSE;
+    }
+    unsafe {
+        let Ok(mut elements) = env.get_array_elements(&out_buf, ReleaseMode::CopyBack) else {
+            return JNI_FALSE;
+        };
+        let len = elements.len();
+        let buf = core::slice::from_raw_parts_mut(elements.as_mut_ptr(), len);
+        let phys = &mut *(handle as *mut LiquidPhysics);
+        if phys.step_and_sample(
+            dt,
+            target_tilt_deg,
+            is_running == JNI_TRUE,
+            width,
+            height,
+            density,
+            fill,
+            buf,
+        ) {
+            JNI_TRUE
+        } else {
+            JNI_FALSE
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeSandCreate(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jlong {
+    Box::into_raw(Box::new(SandPhysics::new())) as jlong
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeSandDestroy(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) {
+    if handle != 0 {
+        unsafe {
+            drop(Box::from_raw(handle as *mut SandPhysics));
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeSandStepAndSample(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    dt: jfloat,
+    target_tilt_deg: jfloat,
+    is_running: jboolean,
+    width: jfloat,
+    height: jfloat,
+    density: jfloat,
+    fill: jfloat,
+    out_buf: JFloatArray,
+) -> jboolean {
+    if handle == 0 {
+        return JNI_FALSE;
+    }
+    unsafe {
+        let Ok(mut elements) = env.get_array_elements(&out_buf, ReleaseMode::CopyBack) else {
+            return JNI_FALSE;
+        };
+        let len = elements.len();
+        let buf = core::slice::from_raw_parts_mut(elements.as_mut_ptr(), len);
+        let phys = &mut *(handle as *mut SandPhysics);
+        if phys.step_and_sample(
+            dt,
+            target_tilt_deg,
+            is_running == JNI_TRUE,
+            width,
+            height,
+            density,
+            fill,
+            buf,
+        ) {
+            JNI_TRUE
+        } else {
+            JNI_FALSE
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeComputeDayLeft(
+    env: JNIEnv,
+    _class: JClass,
+    now_sec: jlong,
+    start_sec: jlong,
+    end_sec: jlong,
+    out_longs: JLongArray,
+) -> jboolean {
+    let Ok(len) = env.get_array_length(&out_longs) else {
+        return JNI_FALSE;
+    };
+    if len < 4 {
+        return JNI_FALSE;
+    }
+    let res = compute_day_left(now_sec, start_sec, end_sec);
+    let progress_per_mille = (res.progress * 1000.0).round() as jlong;
+    let packed: [jlong; 4] = [
+        res.status as jlong,
+        res.remaining_seconds,
+        res.total_seconds,
+        progress_per_mille,
+    ];
+    if env.set_long_array_region(&out_longs, 0, &packed).is_ok() {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeBuildMonthGrid(
+    mut env: JNIEnv,
+    _class: JClass,
+    year: jint,
+    month: jint,
+    week_starts_monday: jboolean,
+    out_cells: JIntArray,
+) -> jboolean {
+    unsafe {
+        let Ok(mut elements) = env.get_array_elements(&out_cells, ReleaseMode::CopyBack) else {
+            return JNI_FALSE;
+        };
+        let len = elements.len();
+        let buf = core::slice::from_raw_parts_mut(elements.as_mut_ptr(), len);
+        if build_month_grid(year, month, week_starts_monday == JNI_TRUE, buf) {
+            JNI_TRUE
+        } else {
+            JNI_FALSE
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeComputeSolarTimes(
+    _env: JNIEnv,
+    _class: JClass,
+    year: jint,
+    month: jint,
+    day: jint,
+    lat_deg: jfloat,
+    lon_deg: jfloat,
+    tz_offset_minutes: jint,
+) -> jlong {
+    let (sunrise, sunset, status) =
+        compute_solar_times_minutes(year, month, day, lat_deg, lon_deg, tz_offset_minutes);
+    ((sunrise as jlong) & 0xFFFF)
+        | (((sunset as jlong) & 0xFFFF) << 16)
+        | (((status as jlong) & 0xFF) << 32)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_flaply_focus_nativecore_FlaplyNative_nativeSampleFallingPages(
+    mut env: JNIEnv,
+    _class: JClass,
+    progress: jfloat,
+    width: jfloat,
+    height: jfloat,
+    out_buf: JFloatArray,
+) -> jboolean {
+    unsafe {
+        let Ok(mut elements) = env.get_array_elements(&out_buf, ReleaseMode::CopyBack) else {
+            return JNI_FALSE;
+        };
+        let len = elements.len();
+        let buf = core::slice::from_raw_parts_mut(elements.as_mut_ptr(), len);
+        if sample_falling_pages(progress, width, height, buf) {
+            JNI_TRUE
+        } else {
+            JNI_FALSE
+        }
     }
 }
