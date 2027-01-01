@@ -180,8 +180,25 @@ def main() -> None:
         for name, filename in pages:
             log(f"Navigating to {name}...")
             swipe_page(width, height, "right_to_left")
-            dismiss_overlays(out_dir, name, max_attempts=3)
-            time.sleep(1.5 if name in ("calendar", "world") else 1.1)
+            if name == "pomodoro":
+                # PomodoroIntroDialog animates in shortly after arriving; dismiss it
+                # completely so it neither photobombs Pomodoro nor eats the next swipe!
+                time.sleep(1.8)
+                for _ in range(4):
+                    xml = dump_ui_xml(out_dir, f"pomodoro-check-{_}")
+                    hit = find_node_center(xml, ("Start Focusing", "Nice, got it", "Skip"))
+                    if hit:
+                        label, x, y = hit
+                        log(f"  Dismissing '{label}' at ({x}, {y})")
+                        adb("shell", "input", "tap", str(x), str(y), check=False)
+                        time.sleep(1.2)
+                    elif "FOCUS CONTROLS" not in xml:
+                        break
+                    else:
+                        time.sleep(0.8)
+            else:
+                dismiss_overlays(out_dir, name, max_attempts=2)
+            time.sleep(1.4 if name in ("calendar", "world") else 1.0)
             capture(out_dir, filename)
 
         # Page 0: Settings (Studio) — relaunch cleanly on Clock (page 1) and swipe left-to-right once
