@@ -3,285 +3,252 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Flaply — Quiet Split-Flap Clock & Focus Timer for Android</title>
-  <meta name="description" content="Download Flaply for Android — a quiet, ad-free split-flap desk clock, Pomodoro focus timer, countdown timer, stopwatch, alarm, tear-away calendar, and world clock powered by Rust." />
-  <meta property="og:title" content="Flaply — Split-Flap Clock & Focus Timer for Android" />
-  <meta property="og:description" content="Tactile 3D split-flap clock, Pomodoro, alarms, tear-away calendar, dual world clock, and home-screen widgets. Free, open source, zero ads." />
-  <meta property="og:image" content="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-clock.png" />
+  <title>Flaply — Tactile Split-Flap Clock for Android</title>
+  <meta name="description" content="Flaply is a quiet, ad-free split-flap desk clock, Pomodoro focus timer, countdown timer, alarm, tear-away calendar, and dual world clock for Android — powered by Rust." />
+  <meta property="og:title" content="Flaply — Tactile Split-Flap Clock for Android" />
+  <meta property="og:description" content="Real illustrated wallpapers, 3D split-flap physics, Rust core, 8 screens, 3 home widgets. Zero ads." />
+  <meta property="og:image" content="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/demo-poster.png" />
   <meta property="og:type" content="website" />
   <link rel="icon" type="image/png" href="icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header class="site-header">
+  <div class="scroll-rail" aria-hidden="true">
+    <div class="scroll-fill" id="scroll-fill"></div>
+  </div>
+
+  <!-- Minimal Navbar — intentionally NO download button at top -->
+  <header class="site-header" id="site-header">
     <div class="wrap nav-inner">
       <a class="brand" href="#top" aria-label="Flaply Home">
-        <img src="icon.png" alt="Flaply app icon" width="32" height="32" />
+        <img src="icon.png" alt="Flaply icon" width="28" height="28" />
         <span>Flaply</span>
       </a>
       <nav class="nav-links" aria-label="Primary">
         <a href="#screens">Screens</a>
-        <a href="#features">Features</a>
-        <a href="#release">What's New</a>
-        <a href="#install">Install</a>
+        <a href="#craft">Craft</a>
+        <a href="#download">Release</a>
       </nav>
-      <div class="nav-right">
-        <a id="nav-download" class="ghost-btn sm primary" href="https://github.com/Craftkind/flaply-android/releases/download/v1.3.7/Flaply-v1.3.7-release.apk">
-          Download
-        </a>
-      </div>
     </div>
   </header>
 
   <main id="top">
-    <!-- Hero -->
-    <section class="hero" style="border-top:none;">
-      <div class="wrap hero-grid">
-        <div>
-          <div class="hero-eyebrow">Craftkind · Android · Rust Core</div>
-          <h1>A quiet split-flap desk clock.</h1>
-          <p class="hero-copy">
-            Tactile 3D split-flap timekeeping, Pomodoro focus timer, countdowns, stopwatch, persistent alarms, a tear-away calendar, and a dual world clock — built for your desk and nightstand with zero ads.
-          </p>
+    <!-- ACT I: Interactive Scroll-to-Focus Hero using REAL assets/demo.mp4 & screenshots -->
+    <section class="hero-track" id="hero-track" aria-label="Flaply interactive hero">
+      <div class="hero-sticky">
+        <div class="hero-glow" id="hero-glow" aria-hidden="true"></div>
 
-          <div class="hero-actions">
-            <a id="hero-download" class="ghost-btn primary" href="https://github.com/Craftkind/flaply-android/releases/download/v1.3.7/Flaply-v1.3.7-release.apk">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 3v12" />
-                <path d="m7 10 5 5 5-5" />
-                <path d="M5 21h14" />
-              </svg>
-              <span id="hero-download-label">Download APK</span>
-              <span id="hero-download-ver" class="btn-sub">v1.3.7 · 5.0 MB</span>
-            </a>
-
-            <a class="ghost-btn" href="https://github.com/Craftkind/flaply-android" target="_blank" rel="noopener noreferrer">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.11.78-.25.78-.55v-2.16c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13v3.16c0 .31.21.67.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z" />
-              </svg>
-              <span>GitHub</span>
-            </a>
+        <!-- Real Asset Phone Mockups (emerge & sharpen as you scroll!) -->
+        <div class="hero-devices" aria-hidden="true">
+          <div class="device-frame device-left" id="dev-left">
+            <div class="device-notch"></div>
+            <div class="device-screen">
+              <img src="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-pomodoro.png" alt="Flaply Pomodoro focus timer" />
+            </div>
           </div>
 
-          <div class="hero-meta">
-            <span>Android 7.0+</span>
-            <span>No account</span>
-            <span>No ads</span>
-            <button id="copy-sha" type="button" class="sha-chip" data-sha="709098ae77a478d0aec2b9f3b719d3880aec1ebf156086b674b47f5f47a0e578" title="Copy SHA-256 checksum">
-              <span>SHA-256: <span id="sha-short">709098ae…e578</span></span>
-            </button>
+          <div class="device-frame device-center" id="dev-center">
+            <div class="device-notch"></div>
+            <div class="device-screen">
+              <video
+                id="hero-video"
+                src="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/demo.mp4"
+                poster="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/demo-poster.png"
+                autoplay
+                muted
+                loop
+                playsinline
+                preload="auto"
+              ></video>
+            </div>
+          </div>
+
+          <div class="device-frame device-right" id="dev-right">
+            <div class="device-notch"></div>
+            <div class="device-screen">
+              <img src="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-clock.png" alt="Flaply split-flap clock" />
+            </div>
           </div>
         </div>
 
-        <!-- Live Animated Split-Flap Clock -->
-        <div class="clock-stage" aria-label="Interactive live split-flap clock preview">
-          <div class="desk-shell">
-            <div class="clock-row">
-              <div class="flap-unit" id="flap-hours">
-                <div class="flap-half top static-top"><span class="flap-glyph">--</span></div>
-                <div class="flap-half bottom static-bottom"><span class="flap-glyph">--</span></div>
-                <div class="flap-seam"></div>
-                <div class="flap-tag" id="meridiem-tag">PM</div>
-              </div>
-              <div class="flap-unit" id="flap-minutes">
-                <div class="flap-half top static-top"><span class="flap-glyph">--</span></div>
-                <div class="flap-half bottom static-bottom"><span class="flap-glyph">--</span></div>
-                <div class="flap-seam"></div>
-                <div class="flap-tag">MIN</div>
-              </div>
-              <div class="flap-unit seconds" id="flap-seconds">
-                <div class="flap-half top static-top"><span class="flap-glyph">--</span></div>
-                <div class="flap-half bottom static-bottom"><span class="flap-glyph">--</span></div>
-                <div class="flap-seam"></div>
-                <div class="flap-tag">SEC</div>
-              </div>
-            </div>
-            <div class="desk-footer">
-              <span id="live-date">—</span>
-              <span id="day-left">Day left —</span>
-            </div>
+        <!-- Monumental Opening Headline (clears smoothly as devices come into focus) -->
+        <div class="hero-copy-layer" id="hero-copy">
+          <div class="hero-eyebrow">Craftkind · Android · Rust Core</div>
+          <h1 class="hero-title">Time, made<br /><em>tactile.</em></h1>
+          <p class="hero-sub">A quiet split-flap desk clock, focus timer, and daily calendar crafted for phones you actually leave on your desk.</p>
+          <div class="scroll-cue">
+            <span class="scroll-cue-dot"></span>
+            <span>Scroll to focus</span>
           </div>
+        </div>
 
-          <div class="clock-controls">
-            <div class="swatches" role="group" aria-label="Accent color preview">
-              <button type="button" class="swatch active" data-accent="#4cc9ff" style="--swatch-color:#4cc9ff" aria-label="Sky Cyan"></button>
-              <button type="button" class="swatch" data-accent="#f59e0b" style="--swatch-color:#f59e0b" aria-label="Amber"></button>
-              <button type="button" class="swatch" data-accent="#34d399" style="--swatch-color:#34d399" aria-label="Emerald"></button>
-              <button type="button" class="swatch" data-accent="#fb7185" style="--swatch-color:#fb7185" aria-label="Coral"></button>
-              <button type="button" class="swatch" data-accent="#e8ebf2" style="--swatch-color:#e8ebf2" aria-label="Ivory"></button>
-            </div>
-            <button type="button" class="fmt-toggle" id="fmt-toggle">12H</button>
-          </div>
+        <div class="hero-focus-caption" id="hero-focus-caption">
+          Real capture · Split-flap physics · Zero ads
         </div>
       </div>
     </section>
 
-    <!-- Real App Screenshots -->
-    <section id="screens">
+    <!-- ACT II: Editorial Manifesto -->
+    <section class="manifesto">
+      <div class="wrap manifesto-grid">
+        <div class="kicker jump-reveal">Philosophy</div>
+        <div>
+          <h2 class="jump-reveal" style="--delay:80ms">Built for your desk, not your <em>dopamine.</em></h2>
+          <p class="jump-reveal" style="--delay:160ms">
+            Most clock apps feel like cluttered utility menus. Flaply layers hand-illustrated night landscapes, smoked glass, and physical 3D split-flap hinges over a lean native Rust engine — so every second feels calm, heavy, and instantaneous.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ACT III: All 6 Real Portrait Screenshots (Uncropped 9:20 Phone Mockups) -->
+    <section class="showcase" id="screens">
       <div class="wrap">
-        <div class="section-head">
-          <div>
-            <div class="section-kicker">Screens</div>
-            <h2>Built for calm focus.</h2>
+        <div class="section-top">
+          <div class="jump-reveal">
+            <div class="kicker" style="padding-top:0">Real App Screens</div>
+            <h2>Eight screens.<br />One quiet rhythm.</h2>
           </div>
-          <p class="section-sub">Tap any screen to inspect it up close. Eight screens inside one lightweight APK — jump between them using the right-edge thumb rail.</p>
+          <p class="jump-reveal" style="--delay:100ms">
+            Every frame below is captured straight from Flaply on Android. Tap any phone to view full resolution.
+          </p>
         </div>
 
-        <div class="shots-strip">
-          <figure class="shot-card" data-full="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-clock.png">
-            <div class="shot-frame">
-              <img src="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-clock.png" alt="Flaply Flip Clock screen" loading="lazy" />
+        <div class="phones-gallery">
+          <figure class="gallery-item jump-reveal" style="--delay:0ms" data-full="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-clock.png">
+            <div class="gallery-phone">
+              <div class="gallery-screen">
+                <img src="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-clock.png" alt="Flaply Flip Clock screen" loading="lazy" />
+              </div>
             </div>
             <figcaption><strong>Clock</strong><span>Split-flap · Day Left</span></figcaption>
           </figure>
-          <figure class="shot-card" data-full="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-pomodoro.png">
-            <div class="shot-frame">
-              <img src="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-pomodoro.png" alt="Flaply Pomodoro Focus screen" loading="lazy" />
+
+          <figure class="gallery-item jump-reveal" style="--delay:90ms" data-full="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-pomodoro.png">
+            <div class="gallery-phone">
+              <div class="gallery-screen">
+                <img src="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-pomodoro.png" alt="Flaply Pomodoro focus screen" loading="lazy" />
+              </div>
             </div>
             <figcaption><strong>Pomodoro</strong><span>Cycles · Focus tags</span></figcaption>
           </figure>
-          <figure class="shot-card" data-full="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-timer.png">
-            <div class="shot-frame">
-              <img src="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-timer.png" alt="Flaply Countdown Timer screen" loading="lazy" />
+
+          <figure class="gallery-item jump-reveal" style="--delay:180ms" data-full="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-timer.png">
+            <div class="gallery-phone">
+              <div class="gallery-screen">
+                <img src="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-timer.png" alt="Flaply Countdown Timer screen" loading="lazy" />
+              </div>
             </div>
-            <figcaption><strong>Timer</strong><span>Presets · Dog-ear stop</span></figcaption>
+            <figcaption><strong>Timer</strong><span>Presets · Peel to stop</span></figcaption>
           </figure>
-          <figure class="shot-card" data-full="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-stopwatch.png">
-            <div class="shot-frame">
-              <img src="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-stopwatch.png" alt="Flaply Stopwatch screen" loading="lazy" />
+
+          <figure class="gallery-item jump-reveal" style="--delay:0ms" data-full="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-stopwatch.png">
+            <div class="gallery-phone">
+              <div class="gallery-screen">
+                <img src="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-stopwatch.png" alt="Flaply Stopwatch screen" loading="lazy" />
+              </div>
             </div>
-            <figcaption><strong>Stopwatch</strong><span>Crisp lap splits</span></figcaption>
+            <figcaption><strong>Stopwatch</strong><span>Precision lap splits</span></figcaption>
           </figure>
-          <figure class="shot-card" data-full="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-alarms.png">
-            <div class="shot-frame">
-              <img src="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-alarms.png" alt="Flaply Alarms screen" loading="lazy" />
+
+          <figure class="gallery-item jump-reveal" style="--delay:90ms" data-full="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-alarms.png">
+            <div class="gallery-phone">
+              <div class="gallery-screen">
+                <img src="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-alarms.png" alt="Flaply Alarms screen" loading="lazy" />
+              </div>
             </div>
             <figcaption><strong>Alarms</strong><span>Lock-screen wake</span></figcaption>
           </figure>
-          <figure class="shot-card" data-full="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-settings.png">
-            <div class="shot-frame">
-              <img src="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-settings.png" alt="Flaply Settings screen" loading="lazy" />
+
+          <figure class="gallery-item jump-reveal" style="--delay:180ms" data-full="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-settings.png">
+            <div class="gallery-phone">
+              <div class="gallery-screen">
+                <img src="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/screenshot-settings.png" alt="Flaply Settings customization screen" loading="lazy" />
+              </div>
             </div>
-            <figcaption><strong>Customization</strong><span>Styles · Gyro physics</span></figcaption>
+            <figcaption><strong>Studio</strong><span>Styles · Gyro physics</span></figcaption>
           </figure>
         </div>
       </div>
     </section>
 
-    <!-- Highlights -->
-    <section id="features">
+    <!-- ACT IV: Hairline Craft Specifications -->
+    <section class="craft" id="craft">
       <div class="wrap">
-        <div class="section-head">
-          <div>
-            <div class="section-kicker">Architecture & Craft</div>
-            <h2>Heavy on feel. Light on RAM.</h2>
+        <div class="kicker jump-reveal" style="padding-top:0">Engineering & Detail</div>
+        <div class="specs-rows">
+          <div class="spec-row jump-reveal">
+            <span class="spec-idx">01</span>
+            <h3>Zero-FBO Split-Flap Physics</h3>
+            <p>True two-phase hinge perspective flips driven by angle-aware shading, paired with Rust-computed liquid waves and granular sand that tilt live with your phone's gyroscope.</p>
           </div>
-          <p class="section-sub">A native Rust core powers particle physics, solar math, and calendar grids while keeping Compose rendering silky across every tick.</p>
-        </div>
-
-        <div class="features-grid">
-          <div class="feature-cell">
-            <div class="feature-num">01</div>
-            <h3>True Split-Flap Motion</h3>
-            <p>Zero-FBO 3D perspective hinge flips, angle-driven shading, and 6 refined visual styles including smoked Liquid Glass.</p>
+          <div class="spec-row jump-reveal" style="--delay:70ms">
+            <span class="spec-idx">02</span>
+            <h3>Tear-Away Days & Dual World Time</h3>
+            <p>Daily desk calendar that tears off each morning — hold to scatter 18 Rust-driven sheets into a full month grid with streaks and reminders. Compare 64 cities offline or search worldwide.</p>
           </div>
-          <div class="feature-cell">
-            <div class="feature-num">02</div>
-            <h3>Rust Physics Progress</h3>
-            <p>Choose Border Shimmer, Liquid Fill, or accent-colored granular Sand Fill that tilts live with your phone's gyroscope.</p>
+          <div class="spec-row jump-reveal" style="--delay:140ms">
+            <span class="spec-idx">03</span>
+            <h3>Physical Stop & Instant Edge Rail</h3>
+            <p>Finished timers flutter gently until you peel back the rounded corner dog-ear across the tile to stop. Swipe or tap anywhere to peek the right-edge line and jump all 8 screens in one frame.</p>
           </div>
-          <div class="feature-cell">
-            <div class="feature-num">03</div>
-            <h3>Dog-Ear Peel Stop</h3>
-            <p>When a timer finishes, both cards flutter softly — drag or tap the folded corner diagonally across the tile to stop, or tap +5m.</p>
-          </div>
-          <div class="feature-cell">
-            <div class="feature-num">04</div>
-            <h3>Tear-Away Calendar & Streak</h3>
-            <p>Daily desk sheet that tears open each morning. Hold to trigger an 18-sheet Rust burst into the full month grid and reminders.</p>
-          </div>
-          <div class="feature-cell">
-            <div class="feature-num">05</div>
-            <h3>Dual World Desk Clock</h3>
-            <p>Compare Home & World time side-by-side with 64 offline cities, online search, ±12h scrubbing, and NOAA sunrise/sunset strips.</p>
-          </div>
-          <div class="feature-cell">
-            <div class="feature-num">06</div>
-            <h3>Edge Rail & Home Widgets</h3>
-            <p>An accent right-edge line peeks on tap or swipe to jump all 8 screens in 1 frame — plus 3 live native home-screen widgets.</p>
+          <div class="spec-row jump-reveal" style="--delay:210ms">
+            <span class="spec-idx">04</span>
+            <h3>Bottom-Glow Ghost UI & Widgets</h3>
+            <p>Every button, chip, toggle, and dialog shares Flaply's OLED obsidian bottom-glow aesthetic, complemented by 3 native home-screen widgets and the Rising Liquid in-app updater.</p>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Live Release Notes (auto-synced from GitHub Releases) -->
-    <section id="release">
-      <div class="wrap">
-        <div class="section-head">
-          <div>
-            <div class="section-kicker">Latest Release</div>
-            <h2>Always up to date.</h2>
-          </div>
-          <p class="section-sub">This page and the Download button pull straight from GitHub Releases — every new tag appears here automatically.</p>
+    <!-- Confident Editorial Marquee -->
+    <div class="marquee" aria-hidden="true">
+      <div class="marquee-track">
+        <span>Split-Flap <i>·</i> Rust Core <i>·</i> Zero Ads <i>·</i> Gyro Physics <i>·</i> Tear-Away Calendar <i>·</i> Dual World Clock <i>·</i> Home Widgets <i>·</i> Open Source <i>·</i></span>
+        <span>Split-Flap <i>·</i> Rust Core <i>·</i> Zero Ads <i>·</i> Gyro Physics <i>·</i> Tear-Away Calendar <i>·</i> Dual World Clock <i>·</i> Home Widgets <i>·</i> Open Source <i>·</i></span>
+      </div>
+    </div>
+
+    <!-- ACT V: Download Finale (strictly at the END as requested) -->
+    <section class="finale" id="download">
+      <div class="wrap finale-inner">
+        <img class="finale-icon jump-reveal" src="https://raw.githubusercontent.com/Craftkind/flaply-android/main/assets/icon-1024.png" alt="Flaply app icon" width="76" height="76" />
+        <h2 class="jump-reveal" style="--delay:60ms">Put time on<br />your <em>desk.</em></h2>
+        <p class="finale-copy jump-reveal" style="--delay:120ms">
+          Free, ad-free, no account required. Signed with Flaply's permanent keystore so every future update installs cleanly in-place.
+        </p>
+
+        <a id="download-btn" class="download-cta jump-reveal" style="--delay:180ms" href="https://github.com/Craftkind/flaply-android/releases/download/v1.3.7/Flaply-v1.3.7-release.apk">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v12" />
+            <path d="m7 10 5 5 5-5" />
+            <path d="M5 21h14" />
+          </svg>
+          <span>Download APK</span>
+          <span id="download-ver" class="cta-ver">v1.3.7 · 5.0 MB</span>
+        </a>
+
+        <div class="finale-meta jump-reveal" style="--delay:220ms">
+          <span>Android 7.0+</span>
+          <span>5.0 MB signed release</span>
+          <button id="copy-sha" type="button" class="sha-chip" data-sha="709098ae77a478d0aec2b9f3b719d3880aec1ebf156086b674b47f5f47a0e578" title="Copy SHA-256 checksum">
+            SHA-256: <span id="sha-short">709098ae…e578</span>
+          </button>
         </div>
 
-        <div class="release-panel">
-          <div class="release-top">
-            <div class="release-ver">
-              <span id="release-tag" class="release-tag">v1.3.7</span>
-              <span id="release-date" class="release-date">Latest signed release</span>
-            </div>
-            <a id="release-download" class="ghost-btn sm primary" href="https://github.com/Craftkind/flaply-android/releases/download/v1.3.7/Flaply-v1.3.7-release.apk">
-              Download <span id="release-asset-size" class="btn-sub">5.0 MB</span>
-            </a>
+        <div class="release-notes jump-reveal" style="--delay:260ms">
+          <div class="release-head">
+            <strong id="release-tag">v1.3.7</strong>
+            <span id="release-date" style="color:var(--muted)">Latest GitHub Release</span>
           </div>
-
           <ul id="release-bullets" class="release-list">
-            <li><span><strong>Complete Bottom-Glow Ghost UI:</strong> Replaced every remaining default Material 3 button, chip, pill, dialog button, and switch across Settings, Alarms, Calendar, Customization, Sound Picker, and Focus sheets with Flaply's sleek OLED obsidian bottom-glow system.</span></li>
-            <li><span><strong>Swipeable Story Slides ("What's New"):</strong> Clean story progress bars appear once after updating and can be replayed anytime from Settings → About.</span></li>
-            <li><span><strong>Accent Edge Rail & 3-Way Auto-Rotate:</strong> Glowing right-edge indicator line peeks on swipe or tap, Portrait-locked Gesture Guide, and 3-way sensor auto-rotate (no upside-down portrait).</span></li>
+            <li><span><strong>Complete Bottom-Glow Ghost UI:</strong> Replaced every remaining default Material 3 button, chip, pill, dialog button, and switch with Flaply's sleek OLED bottom-glow system.</span></li>
+            <li><span><strong>Swipeable Story Slides ("What's New"):</strong> Story-style release highlights show once after updating and replay anytime from Settings → About.</span></li>
+            <li><span><strong>Accent Edge Rail & 3-Way Auto-Rotate:</strong> Glowing right-edge indicator line peeks on swipe or tap, Portrait-locked Gesture Guide, and 3-way sensor auto-rotate.</span></li>
           </ul>
-
-          <div class="release-foot">
-            <span id="release-filename" class="tnum">Flaply-v1.3.7-release.apk</span>
-            <a id="release-all-link" href="https://github.com/Craftkind/flaply-android/releases" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-weight:700;">
-              View all releases →
-            </a>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Install -->
-    <section id="install">
-      <div class="wrap">
-        <div class="section-head">
-          <div>
-            <div class="section-kicker">Install</div>
-            <h2>Ready in three quick steps.</h2>
-          </div>
-          <p class="section-sub">Signed with Flaply's permanent release keystore so future updates install cleanly in-place without losing your themes, alarms, or streaks.</p>
-        </div>
-
-        <div class="steps-row">
-          <div class="step-item">
-            <span>STEP 01</span>
-            <h3>Download the APK</h3>
-            <p>Tap the Download button above to grab the latest signed release build directly from GitHub.</p>
-          </div>
-          <div class="step-item">
-            <span>STEP 02</span>
-            <h3>Allow & install</h3>
-            <p>Open the APK on your Android phone (7.0+) and allow installs from your browser when prompted.</p>
-          </div>
-          <div class="step-item">
-            <span>STEP 03</span>
-            <h3>Stay updated in-app</h3>
-            <p>Flaply checks GitHub Releases every 24 hours and downloads updates via the Rising Liquid top capsule.</p>
-          </div>
         </div>
       </div>
     </section>
@@ -289,18 +256,18 @@
 
   <footer>
     <div class="wrap foot-inner">
-      <div><strong>Flaply</strong> · Crafted by <strong>Craftkind</strong> · Built by Yahya</div>
+      <div><strong>Flaply</strong> · Craftkind · Built by Yahya</div>
       <div class="foot-links">
-        <a href="https://github.com/Craftkind/flaply-android" target="_blank" rel="noopener noreferrer">Source</a>
-        <a href="https://github.com/Craftkind/flaply-android/releases" target="_blank" rel="noopener noreferrer">Releases</a>
-        <a href="https://github.com/Craftkind/flaply-android/issues" target="_blank" rel="noopener noreferrer">Report Issue</a>
+        <a href="https://github.com/Craftkind/flaply-android" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/Craftkind/flaply-android/releases" target="_blank" rel="noopener noreferrer">All Releases</a>
+        <a href="https://github.com/Craftkind/flaply-android/issues" target="_blank" rel="noopener noreferrer">Issues</a>
       </div>
     </div>
   </footer>
 
-  <!-- Lightbox Modal -->
-  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot preview">
-    <button id="lightbox-close" class="lightbox-close" type="button" aria-label="Close preview">×</button>
+  <!-- Lightbox -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Full screenshot preview">
+    <button id="lightbox-close" class="lightbox-close" type="button" aria-label="Close">×</button>
     <img id="lightbox-img" src="" alt="" />
   </div>
 

@@ -1,116 +1,133 @@
 (() => {
   const REPO_API = "https://api.github.com/repos/Craftkind/flaply-android/releases/latest";
-  let use24Hour = false;
+  const header = document.getElementById("site-header");
+  const scrollFill = document.getElementById("scroll-fill");
+  const heroTrack = document.getElementById("hero-track");
+  const heroCopy = document.getElementById("hero-copy");
+  const heroGlow = document.getElementById("hero-glow");
+  const devCenter = document.getElementById("dev-center");
+  const devLeft = document.getElementById("dev-left");
+  const devRight = document.getElementById("dev-right");
+  const focusCaption = document.getElementById("hero-focus-caption");
 
-  // ---------- Accent Theme Switcher ----------
-  const swatches = document.querySelectorAll(".swatch");
-  swatches.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const hex = btn.dataset.accent;
-      document.documentElement.style.setProperty("--accent", hex);
-      swatches.forEach((s) => s.classList.toggle("active", s === btn));
-    });
-  });
+  function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+  }
 
-  // ---------- 12H / 24H Toggle ----------
-  const fmtBtn = document.getElementById("fmt-toggle");
-  fmtBtn.addEventListener("click", () => {
-    use24Hour = !use24Hour;
-    fmtBtn.textContent = use24Hour ? "24H" : "12H";
-    updateClock(true);
-  });
+  // Soft springy easeOutBack for tactile focus lock
+  function easeOutBack(t) {
+    const c1 = 1.25;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  }
 
-  // ---------- Live 2-Phase Split-Flap Clock ----------
-  const units = {
-    hours: document.getElementById("flap-hours"),
-    minutes: document.getElementById("flap-minutes"),
-    seconds: document.getElementById("flap-seconds"),
-  };
-  const lastValues = { hours: null, minutes: null, seconds: null };
+  let ticking = false;
+  function updateScrollChoreography() {
+    const scrollY = window.scrollY || window.pageYOffset;
+    const docH = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    scrollFill.style.width = `${clamp((scrollY / docH) * 100, 0, 100)}%`;
 
-  function flipTo(el, key, nextVal, instant = false) {
-    const prevVal = lastValues[key];
-    if (prevVal === nextVal) return;
+    header.classList.toggle("scrolled", scrollY > 40);
 
-    const staticTop = el.querySelector(".static-top .flap-glyph");
-    const staticBottom = el.querySelector(".static-bottom .flap-glyph");
+    // Calculate progress inside the sticky hero track (0 -> 1)
+    const rect = heroTrack.getBoundingClientRect();
+    const scrollable = Math.max(1, heroTrack.offsetHeight - window.innerHeight);
+    const p = clamp(-rect.top / scrollable, 0, 1);
 
-    if (prevVal === null || instant) {
-      staticTop.textContent = nextVal;
-      staticBottom.textContent = nextVal;
-      lastValues[key] = nextVal;
-      return;
+    // Phase 1 (0 -> 0.45): Title gracefully lifts & clears out of focus
+    const copyFade = clamp(p / 0.42, 0, 1);
+    const copyY = -copyFade * 88;
+    const copyScale = 1 - copyFade * 0.08;
+    const copyBlur = copyFade * 10;
+    heroCopy.style.transform = `translate3d(0, ${copyY.toFixed(1)}px, 0) scale(${copyScale.toFixed(3)})`;
+    heroCopy.style.opacity = `${(1 - copyFade).toFixed(3)}`;
+    heroCopy.style.filter = `blur(${copyBlur.toFixed(1)}px)`;
+
+    // Phase 2 (0.04 -> 0.88): Real demo.mp4 center phone rises, un-blurs, snaps into sharp focus
+    const cT = clamp((p - 0.02) / 0.72, 0, 1);
+    const cEase = easeOutBack(cT);
+    const cScale = 0.70 + 0.30 * Math.min(cEase, 1.035);
+    const cY = (1 - cT) * 90;
+    const cRotX = (1 - cT) * 16;
+    const cBlur = (1 - clamp(cT * 1.35, 0, 1)) * 12;
+    const cOpacity = clamp(0.18 + cT * 0.92, 0, 1);
+
+    devCenter.style.transform = `translate3d(0, ${cY.toFixed(1)}px, 0) rotateX(${cRotX.toFixed(2)}deg) scale(${cScale.toFixed(3)})`;
+    devCenter.style.filter = `blur(${cBlur.toFixed(1)}px)`;
+    devCenter.style.opacity = `${cOpacity.toFixed(3)}`;
+
+    // Phase 3 (0.22 -> 0.95): Left & Right real screenshots un-fan smoothly outward
+    const sT = clamp((p - 0.20) / 0.70, 0, 1);
+    const sEase = easeOutBack(sT);
+    const frameW = devCenter.offsetWidth || 220;
+    const spread = window.innerWidth < 600 ? Math.round(frameW * 0.60) : window.innerWidth < 920 ? Math.round(frameW * 0.95) : Math.round(frameW * 1.18);
+    const sideX = spread * Math.min(sEase, 1.04);
+    const sideY = 16 + (1 - sT) * 72;
+    const sideRot = 14 - 7 * sT;
+    const sideScale = 0.74 + 0.14 * sT;
+    const sideBlur = (1 - clamp(sT * 1.25, 0, 1)) * 8 + 1.2 * (1 - sT);
+    const sideOpacity = clamp(sT * 1.15 - 0.06, 0, 0.92);
+
+    devLeft.style.transform = `translate3d(${(-sideX).toFixed(1)}px, ${sideY.toFixed(1)}px, 0) rotate(${(-sideRot).toFixed(2)}deg) scale(${sideScale.toFixed(3)})`;
+    devLeft.style.filter = `blur(${sideBlur.toFixed(1)}px)`;
+    devLeft.style.opacity = `${sideOpacity.toFixed(3)}`;
+
+    devRight.style.transform = `translate3d(${sideX.toFixed(1)}px, ${sideY.toFixed(1)}px, 0) rotate(${sideRot.toFixed(2)}deg) scale(${sideScale.toFixed(3)})`;
+    devRight.style.filter = `blur(${sideBlur.toFixed(1)}px)`;
+    devRight.style.opacity = `${sideOpacity.toFixed(3)}`;
+
+    // Ambient glow blooms as hero locks into focus
+    heroGlow.style.transform = `scale(${(0.75 + p * 0.45).toFixed(3)})`;
+    heroGlow.style.opacity = `${(0.45 + cT * 0.55).toFixed(3)}`;
+
+    // Caption appears gently at lock
+    const capOpacity = clamp((p - 0.62) / 0.25, 0, 1);
+    focusCaption.style.opacity = `${capOpacity.toFixed(3)}`;
+    focusCaption.style.transform = `translate(-50%, ${((1 - capOpacity) * 14).toFixed(1)}px)`;
+
+    ticking = false;
+  }
+
+  function onScroll() {
+    if (!ticking) {
+      ticking = true;
+      window.requestAnimationFrame(updateScrollChoreography);
     }
-
-    // Clear any in-flight layers
-    el.querySelectorAll(".flap-fall, .flap-land").forEach((n) => n.remove());
-
-    // Static top reveals new value immediately; static bottom holds old value until landing flap covers it
-    staticTop.textContent = nextVal;
-    staticBottom.textContent = prevVal;
-
-    const falling = document.createElement("div");
-    falling.className = "flap-half top flap-fall";
-    falling.innerHTML = `<span class="flap-glyph">${prevVal}</span>`;
-
-    const landing = document.createElement("div");
-    landing.className = "flap-half bottom flap-land";
-    landing.innerHTML = `<span class="flap-glyph">${nextVal}</span>`;
-
-    el.appendChild(falling);
-    el.appendChild(landing);
-
-    lastValues[key] = nextVal;
-    window.setTimeout(() => {
-      staticBottom.textContent = nextVal;
-      falling.remove();
-      landing.remove();
-    }, 400);
   }
 
-  function pad(n) {
-    return String(n).padStart(2, "0");
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", updateScrollChoreography, { passive: true });
+  updateScrollChoreography();
+
+  // Ensure demo.mp4 attempts autoplay smoothly when ready
+  const video = document.getElementById("hero-video");
+  if (video) {
+    video.play().catch(() => {});
   }
 
-  function updateClock(instant = false) {
-    const now = new Date();
-    const rawH = now.getHours();
-    const hVal = use24Hour ? rawH : rawH % 12 || 12;
-    const meridiem = use24Hour ? "24H" : rawH >= 12 ? "PM" : "AM";
-
-    flipTo(units.hours, "hours", pad(hVal), instant);
-    flipTo(units.minutes, "minutes", pad(now.getMinutes()), instant);
-    flipTo(units.seconds, "seconds", pad(now.getSeconds()), instant);
-
-    document.getElementById("meridiem-tag").textContent = meridiem;
-    document.getElementById("live-date").textContent = now.toLocaleDateString(undefined, {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    });
-
-    // Live Day Left (default 09:00 -> 23:00 window)
-    const end = new Date(now);
-    end.setHours(23, 0, 0, 0);
-    const diffMs = Math.max(0, end - now);
-    const leftH = Math.floor(diffMs / 3600000);
-    const leftM = Math.floor((diffMs % 3600000) / 60000);
-    document.getElementById("day-left").textContent =
-      diffMs > 0 ? `Day left ${pad(leftH)}h ${pad(leftM)}m` : "Day complete";
-  }
-
-  updateClock(true);
-  setInterval(() => updateClock(false), 1000);
+  // ---------- Jumpy Spring Scroll Reveals ----------
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("in");
+          observer.unobserve(entry.target);
+        }
+      });
+    },
+    { threshold: 0.06, rootMargin: "0px 0px -12px 0px" }
+  );
+  document.querySelectorAll(".jump-reveal").forEach((el) => observer.observe(el));
 
   // ---------- Screenshot Lightbox ----------
   const lightbox = document.getElementById("lightbox");
   const lightboxImg = document.getElementById("lightbox-img");
   const lightboxClose = document.getElementById("lightbox-close");
 
-  document.querySelectorAll(".shot-card").forEach((card) => {
-    card.addEventListener("click", () => {
-      const full = card.dataset.full;
-      const img = card.querySelector("img");
+  document.querySelectorAll(".gallery-item").forEach((item) => {
+    item.addEventListener("click", () => {
+      const full = item.dataset.full;
+      const img = item.querySelector("img");
       lightboxImg.src = full;
       lightboxImg.alt = img ? img.alt : "Flaply screenshot";
       lightbox.classList.add("open");
@@ -128,56 +145,48 @@
     if (e.key === "Escape") closeLightbox();
   });
 
-  // ---------- Copy SHA-256 ----------
+  // ---------- SHA-256 Copy ----------
   const shaBtn = document.getElementById("copy-sha");
   const shaShort = document.getElementById("sha-short");
   shaBtn.addEventListener("click", async () => {
-    const fullSha = shaBtn.dataset.sha || "";
-    if (!fullSha) return;
+    const full = shaBtn.dataset.sha || "";
+    if (!full) return;
     try {
-      await navigator.clipboard.writeText(fullSha);
+      await navigator.clipboard.writeText(full);
       const prev = shaShort.textContent;
       shaShort.textContent = "Copied!";
       setTimeout(() => (shaShort.textContent = prev), 1400);
     } catch {
-      // Clipboard unavailable — ignore quietly
+      // ignore if clipboard blocked
     }
   });
 
-  // ---------- Auto-Update Download Button & Release Notes from GitHub ----------
+  // ---------- Live GitHub Releases Sync (Download Button at End!) ----------
   function formatMb(bytes) {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
 
   function escapeHtml(str) {
-    return str
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;");
+    return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
 
-  function parseWhatsNewBullets(markdown) {
-    if (!markdown) return [];
-    const lines = markdown.split(/\r?\n/);
-    const bullets = [];
+  function parseBullets(md) {
+    if (!md) return [];
+    const out = [];
     let inSection = false;
-    for (const raw of lines) {
+    for (const raw of md.split(/\r?\n/)) {
       const line = raw.trim();
-      if (/^###\s+What's New/i.test(line)) {
-        inSection = true;
-        continue;
-      }
-      if (inSection && /^###\s+/.test(line)) {
-        break;
-      }
+      if (/^###\s+What's New/i.test(line)) { inSection = true; continue; }
+      if (inSection && /^###\s+/.test(line)) break;
       if (inSection && line.startsWith("- ")) {
-        const clean = escapeHtml(line.slice(2))
-          .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-          .replace(/`(.+?)`/g, '<code style="font-family:var(--font-mono);font-size:0.86em;">$1</code>');
-        bullets.push(clean);
+        out.push(
+          escapeHtml(line.slice(2))
+            .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+            .replace(/`(.+?)`/g, '<code style="font-family:var(--font-mono);font-size:0.86em;">$1</code>')
+        );
       }
     }
-    return bullets.slice(0, 5);
+    return out.slice(0, 5);
   }
 
   fetch(REPO_API, { headers: { Accept: "application/vnd.github+json" } })
@@ -187,19 +196,10 @@
       const apk = (data.assets || []).find((a) => /\.apk$/i.test(a.name || ""));
       if (!apk) return;
 
-      const tag = data.tag_name;
       const sizeStr = apk.size ? formatMb(apk.size) : "";
-      const url = apk.browser_download_url;
-
-      document.getElementById("nav-download").href = url;
-      document.getElementById("hero-download").href = url;
-      document.getElementById("hero-download-ver").textContent = sizeStr ? `${tag} · ${sizeStr}` : tag;
-
-      document.getElementById("release-download").href = url;
-      document.getElementById("release-tag").textContent = tag;
-      document.getElementById("release-asset-size").textContent = sizeStr || "APK";
-      document.getElementById("release-filename").textContent = apk.name;
-      document.getElementById("release-all-link").href = data.html_url || "https://github.com/Craftkind/flaply-android/releases";
+      document.getElementById("download-btn").href = apk.browser_download_url;
+      document.getElementById("download-ver").textContent = sizeStr ? `${data.tag_name} · ${sizeStr}` : data.tag_name;
+      document.getElementById("release-tag").textContent = data.tag_name;
 
       if (data.published_at) {
         const dt = new Date(data.published_at);
@@ -216,14 +216,12 @@
         shaShort.textContent = `${sha.slice(0, 8)}…${sha.slice(-4)}`;
       }
 
-      const bullets = parseWhatsNewBullets(data.body);
+      const bullets = parseBullets(data.body);
       if (bullets.length > 0) {
         document.getElementById("release-bullets").innerHTML = bullets
           .map((b) => `<li><span>${b}</span></li>`)
           .join("");
       }
     })
-    .catch(() => {
-      // Fallback static v1.3.7 details remain cleanly visible
-    });
+    .catch(() => {});
 })();
