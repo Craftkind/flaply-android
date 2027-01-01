@@ -146,7 +146,8 @@ fun FullScreenSettingsPage(
     onSelectAlertSound: (String?, String?) -> Unit,
     onBackToClock: () -> Unit,
     updateState: UpdateState = UpdateState.Hidden,
-    onCheckForUpdates: () -> Unit = {}
+    onCheckForUpdates: () -> Unit = {},
+    onOpenWhatsNew: () -> Unit = {}
 ) {
     val appearance = state.appearance
     val textColor = appearance.digitColor
@@ -277,7 +278,7 @@ fun FullScreenSettingsPage(
         }
 
         // 1. Visual Style & Appearance
-        SettingsSectionCard(cardBg = cardBg, borderColor = dividerColor) {
+        SettingsSectionCard(cardBg = cardBg, borderColor = dividerColor, accentColor = accent) {
             SectionHeader(
                 icon = Icons.Rounded.Palette,
                 title = "Appearance",
@@ -556,7 +557,7 @@ fun FullScreenSettingsPage(
         }
 
         // 2. Sound & Alerts
-        SettingsSectionCard(cardBg = cardBg, borderColor = dividerColor) {
+        SettingsSectionCard(cardBg = cardBg, borderColor = dividerColor, accentColor = accent) {
             SectionHeader(
                 icon = Icons.Rounded.MusicNote,
                 title = "Sound & Alerts",
@@ -715,7 +716,7 @@ fun FullScreenSettingsPage(
         }
 
         // 3. Behavior
-        SettingsSectionCard(cardBg = cardBg, borderColor = dividerColor) {
+        SettingsSectionCard(cardBg = cardBg, borderColor = dividerColor, accentColor = accent) {
             SectionHeader(
                 icon = Icons.Rounded.Tune,
                 title = "Behavior",
@@ -953,7 +954,7 @@ fun FullScreenSettingsPage(
         }
 
         // 4. Focus Momentum
-        SettingsSectionCard(cardBg = cardBg, borderColor = dividerColor) {
+        SettingsSectionCard(cardBg = cardBg, borderColor = dividerColor, accentColor = accent) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1042,7 +1043,7 @@ fun FullScreenSettingsPage(
         }
 
         // 5. Developer Credit & App Updates
-        SettingsSectionCard(cardBg = cardBg, borderColor = dividerColor) {
+        SettingsSectionCard(cardBg = cardBg, borderColor = dividerColor, accentColor = accent) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1122,10 +1123,15 @@ fun FullScreenSettingsPage(
                 )
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(accent.copy(alpha = 0.16f))
-                        .border(1.dp, accent.copy(alpha = 0.32f), RoundedCornerShape(50))
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .bottomGlowGhost(
+                            accentColor = accent,
+                            isActive = true,
+                            cornerRadius = 50.dp,
+                            surfaceAlpha = 0.85f,
+                            borderAlpha = 0.34f,
+                            glowStrength = 0.85f
+                        )
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
                 ) {
                     Text(
                         text = updateActionText,
@@ -1135,6 +1141,38 @@ fun FullScreenSettingsPage(
                         maxLines = 1
                     )
                 }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onOpenWhatsNew)
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "What's New in v${BuildConfig.VERSION_NAME}",
+                    color = textColor.copy(alpha = 0.88f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = textColor.copy(alpha = 0.5f),
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
 
@@ -1815,14 +1853,21 @@ private fun SectionHeader(
 private fun SettingsSectionCard(
     cardBg: Color,
     borderColor: Color,
+    accentColor: Color = borderColor,
     content: @Composable () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(cardBg)
-            .border(1.dp, borderColor, RoundedCornerShape(24.dp))
+            .bottomGlowGhost(
+                accentColor = accentColor,
+                isActive = false,
+                cornerRadius = 24.dp,
+                surfaceColor = cardBg,
+                surfaceAlpha = cardBg.alpha.coerceAtLeast(0.88f),
+                borderAlpha = 0.10f,
+                glowStrength = 0.24f
+            )
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

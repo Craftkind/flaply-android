@@ -84,11 +84,18 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                LaunchedEffect(appearance.rotationMode) {
-                    requestedOrientation = when (appearance.rotationMode) {
-                        RotationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-                        RotationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                        RotationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                val isGuideShowing = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+
+                LaunchedEffect(appearance.rotationMode, isGuideShowing.value) {
+                    requestedOrientation = if (isGuideShowing.value) {
+                        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    } else {
+                        when (appearance.rotationMode) {
+                            // 3-way only: Portrait, Landscape 1, Landscape 2 (no upside-down portrait)
+                            RotationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_SENSOR
+                            RotationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            RotationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                        }
                     }
                 }
 
@@ -118,7 +125,8 @@ class MainActivity : ComponentActivity() {
                 TimerScreen(
                     viewModel = vm,
                     requestedPage = requestedPage,
-                    onConsumeRequestedPage = { requestedPageFlow.value = null }
+                    onConsumeRequestedPage = { requestedPageFlow.value = null },
+                    onGuideVisibilityChanged = { visible -> isGuideShowing.value = visible }
                 )
             }
         }

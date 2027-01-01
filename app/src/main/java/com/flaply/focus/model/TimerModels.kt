@@ -306,7 +306,7 @@ data class AppearanceSettings(
     val showFlipCrease: Boolean = true,
     val visualStyle: ClockVisualStyle = ClockVisualStyle.SPLIT_FLAP,
     val fontStyle: FlipFontStyle = FlipFontStyle.OUTFIT,
-    val rotationMode: RotationMode = RotationMode.AUTO,
+    val rotationMode: RotationMode = RotationMode.PORTRAIT,
     val use24HourClock: Boolean = false,
     val showSeconds: Boolean = true,
     val progressStyle: TimerProgressStyle = TimerProgressStyle.BORDER_SHIMMER,

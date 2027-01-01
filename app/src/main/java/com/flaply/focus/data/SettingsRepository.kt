@@ -54,9 +54,9 @@ class SettingsRepository(private val context: Context) {
                 .getOrDefault(ClockVisualStyle.SPLIT_FLAP)
         }
 
-        val rotationName = prefs.getString("rotation_mode", RotationMode.AUTO.name)
+        val rotationName = prefs.getString("rotation_mode", RotationMode.PORTRAIT.name)
         val rotationMode = runCatching { RotationMode.valueOf(rotationName ?: "") }
-            .getOrDefault(RotationMode.AUTO)
+            .getOrDefault(RotationMode.PORTRAIT)
 
         val ambientName = prefs.getString("ambient_sound", AmbientSoundType.NONE.name)
         val ambientSound = runCatching { AmbientSoundType.valueOf(ambientName ?: "") }

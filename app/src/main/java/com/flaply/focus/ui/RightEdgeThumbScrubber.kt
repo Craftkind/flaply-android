@@ -11,7 +11,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -50,6 +49,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -79,15 +83,16 @@ private fun iconForPage(page: AppPage): ImageVector = when (page) {
 /**
  * Auto-hiding Right-Edge Thumb Scrubber for Flaply's 8 screens.
  *
- * - Fully invisible (0% alpha) when idle so the clock stays 100% pure.
- * - Touching/dragging vertically inside the centered 28×196dp right-edge thumb strip
- *   expands the slim 8-screen rail with a floating page badge and haptic detents.
+ * - Hidden at rest; whenever [wakeTrigger] increments (page swipe or any screen tap),
+ *   a sleek glowing accent-colored indicator line (3×52dp) peeks on the right edge for 2.2s.
+ * - Dragging vertically expands the slim 8-screen Bottom-Glow Ghost rail with floating
+ *   page badge and haptic detents; auto-hides 600ms after release.
  * - Protected by systemGestureExclusion() so Android's right-edge Back gesture doesn't hijack it.
- * - Auto-hides smoothly 600ms after finger release.
  */
 @Composable
 fun RightEdgeThumbScrubber(
     currentPageIndex: Int,
+    wakeTrigger: Int,
     accentColor: Color,
     cardColor: Color,
     textColor: Color,
@@ -105,6 +110,7 @@ fun RightEdgeThumbScrubber(
 
     var isExpanded by remember { mutableStateOf(false) }
     var isDragging by remember { mutableStateOf(false) }
+    var indicatorVisible by remember { mutableStateOf(false) }
     var activeIndex by remember { mutableIntStateOf(currentPageIndex.coerceIn(0, pages.lastIndex)) }
     var hideToken by remember { mutableIntStateOf(0) }
 
@@ -114,11 +120,26 @@ fun RightEdgeThumbScrubber(
         }
     }
 
+    // Wake the glowing accent indicator line whenever user swipes pages or taps anywhere
+    LaunchedEffect(wakeTrigger) {
+        if (wakeTrigger > 0) {
+            indicatorVisible = true
+            delay(2200L)
+            if (!isExpanded && !isDragging) {
+                indicatorVisible = false
+            }
+        }
+    }
+
     // Auto-hide 600ms after release when not actively dragging
     LaunchedEffect(hideToken, isDragging, isExpanded) {
         if (isExpanded && !isDragging) {
             delay(600L)
             isExpanded = false
+            delay(1600L)
+            if (!isExpanded && !isDragging) {
+                indicatorVisible = false
+            }
         }
     }
 
@@ -132,6 +153,11 @@ fun RightEdgeThumbScrubber(
         animationSpec = tween(durationMillis = if (isExpanded) 140 else 220),
         label = "scrubberRailAlpha"
     )
+    val indicatorAlpha by animateFloatAsState(
+        targetValue = if (!isExpanded && indicatorVisible) 0.96f else 0f,
+        animationSpec = tween(durationMillis = if (indicatorVisible) 180 else 360),
+        label = "scrubberIndicatorAlpha"
+    )
 
     val stripHeightDp = 200.dp
     val stripHeightPx = with(density) { stripHeightDp.toPx() }
@@ -143,7 +169,7 @@ fun RightEdgeThumbScrubber(
             .padding(end = 4.dp),
         contentAlignment = Alignment.CenterEnd
     ) {
-        // Floating split-flap page badge to the left of the rail while expanded/scrubbing
+        // Floating Bottom-Glow Ghost page badge to the left of the rail while scrubbing
         AnimatedVisibility(
             visible = isExpanded,
             enter = fadeIn(tween(110)) + scaleIn(initialScale = 0.9f, animationSpec = tween(120)),
@@ -160,9 +186,13 @@ fun RightEdgeThumbScrubber(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(cardColor.copy(alpha = 0.95f))
-                    .border(1.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                    .bottomGlowGhost(
+                        accentColor = accentColor,
+                        isActive = true,
+                        cornerRadius = 14.dp,
+                        surfaceColor = cardColor,
+                        surfaceAlpha = 0.94f
+                    )
                     .padding(horizontal = 12.dp, vertical = 7.dp)
             ) {
                 Icon(
@@ -188,7 +218,7 @@ fun RightEdgeThumbScrubber(
             }
         }
 
-        // Right-edge invisible thumb strip (196dp exclusion cap covers thumb arc safely)
+        // Right-edge thumb strip (100% within Android's 200dp systemGestureExclusion cap)
         Box(
             modifier = Modifier
                 .width(railWidth)
@@ -200,6 +230,7 @@ fun RightEdgeThumbScrubber(
                         down.consume()
                         isDragging = true
                         isExpanded = true
+                        indicatorVisible = true
                         val initialIdx = ((down.position.y / size.height.coerceAtLeast(1)) * pages.size)
                             .toInt()
                             .coerceIn(0, pages.lastIndex)
@@ -232,16 +263,60 @@ fun RightEdgeThumbScrubber(
                         isDragging = false
                         hideToken++
                     }
-                }
+                },
+            contentAlignment = Alignment.CenterEnd
         ) {
+            // Glowing accent indicator line (follows active UI accentColor like the progress strip)
+            if (indicatorAlpha > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 2.dp)
+                        .width(3.dp)
+                        .height(54.dp)
+                        .alpha(indicatorAlpha)
+                        .drawBehind {
+                            val glowW = 12.dp.toPx()
+                            drawRoundRect(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        accentColor.copy(alpha = 0.42f)
+                                    ),
+                                    startX = size.width - glowW,
+                                    endX = size.width
+                                ),
+                                topLeft = Offset(size.width - glowW, -6.dp.toPx()),
+                                size = Size(glowW, size.height + 12.dp.toPx()),
+                                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                            )
+                        }
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            Brush.verticalGradient(
+                                0f to accentColor.copy(alpha = 0.35f),
+                                0.25f to accentColor,
+                                0.75f to accentColor,
+                                1f to accentColor.copy(alpha = 0.35f)
+                            )
+                        )
+                )
+            }
+
             if (railAlpha > 0.01f) {
                 Column(
                     modifier = Modifier
                         .matchParentSize()
                         .alpha(railAlpha)
-                        .clip(RoundedCornerShape(50))
-                        .background(cardColor.copy(alpha = 0.90f))
-                        .border(1.dp, textColor.copy(alpha = 0.14f), RoundedCornerShape(50))
+                        .bottomGlowGhost(
+                            accentColor = accentColor,
+                            isActive = true,
+                            cornerRadius = 50.dp,
+                            surfaceColor = cardColor,
+                            surfaceAlpha = 0.90f,
+                            borderAlpha = 0.20f,
+                            glowStrength = 0.8f
+                        )
                         .padding(vertical = 6.dp),
                     verticalArrangement = Arrangement.SpaceEvenly,
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -250,7 +325,7 @@ fun RightEdgeThumbScrubber(
                         val selected = idx == activeIndex
                         Box(
                             modifier = Modifier
-                                .size(if (selected) 28.dp else 24.dp)
+                                .size(if (selected) 26.dp else 22.dp)
                                 .clip(CircleShape)
                                 .background(if (selected) accentColor else Color.Transparent)
                                 .clickable {
@@ -267,7 +342,7 @@ fun RightEdgeThumbScrubber(
                                 imageVector = iconForPage(page),
                                 contentDescription = page.label,
                                 tint = if (selected) onAccent else textColor.copy(alpha = 0.62f),
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                         }
                     }

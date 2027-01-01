@@ -116,7 +116,8 @@ import kotlin.math.absoluteValue
 fun TimerScreen(
     viewModel: TimerViewModel = viewModel(),
     requestedPage: AppPage? = null,
-    onConsumeRequestedPage: () -> Unit = {}
+    onConsumeRequestedPage: () -> Unit = {},
+    onGuideVisibilityChanged: (Boolean) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -206,9 +207,13 @@ fun TimerScreen(
         }
     }
 
+    var scrubberWakeTrigger by remember { mutableIntStateOf(0) }
+    var showWhatsNew by remember { mutableStateOf(false) }
+
     LaunchedEffect(pagerState.currentPage, pagerState.isScrollInProgress) {
         val page = AppPage.entries[pagerState.currentPage]
         viewModel.onPageChanged(page)
+        scrubberWakeTrigger++
         if (!pagerState.isScrollInProgress &&
             page == AppPage.POMODORO &&
             !state.appearance.hasSeenPomodoroIntro
@@ -246,6 +251,18 @@ fun TimerScreen(
     }
     val guideVisible = !state.showLaunchSplash &&
         (!state.appearance.hasSeenGestureGuide || replayGestureGuide)
+
+    LaunchedEffect(guideVisible) {
+        onGuideVisibilityChanged(guideVisible)
+    }
+
+    LaunchedEffect(state.showLaunchSplash, guideVisible) {
+        if (!state.showLaunchSplash && !guideVisible && WhatsNewPrefs.shouldShowOnLaunch(context)) {
+            delay(320L)
+            showWhatsNew = true
+        }
+    }
+
     val currentAppPage = AppPage.entries[pagerState.currentPage]
     val viewingFinishedCountdown =
         (currentAppPage == AppPage.POMODORO && state.pomodoro.runState == TimerRunState.FINISHED && state.ringingSource == AlertSource.POMODORO) ||
@@ -255,6 +272,16 @@ fun TimerScreen(
         modifier = Modifier
             .fillMaxSize()
             .onSizeChanged { rootSize = it }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                        if (event.changes.any { it.changedToDownIgnoreConsumed() }) {
+                            scrubberWakeTrigger++
+                        }
+                    }
+                }
+            }
             .twoFingerBrightnessAndPinch(
                 enabled = isClockBoardPage && !guideVisible,
                 currentBrightness = state.appearance.screenBrightness,
@@ -359,6 +386,10 @@ fun TimerScreen(
                                     is UpdateState.Available -> FlaplyUpdateManager.startDownload(context, scope, s.info)
                                     else -> FlaplyUpdateManager.checkForUpdate(context, scope, force = true)
                                 }
+                            },
+                            onOpenWhatsNew = {
+                                performTapHaptic()
+                                showWhatsNew = true
                             }
                         )
                     }
@@ -572,6 +603,7 @@ fun TimerScreen(
 
         RightEdgeThumbScrubber(
             currentPageIndex = pagerState.currentPage,
+            wakeTrigger = scrubberWakeTrigger,
             accentColor = state.appearance.accentColor,
             cardColor = state.appearance.cardColor,
             textColor = state.appearance.digitColor,
@@ -580,7 +612,8 @@ fun TimerScreen(
                 !guideVisible &&
                 !isRinging &&
                 !isTwoFingerActive &&
-                !viewingFinishedCountdown,
+                !viewingFinishedCountdown &&
+                !showWhatsNew,
             onJumpToPage = quickJumpToPage,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
@@ -634,6 +667,16 @@ fun TimerScreen(
             onDismiss = {
                 replayGestureGuide = false
                 viewModel.markGestureGuideSeen()
+            }
+        )
+
+        WhatsNewStoryOverlay(
+            visible = showWhatsNew && !state.showLaunchSplash && !guideVisible,
+            accentColor = state.appearance.accentColor,
+            hapticsEnabled = state.appearance.hapticsEnabled,
+            onDismiss = {
+                showWhatsNew = false
+                WhatsNewPrefs.markCurrentVersionSeen(context)
             }
         )
 
@@ -1053,17 +1096,16 @@ private fun FullScreenPomodoroPage(
                         textColor = state.appearance.digitColor,
                         onClick = onOpenTagAndSound
                     )
-                    FilledTonalButton(
+                    FlaplyGhostButton(
                         onClick = onSkipPhase,
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = state.appearance.cardColor.copy(alpha = 0.88f),
-                            contentColor = state.appearance.digitColor
-                        ),
+                        accentColor = state.appearance.accentColor,
+                        isPrimary = false,
+                        textColor = state.appearance.digitColor,
+                        cornerRadius = 12.dp,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Skip", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Skip", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1320,9 +1362,15 @@ private fun FocusTagChip(
     Row(
         modifier = Modifier
             .heightIn(min = 36.dp)
-            .clip(RoundedCornerShape(50))
-            .background(cardColor.copy(alpha = 0.86f))
-            .border(1.dp, textColor.copy(alpha = 0.12f), RoundedCornerShape(50))
+            .bottomGlowGhost(
+                accentColor = accentColor,
+                isActive = true,
+                cornerRadius = 50.dp,
+                surfaceColor = cardColor,
+                surfaceAlpha = 0.88f,
+                borderAlpha = 0.22f,
+                glowStrength = 0.72f
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1626,13 +1674,18 @@ private fun ActiveAlertBanner(
     onSnooze: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        tonalElevation = 10.dp,
-        color = cardColor,
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.5.dp, accentColor, RoundedCornerShape(20.dp))
+            .bottomGlowGhost(
+                accentColor = accentColor,
+                isActive = true,
+                cornerRadius = 20.dp,
+                surfaceColor = cardColor,
+                surfaceAlpha = 0.94f,
+                borderAlpha = 0.34f,
+                glowStrength = 0.9f
+            )
     ) {
         Row(
             modifier = Modifier
@@ -1656,28 +1709,36 @@ private fun ActiveAlertBanner(
                     },
                     color = textColor,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (source == AlertSource.ALARM) {
-                    FilledTonalButton(onClick = onSnooze) {
+                    FlaplyGhostButton(
+                        onClick = onSnooze,
+                        accentColor = accentColor,
+                        isPrimary = false,
+                        textColor = textColor,
+                        cornerRadius = 12.dp,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
                         Icon(Icons.Rounded.Snooze, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("5m")
+                        Text("5m", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                Button(
+                FlaplyGhostButton(
                     onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = accentColor,
-                        contentColor = Color.Black
-                    )
+                    accentColor = accentColor,
+                    isPrimary = true,
+                    textColor = accentColor,
+                    cornerRadius = 12.dp,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Icon(Icons.Rounded.NotificationsOff, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Stop", fontWeight = FontWeight.Bold)
+                    Text("Stop", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
@@ -1696,34 +1757,22 @@ private fun QuickChip(
 ) {
     val presetColor = presetColorHex?.let { Color(it) }
     val resolvedAccent = presetColor ?: accentColor
-    val bg by animateColorAsState(
-        targetValue = when {
-            selected -> resolvedAccent
-            presetColor != null -> presetColor.copy(alpha = 0.16f)
-            else -> cardColor.copy(alpha = 0.85f)
-        },
-        animationSpec = tween(220),
-        label = "chipBg"
-    )
     val fg by animateColorAsState(
-        targetValue = if (selected) contrastContentColor(resolvedAccent) else textColor.copy(alpha = 0.90f),
-        animationSpec = tween(220),
+        targetValue = if (selected) resolvedAccent else textColor.copy(alpha = 0.78f),
+        animationSpec = tween(180),
         label = "chipFg"
     )
-    val borderCol = when {
-        selected -> resolvedAccent
-        presetColor != null -> presetColor.copy(alpha = 0.55f)
-        else -> textColor.copy(alpha = 0.14f)
-    }
     Row(
         modifier = Modifier
             .heightIn(min = 36.dp)
-            .clip(RoundedCornerShape(50))
-            .background(bg)
-            .border(
-                width = 1.dp,
-                color = borderCol,
-                shape = RoundedCornerShape(50)
+            .bottomGlowGhost(
+                accentColor = resolvedAccent,
+                isActive = selected,
+                cornerRadius = 12.dp,
+                surfaceColor = cardColor,
+                surfaceAlpha = if (selected) 0.92f else 0.66f,
+                borderAlpha = if (selected) 0.34f else if (presetColor != null) 0.24f else 0.10f,
+                glowStrength = if (selected) 0.95f else if (presetColor != null) 0.25f else 0f
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -1733,17 +1782,16 @@ private fun QuickChip(
         if (!selected && presetColor != null) {
             Box(
                 modifier = Modifier
-                    .size(8.dp)
+                    .size(7.dp)
                     .clip(CircleShape)
                     .background(presetColor)
-                    .border(0.8.dp, textColor.copy(alpha = 0.22f), CircleShape)
             )
         }
         Text(
             text = label,
             color = fg,
             fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

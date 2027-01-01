@@ -83,6 +83,10 @@ private val GuideSteps = listOf(
         subtitle = "Slide right for Settings, left for Focus, Timer & Alarms."
     ),
     GuideStepMeta(
+        title = "Quick-jump edge rail",
+        subtitle = "Tap or swipe to peek the glowing right-edge line — drag it vertically to jump all 8 screens."
+    ),
+    GuideStepMeta(
         title = "Adjust brightness",
         subtitle = "Drag up or down with two fingers anywhere on the clock."
     ),
@@ -92,7 +96,7 @@ private val GuideSteps = listOf(
     ),
     GuideStepMeta(
         title = "Choose orientation",
-        subtitle = "Pick how Flaply sits on your desk or nightstand."
+        subtitle = "Auto rotates 3 ways (no upside-down portrait)."
     )
 )
 
@@ -271,22 +275,20 @@ fun FirstTimeGestureGuideOverlay(
 
                     Spacer(Modifier.height(if (isCompact) 10.dp else 22.dp))
 
-                    // Smoked-glass stage card
-                    val stageShape = RoundedCornerShape(26.dp)
+                    // Bottom-Glow Ghost smoked-glass stage card
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .clip(stageShape)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        Color(0xEB161921),
-                                        Color(0xF00C0E13)
-                                    )
-                                )
-                            )
-                            .border(1.dp, Color.White.copy(alpha = 0.12f), stageShape),
+                            .bottomGlowGhost(
+                                accentColor = accentColor,
+                                isActive = true,
+                                cornerRadius = 26.dp,
+                                surfaceColor = Color(0xFF0E1117),
+                                surfaceAlpha = 0.92f,
+                                borderAlpha = 0.16f,
+                                glowStrength = 0.65f
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         // Subtle split-flap center hairline for visual continuity with Flaply
@@ -309,8 +311,9 @@ fun FirstTimeGestureGuideOverlay(
                         ) { stageStep ->
                             when (stageStep) {
                                 0 -> PageSwipeStage(cycle = cycle, accentColor = accentColor, isCompact = isCompact)
-                                1 -> BrightnessStage(cycle = cycle, accentColor = accentColor, isCompact = isCompact)
-                                2 -> PinchResizeStage(cycle = cycle, accentColor = accentColor, isCompact = isCompact)
+                                1 -> EdgeScrubberStage(cycle = cycle, accentColor = accentColor, isCompact = isCompact)
+                                2 -> BrightnessStage(cycle = cycle, accentColor = accentColor, isCompact = isCompact)
+                                3 -> PinchResizeStage(cycle = cycle, accentColor = accentColor, isCompact = isCompact)
                                 else -> OrientationStage(
                                     selectedMode = selectedRotationMode,
                                     accentColor = accentColor,
@@ -698,7 +701,7 @@ private fun OrientationStage(
     onSelect: (RotationMode) -> Unit
 ) {
     val options = listOf(
-        Triple(RotationMode.AUTO, "Auto", "Follows device rotation automatically"),
+        Triple(RotationMode.AUTO, "Auto", "3-way rotation (no upside-down)"),
         Triple(RotationMode.PORTRAIT, "Portrait", "Locked upright for one-handed use"),
         Triple(RotationMode.LANDSCAPE, "Landscape", "Wide desk-clock orientation")
     )
@@ -989,3 +992,106 @@ fun ClockScaleHudPill(
         }
     }
 }
+
+@Composable
+private fun EdgeScrubberStage(
+    cycle: Float,
+    accentColor: Color,
+    isCompact: Boolean
+) {
+    val activeIdx = (cycle * 8f).toInt().coerceIn(0, 7)
+    val expandedFrac = if (cycle < 0.18f) cycle / 0.18f else if (cycle > 0.86f) (1f - cycle) / 0.14f else 1f
+    val cardW = if (isCompact) 142.dp else 168.dp
+    val cardH = if (isCompact) 156.dp else 210.dp
+
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .width(cardW)
+                .height(cardH)
+                .bottomGlowGhost(
+                    accentColor = accentColor,
+                    isActive = true,
+                    cornerRadius = 22.dp,
+                    surfaceColor = Color(0xFF10141C),
+                    surfaceAlpha = 0.94f,
+                    borderAlpha = 0.20f,
+                    glowStrength = 0.45f
+                )
+        ) {
+            // Miniature split-flap clock silhouette
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(end = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(if (isCompact) 66.dp else 80.dp)
+                        .height(if (isCompact) 42.dp else 54.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                )
+                Box(
+                    modifier = Modifier
+                        .width(if (isCompact) 66.dp else 80.dp)
+                        .height(if (isCompact) 42.dp else 54.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                )
+            }
+
+            // Right-edge glowing accent indicator line + animated 8-dot scrub rail
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 6.dp)
+                    .width((6f + 16f * expandedFrac).dp)
+                    .height(if (isCompact) 108.dp else 138.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        if (expandedFrac > 0.35f) Color(0xFF0A0D12).copy(alpha = 0.90f * expandedFrac)
+                        else Color.Transparent
+                    )
+                    .border(
+                        width = if (expandedFrac > 0.35f) 1.dp else 0.dp,
+                        color = accentColor.copy(alpha = 0.35f * expandedFrac),
+                        shape = RoundedCornerShape(50)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (expandedFrac < 0.35f) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(accentColor)
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxHeight().padding(vertical = 8.dp),
+                        verticalArrangement = Arrangement.SpaceEvenly,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        repeat(8) { idx ->
+                            val isSel = idx == activeIdx
+                            Box(
+                                modifier = Modifier
+                                    .size(if (isSel) 9.dp else 5.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isSel) accentColor else Color.White.copy(alpha = 0.28f))
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

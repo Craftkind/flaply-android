@@ -115,23 +115,22 @@ fun FullScreenAlarmPage(
                 )
             }
 
-            Button(
+            FlaplyGhostButton(
                 onClick = {
                     editingAlarm = null
                     showEditor = true
                 },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accent,
-                    contentColor = Color.Black
-                ),
-                shape = RoundedCornerShape(50),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                accentColor = accent,
+                isPrimary = true,
+                textColor = accent,
+                cornerRadius = 14.dp,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
                 Text(
                     text = "Add",
-                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -457,7 +456,7 @@ private fun AlarmEditorBottomSheet(
                 Switch(checked = vibrate, onCheckedChange = { vibrate = it })
             }
 
-            Button(
+            FlaplyGhostButton(
                 onClick = {
                     onSave(
                         AlarmEntry(
@@ -474,13 +473,13 @@ private fun AlarmEditorBottomSheet(
                         )
                     )
                 },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accentColor,
-                    contentColor = Color.Black
-                ),
+                accentColor = accentColor,
+                isPrimary = true,
+                textColor = accentColor,
+                cornerRadius = 14.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Save Alarm", fontWeight = FontWeight.Bold)
+                Text("Save Alarm", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
             }
 
             Spacer(Modifier.height(16.dp))

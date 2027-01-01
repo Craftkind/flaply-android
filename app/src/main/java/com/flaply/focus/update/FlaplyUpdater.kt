@@ -355,7 +355,7 @@ fun RisingLiquidUpdateCapsule(
                 .height(54.dp)
                 .clip(RoundedCornerShape(50))
                 .background(cardColor.copy(alpha = 0.94f))
-                .border(1.dp, statusColor.copy(alpha = if (fillFrac > 0f) 0.55f else 0.28f), RoundedCornerShape(50))
+                .border(1.dp, statusColor.copy(alpha = if (fillFrac > 0f) 0.55f else 0.30f), RoundedCornerShape(50))
         ) {
             // #2 Rising Liquid Tide background fill with curved undulating meniscus & bubbles
             if (fillFrac > 0.01f) {
