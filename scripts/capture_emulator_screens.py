@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Install Flaply APK on a booted Android emulator and capture all 8 screens."""
 
-import os
 import re
 import subprocess
 import sys
@@ -14,12 +13,16 @@ ACTIVITY = f"{PKG}/.MainActivity"
 DISMISS_LABELS = ("Skip", "Not now", "Start Focusing", "Nice, got it", "Done")
 
 
-def run(cmd: list[str], check: bool = True, capture: bool = False) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, check=check, capture_output=capture, text=True)
+def log(msg: str) -> None:
+    print(msg, flush=True)
 
 
-def adb(*args: str, check: bool = True, capture: bool = False) -> subprocess.CompletedProcess:
-    return run(["adb", *args], check=check, capture=capture)
+def run(cmd: list[str], check: bool = True, capture: bool = False, timeout: int = 45) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, check=check, capture_output=capture, text=True, timeout=timeout)
+
+
+def adb(*args: str, check: bool = True, capture: bool = False, timeout: int = 30) -> subprocess.CompletedProcess:
+    return run(["adb", *args], check=check, capture=capture, timeout=timeout)
 
 
 def get_screen_size() -> tuple[int, int]:
@@ -40,9 +43,14 @@ def parse_bounds(bounds: str) -> tuple[int, int] | None:
 
 def dump_ui_xml(out_dir: Path, tag: str) -> str:
     remote = "/sdcard/window_dump.xml"
-    adb("shell", "uiautomator", "dump", remote, check=False)
-    res = adb("shell", "cat", remote, check=False, capture=True)
-    xml = res.stdout or ""
+    try:
+        adb("shell", "rm", "-f", remote, check=False, timeout=8)
+        adb("shell", "uiautomator", "dump", "--compressed", remote, check=False, timeout=14)
+        res = adb("shell", "cat", remote, check=False, capture=True, timeout=10)
+        xml = res.stdout or ""
+    except subprocess.TimeoutExpired:
+        log(f"  uiautomator dump timed out on {tag}")
+        return ""
     if xml.startswith("<?xml"):
         (out_dir / f"ui-{tag}.xml").write_text(xml, encoding="utf-8")
     return xml
@@ -73,31 +81,41 @@ def dismiss_overlays(out_dir: Path, prefix: str, max_attempts: int = 5) -> None:
         xml = dump_ui_xml(out_dir, f"{prefix}-{i}")
         hit = find_node_center(xml, DISMISS_LABELS)
         if not hit:
+            if not xml:
+                log(f"  no xml for {prefix}-{i}; stopping dismiss loop")
             return
         label, x, y = hit
-        print(f"  Dismissing '{label}' at ({x}, {y})")
-        adb("shell", "input", "tap", str(x), str(y))
+        log(f"  Dismissing '{label}' at ({x}, {y})")
+        adb("shell", "input", "tap", str(x), str(y), check=False)
         time.sleep(1.1)
 
 
 def swipe_page(width: int, height: int, direction: str) -> None:
     y = int(height * 0.50)
     if direction == "right_to_left":
-        # Move to next page (index + 1)
         x1, x2 = int(width * 0.88), int(width * 0.12)
     else:
-        # Move to previous page (index - 1)
         x1, x2 = int(width * 0.12), int(width * 0.88)
-    adb("shell", "input", "swipe", str(x1), str(y), str(x2), str(y), "260")
+    adb("shell", "input", "swipe", str(x1), str(y), str(x2), str(y), "260", check=False)
     time.sleep(1.3)
 
 
 def capture(out_dir: Path, filename: str) -> None:
     dest = out_dir / filename
     with open(dest, "wb") as f:
-        subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, check=True)
+        subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, check=True, timeout=20)
     size = dest.stat().st_size
-    print(f"Captured {filename} ({size // 1024} KB)")
+    log(f"Captured {filename} ({size // 1024} KB)")
+
+
+def save_logcat(out_dir: Path) -> None:
+    try:
+        res = adb("logcat", "-d", "-t", "400", check=False, capture=True, timeout=15)
+        if res.stdout:
+            (out_dir / "logcat.txt").write_text(res.stdout, encoding="utf-8", errors="replace")
+            log("Saved logcat.txt")
+    except Exception as exc:
+        log(f"Could not save logcat: {exc}")
 
 
 def main() -> None:
@@ -109,74 +127,77 @@ def main() -> None:
     out_dir = Path(sys.argv[2])
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    print("Waiting for device boot...")
-    adb("wait-for-device")
-    adb("shell", "wm", "dismiss-keyguard", check=False)
-    adb("shell", "settings", "put", "system", "screen_off_timeout", "600000", check=False)
-    adb("shell", "settings", "put", "system", "accelerometer_rotation", "0", check=False)
-    adb("shell", "settings", "put", "system", "user_rotation", "0", check=False)
+    try:
+        log("Waiting for device boot...")
+        adb("wait-for-device", timeout=60)
+        adb("shell", "wm", "dismiss-keyguard", check=False)
+        adb("shell", "settings", "put", "system", "screen_off_timeout", "600000", check=False)
+        adb("shell", "settings", "put", "system", "accelerometer_rotation", "0", check=False)
+        adb("shell", "settings", "put", "system", "user_rotation", "0", check=False)
 
-    # Enable clean demo-mode status bar if supported
-    adb("shell", "settings", "put", "global", "sysui_demo_allowed", "1", check=False)
-    adb("shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", "enter", check=False)
-    adb("shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", "clock", "-e", "hhmm", "0941", check=False)
-    adb("shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", "battery", "-e", "level", "100", "-e", "plugged", "false", check=False)
-    adb("shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", "network", "-e", "wifi", "show", "-e", "level", "4", check=False)
+        # Clean demo-mode status bar
+        adb("shell", "settings", "put", "global", "sysui_demo_allowed", "1", check=False)
+        adb("shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", "enter", check=False)
+        adb("shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", "clock", "-e", "hhmm", "0941", check=False)
+        adb("shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", "battery", "-e", "level", "100", "-e", "plugged", "false", check=False)
+        adb("shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", "network", "-e", "wifi", "show", "-e", "level", "4", check=False)
 
-    print(f"Installing {apk_path}...")
-    adb("install", "-r", "-g", apk_path)
-    adb("shell", "appops", "set", PKG, "SYSTEM_ALERT_WINDOW", "allow", check=False)
-    adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS", check=False)
+        log(f"Installing {apk_path}...")
+        adb("install", "-r", "-g", apk_path, timeout=60)
+        adb("shell", "appops", "set", PKG, "SYSTEM_ALERT_WINDOW", "allow", check=False)
+        adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS", check=False)
 
-    width, height = get_screen_size()
-    print(f"Display size: {width}x{height}")
+        width, height = get_screen_size()
+        log(f"Display size: {width}x{height}")
 
-    # Launch Flaply cleanly (initial page = AppPage.CLOCK index 1)
-    adb("shell", "am", "start", "-W", "-S", "-n", ACTIVITY)
-    print("Waiting for splash animation & overlays...")
-    time.sleep(6.5)
-    dismiss_overlays(out_dir, "launch", max_attempts=6)
-    time.sleep(1.2)
+        adb("shell", "am", "start", "-W", "-S", "-n", ACTIVITY, timeout=30)
+        log("Waiting 6s for splash animation...")
+        time.sleep(6.0)
+        capture(out_dir, "debug-00-after-splash.png")
 
-    # Capture Clock (page 1 — default landing page)
-    capture(out_dir, "screenshot-clock.png")
+        dismiss_overlays(out_dir, "launch", max_attempts=6)
+        time.sleep(1.2)
 
-    # Record a short 10s comparison clip on Clock (shows live flipping seconds!)
-    print("Recording 10s emulator comparison clip...")
-    rec_remote = "/sdcard/flaply-emu-test.mp4"
-    adb("shell", "screenrecord", "--time-limit", "10", "--bit-rate", "6000000", rec_remote, check=False)
-    adb("pull", rec_remote, str(out_dir / "emulator-test-clip.mp4"), check=False)
-    adb("shell", "rm", "-f", rec_remote, check=False)
+        # Capture Clock (page 1 — default landing page)
+        capture(out_dir, "screenshot-clock.png")
 
-    # Page 0: Settings (Studio) — swipe left-to-right from Clock
-    print("Navigating to Settings (page 0)...")
-    swipe_page(width, height, "left_to_right")
-    dismiss_overlays(out_dir, "settings", max_attempts=2)
-    capture(out_dir, "screenshot-settings.png")
+        # Page 0: Settings (Studio) — swipe left-to-right from Clock
+        log("Navigating to Settings (page 0)...")
+        swipe_page(width, height, "left_to_right")
+        dismiss_overlays(out_dir, "settings", max_attempts=2)
+        capture(out_dir, "screenshot-settings.png")
 
-    # Return to Clock (page 1)
-    print("Returning to Clock (page 1)...")
-    swipe_page(width, height, "right_to_left")
-
-    # Pages 2..7: Pomodoro, Timer, Stopwatch, Alarms, Calendar, World Clock
-    pages = [
-        ("pomodoro", "screenshot-pomodoro.png"),
-        ("timer", "screenshot-timer.png"),
-        ("stopwatch", "screenshot-stopwatch.png"),
-        ("alarms", "screenshot-alarms.png"),
-        ("calendar", "screenshot-calendar.png"),
-        ("world", "screenshot-world.png"),
-    ]
-    for name, filename in pages:
-        print(f"Navigating to {name}...")
+        # Return to Clock (page 1)
+        log("Returning to Clock (page 1)...")
         swipe_page(width, height, "right_to_left")
-        dismiss_overlays(out_dir, name, max_attempts=3)
-        time.sleep(1.2 if name != "calendar" else 2.0)
-        capture(out_dir, filename)
 
-    # Restore status bar demo mode
-    adb("shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", "exit", check=False)
-    print("Done capturing all 8 screens!")
+        # Pages 2..7: Pomodoro, Timer, Stopwatch, Alarms, Calendar, World Clock
+        pages = [
+            ("pomodoro", "screenshot-pomodoro.png"),
+            ("timer", "screenshot-timer.png"),
+            ("stopwatch", "screenshot-stopwatch.png"),
+            ("alarms", "screenshot-alarms.png"),
+            ("calendar", "screenshot-calendar.png"),
+            ("world", "screenshot-world.png"),
+        ]
+        for name, filename in pages:
+            log(f"Navigating to {name}...")
+            swipe_page(width, height, "right_to_left")
+            dismiss_overlays(out_dir, name, max_attempts=3)
+            time.sleep(1.2 if name != "calendar" else 2.0)
+            capture(out_dir, filename)
+
+        # Record a short 10s comparison clip on World/Clock
+        log("Recording 8s emulator comparison clip...")
+        rec_remote = "/sdcard/flaply-emu-test.mp4"
+        adb("shell", "screenrecord", "--time-limit", "8", "--bit-rate", "6000000", rec_remote, check=False, timeout=25)
+        adb("pull", rec_remote, str(out_dir / "emulator-test-clip.mp4"), check=False, timeout=25)
+        adb("shell", "rm", "-f", rec_remote, check=False)
+
+        adb("shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", "exit", check=False)
+        log("Done capturing all 8 screens!")
+    finally:
+        save_logcat(out_dir)
 
 
 if __name__ == "__main__":

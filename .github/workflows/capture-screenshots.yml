@@ -50,17 +50,21 @@ jobs:
 
       - name: Run Android Emulator & Capture All 8 Screens
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          PYTHONUNBUFFERED: '1'
         with:
           api-level: 34
           arch: x86_64
           target: google_apis
           profile: pixel_6
-          ram-size: 4096M
+          cores: 4
+          ram-size: 3072M
           heap-size: 512M
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot-save -camera-back none -camera-front none
+          disk-size: 6G
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -feature -Vulkan -no-metrics -no-snapshot-save -camera-back none -camera-front none
           disable-animations: false
           script: |
-            python3 scripts/capture_emulator_screens.py "$APK_PATH" captures
+            python3 -u scripts/capture_emulator_screens.py "$APK_PATH" captures
 
       - name: Upload captured screenshots & test video
         uses: actions/upload-artifact@v4
