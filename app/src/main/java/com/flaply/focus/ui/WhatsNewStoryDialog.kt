@@ -76,32 +76,32 @@ private data class WhatsNewSlide(
 
 private val CurrentReleaseSlides = listOf(
     WhatsNewSlide(
-        kicker = "TIMERS",
+        kicker = "POLISH",
         num = "01",
-        title = "Run as many timers as you want",
-        description = "Hold the minutes card to add another timer. Swipe up or down to flip between them, and enjoy a cleaner live badge tucked opposite AM/PM on your clock.",
+        title = "Smoother delete animations",
+        description = "Deleting alarms, notes, reminders, or extra timers now fades out cleanly in one steady motion with no flicker or stuck states.",
         icon = WhatsNewIconKind.SPOTLIGHT
     ),
     WhatsNewSlide(
-        kicker = "ALARMS",
+        kicker = "STREAKS",
         num = "02",
-        title = "A calmer way to set alarms",
-        description = "Edit Alarm now features a sleek dark layout with smooth hour, minute, and AM/PM rollers, a live countdown, and simple repeat day picks.",
-        icon = WhatsNewIconKind.TEAR_SOUND
+        title = "A real star constellation",
+        description = "Your daily streak now traces a crisp staggered constellation instead of a flat bar, with a slower, calmer light sweep across each star.",
+        icon = WhatsNewIconKind.CALENDAR
     ),
     WhatsNewSlide(
         kicker = "CALENDAR",
         num = "03",
-        title = "Notes, reminders, and gentle streaks",
-        description = "Hold any day in the month view to peek at everything saved there. Pick exact reminder times with a roller, tap your glowing streak line for details, and enjoy a slower page fan.",
-        icon = WhatsNewIconKind.CALENDAR
+        title = "Cleaner Day Peek buttons",
+        description = "The Add button inside Day Peek now fits comfortably next to Close without clipping on any screen size.",
+        icon = WhatsNewIconKind.HEATMAP
     ),
     WhatsNewSlide(
-        kicker = "POLISH",
+        kicker = "EDGE RAIL",
         num = "04",
-        title = "Safer taps and matching style",
-        description = "Running timers will not reset by accident anymore. Deleting items now pops the lid open with a quick confirmation, and the welcome guide matches your glowing ghost buttons.",
-        icon = WhatsNewIconKind.HEATMAP
+        title = "Quieter page jump pill",
+        description = "Swiping along the right edge now shows just the icon and screen name without the extra page count.",
+        icon = WhatsNewIconKind.TEAR_SOUND
     )
 )
 

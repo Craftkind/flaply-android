@@ -208,13 +208,6 @@ fun RightEdgeThumbScrubber(
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1
                 )
-                Text(
-                    text = "${activeIndex + 1}/${pages.size}",
-                    color = textColor.copy(alpha = 0.55f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
             }
         }
 

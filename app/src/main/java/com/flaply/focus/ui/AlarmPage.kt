@@ -173,6 +173,7 @@ fun FullScreenAlarmPage(
                 items(state.alarms, key = { it.id }) { alarm ->
                     val (timeText, suffix) = alarm.formattedTime(appearance.use24HourClock)
                     AnimatedDeleteContainer(
+                        itemKey = alarm.id,
                         promptText = "Delete alarm?",
                         iconTint = textColor.copy(alpha = 0.58f),
                         hapticsEnabled = appearance.hapticsEnabled,

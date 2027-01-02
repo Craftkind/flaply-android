@@ -1286,6 +1286,7 @@ private fun FullScreenTimerPage(
             ) {
                 if (activeExtra != null) {
                     AnimatedDeleteContainer(
+                        itemKey = activeExtra.id,
                         promptText = "Delete ${activeExtra.label}?",
                         iconTint = state.appearance.digitColor.copy(alpha = 0.72f),
                         hapticsEnabled = state.appearance.hapticsEnabled,

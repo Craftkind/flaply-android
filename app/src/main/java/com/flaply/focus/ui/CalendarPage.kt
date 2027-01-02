@@ -1523,6 +1523,7 @@ private fun NoteRowCompact(
     onDelete: () -> Unit
 ) {
     AnimatedDeleteContainer(
+        itemKey = note.id,
         promptText = "Delete note?",
         iconTint = mutedText,
         onConfirmedDelete = onDelete,
@@ -1568,6 +1569,7 @@ private fun ReminderRowCompact(
 ) {
     val timeStr = String.format(Locale.US, "%02d:%02d", reminder.hour, reminder.minute)
     AnimatedDeleteContainer(
+        itemKey = reminder.id,
         promptText = "Delete reminder?",
         iconTint = mutedText,
         onConfirmedDelete = onDelete,
@@ -2888,9 +2890,9 @@ private fun DayPeekOverlay(
                     isPrimary = true,
                     textColor = accentColor,
                     cornerRadius = 50.dp,
-                    modifier = Modifier.weight(1.4f)
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text("+ Add Note or Reminder", fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("+ Add", fontFamily = JetBrainsMonoFontFamily, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }

@@ -53,7 +53,7 @@ import java.util.Locale
 
 /**
  * A13 · Constellation Line streak indicator.
- * Shows 7 glowing connected nodes with a calm traveling light pulse.
+ * Shows 7 crisp connected stars arranged along a staggered arc with a calm slow light sweep.
  */
 @Composable
 fun StreakConstellationPill(
@@ -67,17 +67,18 @@ fun StreakConstellationPill(
     val inf = rememberInfiniteTransition(label = "streakConstellation")
     val pulsePos by inf.animateFloat(
         initialValue = 0f,
-        targetValue = 1f,
+        targetValue = 1.35f, // 0..1 sweeps slowly across stars, 1..1.35 rests calmly
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400, easing = LinearEasing),
+            animation = tween(durationMillis = 5600, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "streakPulsePos"
     )
 
-    val hPad = if (compact) 8.dp else 10.dp
+    val hPad = if (compact) 9.dp else 11.dp
     val vPad = if (compact) 5.dp else 6.dp
-    val lineW: Dp = if (compact) 46.dp else 62.dp
+    val lineW: Dp = if (compact) 58.dp else 72.dp
+    val lineH: Dp = if (compact) 18.dp else 22.dp
 
     Row(
         modifier = modifier
@@ -91,15 +92,16 @@ fun StreakConstellationPill(
             .clickable(onClick = onClick)
             .padding(horizontal = hPad, vertical = vPad),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
     ) {
         StreakConstellationCanvas(
             activeNodes = activeNodes,
             accentColor = accentColor,
             pulsePos = pulsePos,
+            nodeRadiusDp = if (compact) 2.0.dp else 2.3.dp,
             modifier = Modifier
                 .width(lineW)
-                .height(14.dp)
+                .height(lineH)
         )
         Text(
             text = streakDays.toString().padStart(2, '0'),
@@ -111,84 +113,111 @@ fun StreakConstellationPill(
     }
 }
 
+private val ConstellationYNorms = floatArrayOf(0.76f, 0.28f, 0.62f, 0.18f, 0.56f, 0.80f, 0.24f)
+
 @Composable
 fun StreakConstellationCanvas(
     activeNodes: Int,
     accentColor: Color,
     pulsePos: Float,
     modifier: Modifier = Modifier,
-    nodeRadiusDp: Dp = 2.6.dp
+    nodeRadiusDp: Dp = 2.2.dp
 ) {
     val nodeCount = 7
+    val sweep = pulsePos.coerceIn(0f, 1f)
+    val inRest = pulsePos > 1f
     Canvas(modifier = modifier) {
         val r = nodeRadiusDp.toPx()
-        val usableW = (size.width - r * 2f).coerceAtLeast(1f)
+        val padX = r * 1.9f
+        val padY = r * 1.8f
+        val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
+        val usableH = (size.height - padY * 2f).coerceAtLeast(1f)
         val step = usableW / (nodeCount - 1)
-        val cy = size.height / 2f
 
-        // Base dim hairline
-        drawLine(
-            color = Color.White.copy(alpha = 0.14f),
-            start = Offset(r, cy),
-            end = Offset(r + usableW, cy),
-            strokeWidth = 1.4.dp.toPx(),
-            cap = StrokeCap.Round
-        )
-
-        // Active glowing span
-        if (activeNodes >= 2) {
-            val endX = r + step * (activeNodes - 1)
-            drawLine(
-                color = accentColor.copy(alpha = 0.55f),
-                start = Offset(r, cy),
-                end = Offset(endX, cy),
-                strokeWidth = 1.8.dp.toPx(),
-                cap = StrokeCap.Round
-            )
-
-            // Traveling light bead along active segment
-            val beadX = r + (endX - r) * pulsePos
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(accentColor.copy(alpha = 0.85f), Color.Transparent),
-                    center = Offset(beadX, cy),
-                    radius = r * 3.8f
-                ),
-                radius = r * 3.8f,
-                center = Offset(beadX, cy)
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.92f),
-                radius = r * 0.72f,
-                center = Offset(beadX, cy)
+        val pts = Array(nodeCount) { i ->
+            Offset(
+                x = padX + step * i,
+                y = padY + usableH * ConstellationYNorms[i]
             )
         }
 
-        // 7 constellation star nodes
-        for (i in 0 until nodeCount) {
-            val cx = r + step * i
-            val on = i < activeNodes
-            if (on) {
-                val dist = if (activeNodes >= 2) {
-                    val norm = i.toFloat() / (activeNodes - 1).toFloat()
-                    kotlin.math.abs(norm - pulsePos)
-                } else 1f
-                val boost = (1f - dist * 2.8f).coerceIn(0f, 1f)
-                drawCircle(
-                    color = accentColor.copy(alpha = 0.25f + 0.30f * boost),
-                    radius = r * (1.8f + 0.65f * boost),
-                    center = Offset(cx, cy)
+        // Subtle dim constellation skeleton connecting all 7 stars
+        for (i in 0 until nodeCount - 1) {
+            drawLine(
+                color = Color.White.copy(alpha = 0.14f),
+                start = pts[i],
+                end = pts[i + 1],
+                strokeWidth = 0.9.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+        }
+
+        // Crisp glowing path between active stars
+        if (activeNodes >= 2) {
+            for (i in 0 until activeNodes - 1) {
+                drawLine(
+                    color = accentColor.copy(alpha = 0.44f),
+                    start = pts[i],
+                    end = pts[i + 1],
+                    strokeWidth = 1.05.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+
+            // Calm single light bead moving along the actual angled constellation segments
+            if (!inRest) {
+                val segFloat = sweep * (activeNodes - 1)
+                val segIdx = segFloat.toInt().coerceIn(0, activeNodes - 2)
+                val localT = (segFloat - segIdx).coerceIn(0f, 1f)
+                val a = pts[segIdx]
+                val b = pts[segIdx + 1]
+                val bead = Offset(
+                    x = a.x + (b.x - a.x) * localT,
+                    y = a.y + (b.y - a.y) * localT
                 )
                 drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(accentColor.copy(alpha = 0.65f), Color.Transparent),
+                        center = bead,
+                        radius = r * 2.2f
+                    ),
+                    radius = r * 2.2f,
+                    center = bead
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.92f),
+                    radius = r * 0.56f,
+                    center = bead
+                )
+            }
+        }
+
+        // 7 crisp individual star nodes
+        for (i in 0 until nodeCount) {
+            val pt = pts[i]
+            val on = i < activeNodes
+            if (on) {
+                val boost = if (!inRest && activeNodes >= 2) {
+                    val norm = i.toFloat() / (activeNodes - 1).toFloat()
+                    (1f - kotlin.math.abs(norm - sweep) * 4.2f).coerceIn(0f, 1f)
+                } else 0f
+                if (boost > 0.05f) {
+                    drawCircle(
+                        color = accentColor.copy(alpha = 0.28f * boost),
+                        radius = r * (1.7f + 0.35f * boost),
+                        center = pt
+                    )
+                }
+                drawCircle(
                     color = if (boost > 0.45f) Color.White else accentColor,
-                    radius = r * (1f + 0.16f * boost),
-                    center = Offset(cx, cy)
+                    radius = r * (0.95f + 0.18f * boost),
+                    center = pt
                 )
             } else {
                 drawCircle(
-                    color = Color.White.copy(alpha = 0.22f),
-                    radius = r * 0.82f,
-                    center = Offset(cx, cy)
+                    color = Color.White.copy(alpha = 0.24f),
+                    radius = r * 0.72f,
+                    center = pt
                 )
             }
         }
@@ -214,9 +243,9 @@ fun StreakMonolithDialog(
         val inf = rememberInfiniteTransition(label = "streakPosterPulse")
         val pulsePos by inf.animateFloat(
             initialValue = 0f,
-            targetValue = 1f,
+            targetValue = 1.35f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2600, easing = LinearEasing),
+                animation = tween(durationMillis = 5800, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "posterPulsePos"
@@ -347,10 +376,10 @@ fun StreakMonolithDialog(
                             activeNodes = streakDays.coerceIn(0, 7),
                             accentColor = accentColor,
                             pulsePos = pulsePos,
-                            nodeRadiusDp = 4.2.dp,
+                            nodeRadiusDp = 3.4.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(22.dp)
+                                .height(44.dp)
                         )
                     }
 

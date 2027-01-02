@@ -148,12 +148,13 @@ fun LidPopDeleteIconButton(
 }
 
 /**
- * Reusable row wrapper combining X1 lid-pop icon + XC5 x XC7 flip-in confirm bar
+ * Reusable row wrapper combining X1 lid-pop icon + XC5 x XC7 confirm bar
  * with YES button glowing bright red and fading smoothly out with the row.
  */
 @Composable
 fun AnimatedDeleteContainer(
     modifier: Modifier = Modifier,
+    itemKey: Any? = null,
     promptText: String = "Remove item?",
     iconTint: Color = Color.White.copy(alpha = 0.65f),
     hapticsEnabled: Boolean = true,
@@ -162,48 +163,37 @@ fun AnimatedDeleteContainer(
 ) {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    var isArmed by remember { mutableStateOf(false) }
-    var isFiring by remember { mutableStateOf(false) }
-
-    val yesGlowProgress = remember { Animatable(0f) }
-    val rowAlpha = remember { Animatable(1f) }
-    val rowScale = remember { Animatable(1f) }
-    val flipIn = remember { Animatable(0f) }
-
-    LaunchedEffect(isArmed) {
-        if (isArmed) {
-            flipIn.snapTo(0f)
-            flipIn.animateTo(1f, tween(240, easing = CubicBezierEasing(0.22f, 0.9f, 0.34f, 1f)))
-        }
-    }
+    var isArmed by remember(itemKey) { mutableStateOf(false) }
+    var isFiring by remember(itemKey) { mutableStateOf(false) }
+    val deleteProgress = remember(itemKey) { Animatable(0f) }
 
     fun triggerDelete() {
         if (isFiring) return
         isFiring = true
         if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         scope.launch {
-            yesGlowProgress.animateTo(
+            deleteProgress.snapTo(0f)
+            deleteProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 620, easing = CubicBezierEasing(0.22f, 0.88f, 0.32f, 1f))
+                animationSpec = tween(
+                    durationMillis = 560,
+                    easing = CubicBezierEasing(0.22f, 0.88f, 0.32f, 1f)
+                )
             )
-        }
-        scope.launch {
-            delay(180L)
-            rowAlpha.animateTo(0f, tween(420, easing = CubicBezierEasing(0.22f, 0.88f, 0.32f, 1f)))
-        }
-        scope.launch {
-            delay(180L)
-            rowScale.animateTo(0.95f, tween(420, easing = CubicBezierEasing(0.22f, 0.88f, 0.32f, 1f)))
             onConfirmedDelete()
         }
     }
 
+    val p = deleteProgress.value
+    val rowAlpha = if (!isFiring) 1f else (1f - ((p - 0.28f) / 0.72f).coerceIn(0f, 1f))
+    val rowScale = if (!isFiring) 1f else (1f - 0.045f * ((p - 0.28f) / 0.72f).coerceIn(0f, 1f))
+
     Column(
         modifier = modifier
             .graphicsLayer {
-                alpha = rowAlpha.value
-                scaleX = rowScale.value
-                scaleY = rowScale.value
+                alpha = rowAlpha
+                scaleX = rowScale
+                scaleY = rowScale
             }
     ) {
         rowContent {
@@ -213,6 +203,9 @@ fun AnimatedDeleteContainer(
                 onClick = {
                     if (!isFiring) {
                         isArmed = !isArmed
+                        if (!isArmed) {
+                            scope.launch { deleteProgress.snapTo(0f) }
+                        }
                         if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
                 }
@@ -221,28 +214,29 @@ fun AnimatedDeleteContainer(
 
         AnimatedVisibility(
             visible = isArmed || isFiring,
-            enter = expandVertically(tween(190)) + fadeIn(tween(170)),
-            exit = shrinkVertically(tween(170)) + fadeOut(tween(140))
+            enter = fadeIn(tween(150)) + expandVertically(
+                animationSpec = tween(170, easing = CubicBezierEasing(0.22f, 0.9f, 0.34f, 1f)),
+                clip = false
+            ),
+            exit = fadeOut(tween(120)) + shrinkVertically(tween(140))
         ) {
-            val t = flipIn.value
-            val p = yesGlowProgress.value
-            // Button glow peaks at ~28% progress then fades smoothly out
+            // Button glow peaks at ~26% progress then fades smoothly out
             val glowPeak = when {
-                p <= 0f -> 0f
-                p < 0.28f -> p / 0.28f
-                else -> (1f - (p - 0.28f) / 0.72f).coerceIn(0f, 1f)
+                !isFiring || p <= 0f -> 0f
+                p < 0.26f -> p / 0.26f
+                else -> (1f - (p - 0.26f) / 0.74f).coerceIn(0f, 1f)
             }
-            val yesAlpha = if (!isFiring) 1f else (1f - ((p - 0.22f) / 0.78f).coerceIn(0f, 1f))
+            val yesAlpha = if (!isFiring) 1f else (1f - ((p - 0.24f) / 0.76f).coerceIn(0f, 1f))
             val yesScale = if (!isFiring) 1f else {
-                if (p < 0.28f) 1f + 0.05f * (p / 0.28f)
-                else 1.05f - 0.13f * ((p - 0.28f) / 0.72f)
+                if (p < 0.26f) 1f + 0.045f * (p / 0.26f)
+                else 1.045f - 0.105f * ((p - 0.26f) / 0.74f)
             }
             val yesBg = if (!isFiring) {
                 DeleteDangerColor.copy(alpha = 0.18f)
             } else {
-                DeleteDangerColor.copy(alpha = (0.24f + 0.70f * glowPeak).coerceIn(0f, 0.94f))
+                DeleteDangerColor.copy(alpha = (0.24f + 0.68f * glowPeak).coerceIn(0f, 0.92f))
             }
-            val yesTextColor = if (isFiring && p in 0.12f..0.48f) {
+            val yesTextColor = if (isFiring && p in 0.10f..0.46f) {
                 Color(0xFF1A0707)
             } else {
                 DeleteDangerColor
@@ -251,22 +245,24 @@ fun AnimatedDeleteContainer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .graphicsLayer {
-                        rotationX = (1f - t) * -68f
-                        cameraDistance = 12f * density
-                    }
                     .padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
                     text = promptText,
-                    color = Color.White.copy(alpha = 0.62f),
+                    color = Color.White.copy(alpha = 0.66f),
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
@@ -275,15 +271,19 @@ fun AnimatedDeleteContainer(
                                 enabled = !isFiring,
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
-                            ) { isArmed = false }
+                            ) {
+                                isArmed = false
+                                scope.launch { deleteProgress.snapTo(0f) }
+                            }
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Text(
                             text = "Keep",
-                            color = Color.White.copy(alpha = 0.78f),
+                            color = Color.White.copy(alpha = 0.80f),
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
                     }
 
@@ -296,20 +296,20 @@ fun AnimatedDeleteContainer(
                             }
                             .drawBehind {
                                 if (glowPeak > 0.01f) {
-                                    val spread = (12.dp.toPx() * (0.6f + p * 0.8f))
+                                    val spread = 10.dp.toPx() * (0.55f + p * 0.65f)
                                     drawRoundRect(
                                         brush = Brush.radialGradient(
                                             colors = listOf(
-                                                DeleteDangerColor.copy(alpha = 0.68f * glowPeak),
-                                                DeleteDangerColor.copy(alpha = 0.24f * glowPeak),
+                                                DeleteDangerColor.copy(alpha = 0.62f * glowPeak),
+                                                DeleteDangerColor.copy(alpha = 0.22f * glowPeak),
                                                 Color.Transparent
                                             ),
                                             center = Offset(size.width / 2f, size.height / 2f),
-                                            radius = size.maxDimension * 0.9f + spread
+                                            radius = size.maxDimension * 0.85f + spread
                                         ),
                                         topLeft = Offset(-spread, -spread),
                                         size = Size(size.width + spread * 2f, size.height + spread * 2f),
-                                        cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
+                                        cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
                                     )
                                 }
                             }
@@ -317,7 +317,7 @@ fun AnimatedDeleteContainer(
                             .background(yesBg)
                             .border(
                                 width = 1.dp,
-                                color = DeleteDangerColor.copy(alpha = if (isFiring) 0.95f else 0.78f),
+                                color = DeleteDangerColor.copy(alpha = if (isFiring) 0.94f else 0.78f),
                                 shape = RoundedCornerShape(8.dp)
                             )
                             .clickable(
@@ -333,7 +333,8 @@ fun AnimatedDeleteContainer(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Black,
-                            letterSpacing = 0.8.sp
+                            letterSpacing = 0.8.sp,
+                            maxLines = 1
                         )
                     }
                 }
