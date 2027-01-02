@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -24,8 +25,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -48,32 +57,58 @@ import com.flaply.focus.BuildConfig
 import com.flaply.focus.ui.theme.JetBrainsMonoFontFamily
 import com.flaply.focus.ui.theme.OutfitFontFamily
 
+private enum class WhatsNewIconKind {
+    CALENDAR,
+    HEATMAP,
+    SPOTLIGHT,
+    TEAR_SOUND,
+    MEMORY
+}
+
 @Immutable
 private data class WhatsNewSlide(
     val kicker: String,
     val num: String,
     val title: String,
-    val description: String
+    val description: String,
+    val icon: WhatsNewIconKind
 )
 
 private val CurrentReleaseSlides = listOf(
     WhatsNewSlide(
-        kicker = "NAVIGATION",
+        kicker = "CALENDAR",
         num = "01",
-        title = "Accent Edge Scrubber",
-        description = "An accent-colored indicator line peeks on the right edge when you swipe or tap — drag vertically to jump across all 8 screens in 1 frame."
+        title = "Monolith Editorial Day View",
+        description = "Clean full-screen edge-to-edge day page with a cropped ghost numeral, live Day Left countdown, mini streak bars, and quiet gesture hints.",
+        icon = WhatsNewIconKind.CALENDAR
     ),
     WhatsNewSlide(
-        kicker = "ORIENTATION",
+        kicker = "MONTH VIEW",
         num = "02",
-        title = "Smart 3-Way Auto-Rotate",
-        description = "Auto-rotate now follows Portrait and both Landscapes while locking out upside-down portrait. The first-time setup guide stays comfortably in Portrait."
+        title = "Borderless Focus Heatmap",
+        description = "Long-press anywhere to open a ruler-free month grid with a faint month watermark, stepped focus intensity tiles, and quick note or reminder markers.",
+        icon = WhatsNewIconKind.HEATMAP
     ),
     WhatsNewSlide(
-        kicker = "DESIGN",
+        kicker = "QUICK ACTIONS",
         num = "03",
-        title = "Bottom-Glow Ghost UI",
-        description = "Buttons, chips, cards, and dialogs across Flaply now feature an OLED-ready obsidian surface with a razor bottom accent glow — zero extra lag."
+        title = "Top Spotlight Note & Remind Bar",
+        description = "Tap any date to dim the rest and morph the header into an inline Note and Reminder bar — always clear of your keyboard.",
+        icon = WhatsNewIconKind.SPOTLIGHT
+    ),
+    WhatsNewSlide(
+        kicker = "FEEL & SOUND",
+        num = "04",
+        title = "Glue-Bound Tear + Soft Cotton Slip",
+        description = "Full-screen sheets tug, tilt, and release with soft matte shadow and a whisper-quiet Soft Cotton Slip paper sound.",
+        icon = WhatsNewIconKind.TEAR_SOUND
+    ),
+    WhatsNewSlide(
+        kicker = "PERFORMANCE",
+        num = "05",
+        title = "Lighter Memory & Faster Frames",
+        description = "Tighter thumbnail caching and lower peak decode memory while keeping every visual style and Liquid Glass at full fidelity.",
+        icon = WhatsNewIconKind.MEMORY
     )
 )
 
@@ -238,40 +273,67 @@ fun WhatsNewStoryOverlay(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(vertical = 12.dp),
+                            .padding(vertical = 10.dp),
                         verticalArrangement = Arrangement.Center
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .bottomGlowGhost(
+                                        accentColor = accentColor,
+                                        isActive = true,
+                                        cornerRadius = 17.dp,
+                                        surfaceColor = Color(0xFF141923),
+                                        surfaceAlpha = 0.96f,
+                                        borderAlpha = 0.18f,
+                                        glowStrength = 0.92f
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                WhatsNewIconGlyph(
+                                    kind = slide.icon,
+                                    color = accentColor,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                            Text(
+                                text = slide.num,
+                                color = Color.White.copy(alpha = 0.11f),
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 54.sp,
+                                fontWeight = FontWeight.Black,
+                                lineHeight = 54.sp
+                            )
+                        }
+                        Spacer(Modifier.height(18.dp))
                         Text(
                             text = slide.kicker,
-                            color = accentColor.copy(alpha = 0.85f),
+                            color = accentColor.copy(alpha = 0.90f),
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.5.sp
                         )
-                        Text(
-                            text = slide.num,
-                            color = Color.White.copy(alpha = 0.12f),
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 64.sp,
-                            fontWeight = FontWeight.Black,
-                            lineHeight = 64.sp
-                        )
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
                             text = slide.title,
                             color = Color(0xFFF5F6FA),
                             fontFamily = OutfitFontFamily,
-                            fontSize = 24.sp,
+                            fontSize = 23.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-0.4).sp,
-                            lineHeight = 28.sp
+                            lineHeight = 27.sp
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(
                             text = slide.description,
                             color = Color.White.copy(alpha = 0.70f),
-                            fontSize = 14.sp,
+                            fontSize = 13.5.sp,
                             lineHeight = 21.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -327,3 +389,118 @@ fun WhatsNewStoryOverlay(
         }
     }
 }
+
+@Composable
+private fun WhatsNewIconGlyph(
+    kind: WhatsNewIconKind,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val s = w / 24f
+        val stroke = Stroke(width = 1.8f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+        when (kind) {
+            WhatsNewIconKind.CALENDAR -> {
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(3.5f * s, 4.5f * s),
+                    size = Size(17f * s, 16f * s),
+                    cornerRadius = CornerRadius(3.2f * s, 3.2f * s),
+                    style = stroke
+                )
+                drawLine(color, Offset(8f * s, 2.8f * s), Offset(8f * s, 6.2f * s), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(color, Offset(16f * s, 2.8f * s), Offset(16f * s, 6.2f * s), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(color, Offset(3.5f * s, 9.2f * s), Offset(20.5f * s, 9.2f * s), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                val one = Path().apply {
+                    moveTo(9.6f * s, 15.2f * s)
+                    lineTo(11.2f * s, 14f * s)
+                    lineTo(11.2f * s, 18.1f * s)
+                }
+                drawPath(one, color, style = stroke)
+                drawCircle(color, radius = 1.1f * s, center = Offset(15.2f * s, 15.8f * s))
+            }
+
+            WhatsNewIconKind.HEATMAP -> {
+                val alphas = floatArrayOf(
+                    0.22f, 0.62f, 0.95f,
+                    0.45f, 0.95f, 0.32f,
+                    0.72f, 0.18f, 0.54f
+                )
+                val xs = floatArrayOf(3.5f, 9.7f, 15.9f)
+                val ys = floatArrayOf(3.5f, 9.7f, 15.9f)
+                for (r in 0..2) {
+                    for (c in 0..2) {
+                        drawRoundRect(
+                            color = color.copy(alpha = alphas[r * 3 + c]),
+                            topLeft = Offset(xs[c] * s, ys[r] * s),
+                            size = Size(4.6f * s, 4.6f * s),
+                            cornerRadius = CornerRadius(1.2f * s, 1.2f * s)
+                        )
+                    }
+                }
+            }
+
+            WhatsNewIconKind.SPOTLIGHT -> {
+                val bubble = Path().apply {
+                    moveTo(5f * s, 6.2f * s)
+                    quadraticTo(5f * s, 4f * s, 7.2f * s, 4f * s)
+                    lineTo(16.8f * s, 4f * s)
+                    quadraticTo(19f * s, 4f * s, 19f * s, 6.2f * s)
+                    lineTo(19f * s, 12.8f * s)
+                    quadraticTo(19f * s, 15f * s, 16.8f * s, 15f * s)
+                    lineTo(11f * s, 15f * s)
+                    lineTo(7f * s, 18.4f * s)
+                    lineTo(7f * s, 15f * s)
+                    quadraticTo(5f * s, 15f * s, 5f * s, 12.8f * s)
+                    close()
+                }
+                drawPath(bubble, color, style = stroke)
+                drawLine(color, Offset(9f * s, 8.5f * s), Offset(15f * s, 8.5f * s), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(color, Offset(9f * s, 11.4f * s), Offset(12.5f * s, 11.4f * s), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawCircle(color = Color(0xFF141923), radius = 2.6f * s, center = Offset(17.8f * s, 6.2f * s))
+                drawCircle(color = color, radius = 1.9f * s, center = Offset(17.8f * s, 6.2f * s))
+            }
+
+            WhatsNewIconKind.TEAR_SOUND -> {
+                val sheet = Path().apply {
+                    moveTo(5.5f * s, 5.2f * s)
+                    lineTo(16.5f * s, 5.2f * s)
+                    quadraticTo(18.5f * s, 5.2f * s, 18.5f * s, 7.2f * s)
+                    lineTo(18.5f * s, 15.4f * s)
+                    lineTo(13.3f * s, 20f * s)
+                    lineTo(7.5f * s, 20f * s)
+                    quadraticTo(5.5f * s, 20f * s, 5.5f * s, 18f * s)
+                    close()
+                }
+                drawPath(sheet, color, style = stroke)
+                val fold = Path().apply {
+                    moveTo(13.3f * s, 20f * s)
+                    lineTo(13.3f * s, 16.8f * s)
+                    quadraticTo(13.3f * s, 15.4f * s, 14.7f * s, 15.4f * s)
+                    lineTo(18.5f * s, 15.4f * s)
+                }
+                drawPath(fold, color, style = stroke)
+                drawLine(color.copy(alpha = 0.72f), Offset(9f * s, 11.5f * s), Offset(13.5f * s, 11.5f * s), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(color.copy(alpha = 0.72f), Offset(9f * s, 14.3f * s), Offset(11.6f * s, 14.3f * s), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+
+            WhatsNewIconKind.MEMORY -> {
+                val bolt = Path().apply {
+                    moveTo(13.2f * s, 2.8f * s)
+                    lineTo(5.4f * s, 13.1f * s)
+                    lineTo(11.2f * s, 13.1f * s)
+                    lineTo(10.2f * s, 21.2f * s)
+                    lineTo(18.6f * s, 10.6f * s)
+                    lineTo(12.6f * s, 10.6f * s)
+                    close()
+                }
+                drawPath(bolt, color.copy(alpha = 0.16f))
+                drawPath(bolt, color, style = stroke)
+            }
+        }
+    }
+}
+

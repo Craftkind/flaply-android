@@ -193,6 +193,118 @@ class FocusAudioEngine(private val scope: CoroutineScope) {
         }
     }
 
+    /**
+     * Q6 · Soft Cotton Slip — 290 ms warm Brownian/pink filtered glide,
+     * bandpass sweep 300 → 720 Hz (Q = 0.68), low-pass cap 1250 Hz, zero hiss.
+     * Played lazily on a background coroutine and released immediately (0 B idle RAM).
+     */
+    fun playSoftCottonSlip(level: Float = 0.35f) {
+        val clampedLevel = level.coerceIn(0.05f, 1.0f)
+        scope.launch(Dispatchers.Default) {
+            val sampleRate = 22050
+            val samples = buildCottonSlipSamples(sampleRate, clampedLevel)
+            val track = runCatching {
+                AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sampleRate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(samples.size * 2)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build()
+            }.getOrNull() ?: return@launch
+
+            try {
+                track.write(samples, 0, samples.size)
+                track.play()
+                kotlinx.coroutines.delay(340L)
+            } catch (_: Throwable) {
+            } finally {
+                runCatching {
+                    track.stop()
+                    track.release()
+                }
+            }
+        }
+    }
+
+    private fun buildCottonSlipSamples(sampleRate: Int, level: Float): ShortArray {
+        val durSec = 0.29
+        val count = (sampleRate * durSec).toInt().coerceAtLeast(1)
+        val out = ShortArray(count)
+        val rng = Random(System.nanoTime())
+        var last = 0.0
+        var b0 = 0.0
+        // Biquad bandpass state (swept 300 → 720 Hz, Q = 0.68)
+        var bpX1 = 0.0; var bpX2 = 0.0; var bpY1 = 0.0; var bpY2 = 0.0
+        // Biquad low-pass state (fixed 1250 Hz, Q = 0.707)
+        val lpW0 = 2.0 * PI * 1250.0 / sampleRate
+        val lpCos = kotlin.math.cos(lpW0)
+        val lpAlpha = sin(lpW0) / (2.0 * 0.707)
+        val lpA0 = 1.0 + lpAlpha
+        val lpB0 = ((1.0 - lpCos) * 0.5) / lpA0
+        val lpB1 = (1.0 - lpCos) / lpA0
+        val lpB2 = lpB0
+        val lpA1 = (-2.0 * lpCos) / lpA0
+        val lpA2 = (1.0 - lpAlpha) / lpA0
+        var lpX1 = 0.0; var lpX2 = 0.0; var lpY1 = 0.0; var lpY2 = 0.0
+
+        val peak = 0.44 * level
+        val attackEnd = 0.25
+        val sustainEnd = 0.65
+        val f0 = 300.0
+        val fRatio = 720.0 / f0
+        val q = 0.68
+
+        for (i in 0 until count) {
+            val u = i.toDouble() / count.toDouble()
+            val w = rng.nextDouble() * 2.0 - 1.0
+            last = (last + 0.032 * w) / 1.032
+            b0 = 0.994 * b0 + w * 0.04
+            val x = (last * 2.6 + b0 * 0.35).coerceIn(-1.0, 1.0) * 0.62
+
+            // Exponential bandpass frequency sweep
+            val freq = f0 * Math.pow(fRatio, u)
+            val w0 = 2.0 * PI * freq / sampleRate
+            val sinW = sin(w0)
+            val cosW = kotlin.math.cos(w0)
+            val alpha = sinW / (2.0 * q)
+            val a0 = 1.0 + alpha
+            val bpY = (alpha / a0) * x + (-alpha / a0) * bpX2 - ((-2.0 * cosW) / a0) * bpY1 - ((1.0 - alpha) / a0) * bpY2
+            bpX2 = bpX1; bpX1 = x; bpY2 = bpY1; bpY1 = bpY
+
+            // Fixed warm low-pass at 1250 Hz
+            val lpY = lpB0 * bpY + lpB1 * lpX1 + lpB2 * lpX2 - lpA1 * lpY1 - lpA2 * lpY2
+            lpX2 = lpX1; lpX1 = bpY; lpY2 = lpY1; lpY1 = lpY
+
+            // Smooth velvet gain envelope matching Q6 preview
+            val env = when {
+                u < attackEnd -> (u / attackEnd) * peak
+                u < sustainEnd -> {
+                    val v = (u - attackEnd) / (sustainEnd - attackEnd)
+                    peak * Math.pow(0.52, v)
+                }
+                else -> {
+                    val v = (u - sustainEnd) / (1.0 - sustainEnd)
+                    peak * 0.52 * Math.pow(0.002, v)
+                }
+            }
+            val sample = (lpY * env * Short.MAX_VALUE * 2.2).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            out[i] = sample.toShort()
+        }
+        return out
+    }
+
     fun stopAmbient() {
         ambientJob?.cancel()
         ambientJob = null

@@ -529,7 +529,10 @@ fun TimerScreen(
                             onUpdateAppearance = viewModel::updateAppearance,
                             onAddReminder = viewModel::addCalendarReminder,
                             onToggleReminder = viewModel::toggleCalendarReminder,
-                            onDeleteReminder = viewModel::deleteCalendarReminder
+                            onDeleteReminder = viewModel::deleteCalendarReminder,
+                            onAddNote = viewModel::addCalendarNote,
+                            onDeleteNote = viewModel::deleteCalendarNote,
+                            onTearOff = viewModel::onCalendarTearOff
                         )
                     }
 

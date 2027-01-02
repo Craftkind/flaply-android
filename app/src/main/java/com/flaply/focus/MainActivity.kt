@@ -148,6 +148,7 @@ class MainActivity : ComponentActivity() {
         super.onTrimMemory(level)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             clearWallpaperBitmapCache()
+            com.flaply.focus.ui.clearSettingsThumbCaches()
         }
     }
 

@@ -122,7 +122,8 @@ data class TimerUiState(
     val customWorldCities: List<WorldCity> = emptyList(),
     val appOpenDays: Set<String> = emptySet(),
     val appOpenStreakDays: Int = 0,
-    val calendarReminders: List<CalendarReminder> = emptyList()
+    val calendarReminders: List<CalendarReminder> = emptyList(),
+    val calendarNotes: List<com.flaply.focus.model.CalendarNote> = emptyList()
 ) {
     fun clockFlipDisplay(): FlipClockDisplay =
         TimerFormatter.formatClockDisplay(
@@ -454,7 +455,8 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             customWorldCities = repo.loadCustomWorldCities(),
             appOpenDays = openDays,
             appOpenStreakDays = repo.calculateAppOpenStreakDays(openDays),
-            calendarReminders = repo.loadCalendarReminders()
+            calendarReminders = repo.loadCalendarReminders(),
+            calendarNotes = repo.loadCalendarNotes()
         )
     }
 
@@ -1521,7 +1523,17 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 val savedPath = repo.copyBackgroundImage(uri) ?: return@withContext null
-                val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(savedPath, bounds)
+                var sampleSize = 1
+                val maxEdge = maxOf(bounds.outWidth, bounds.outHeight)
+                while (maxEdge / sampleSize > 256 && sampleSize < 64) {
+                    sampleSize *= 2
+                }
+                val opts = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                }
                 val bmp = BitmapFactory.decodeFile(savedPath, opts)
                 val palette = bmp?.let {
                     try {
@@ -1712,6 +1724,34 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         repo.saveCalendarReminders(updated)
         AlarmScheduler.cancelCalendarReminder(getApplication(), reminderId)
         _uiState.update { it.copy(calendarReminders = updated) }
+    }
+
+    fun addCalendarNote(text: String, dateKey: String) {
+        val cleanText = text.trim()
+        if (cleanText.isEmpty() || dateKey.isEmpty()) return
+        val note = com.flaply.focus.model.CalendarNote(
+            id = "n_${System.currentTimeMillis()}",
+            text = cleanText,
+            dateKey = dateKey,
+            createdAtMs = System.currentTimeMillis()
+        )
+        val updated = (_uiState.value.calendarNotes + note).sortedWith(
+            compareBy({ it.dateKey }, { it.createdAtMs })
+        )
+        repo.saveCalendarNotes(updated)
+        _uiState.update { it.copy(calendarNotes = updated) }
+    }
+
+    fun deleteCalendarNote(noteId: String) {
+        val updated = _uiState.value.calendarNotes.filterNot { it.id == noteId }
+        repo.saveCalendarNotes(updated)
+        _uiState.update { it.copy(calendarNotes = updated) }
+    }
+
+    fun onCalendarTearOff() {
+        if (_uiState.value.appearance.soundEnabled) {
+            audioEngine.playSoftCottonSlip(level = 0.35f)
+        }
     }
 
     private fun syncAmbientAudio() {

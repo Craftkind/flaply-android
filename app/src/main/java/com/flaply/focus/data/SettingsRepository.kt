@@ -334,6 +334,44 @@ class SettingsRepository(private val context: Context) {
         prefs.edit().putString("calendar_reminders_json", arr.toString()).apply()
     }
 
+    fun loadCalendarNotes(): List<com.flaply.focus.model.CalendarNote> {
+        val raw = prefs.getString("calendar_notes_json", null) ?: return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id", "")
+                    val text = o.optString("text", "")
+                    val dateKey = o.optString("dateKey", "")
+                    if (id.isEmpty() || text.isEmpty() || dateKey.isEmpty()) continue
+                    add(
+                        com.flaply.focus.model.CalendarNote(
+                            id = id,
+                            text = text,
+                            dateKey = dateKey,
+                            createdAtMs = o.optLong("createdAtMs", 0L)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveCalendarNotes(notes: List<com.flaply.focus.model.CalendarNote>) {
+        val arr = org.json.JSONArray()
+        notes.forEach { n ->
+            arr.put(
+                JSONObject()
+                    .put("id", n.id)
+                    .put("text", n.text)
+                    .put("dateKey", n.dateKey)
+                    .put("createdAtMs", n.createdAtMs)
+            )
+        }
+        prefs.edit().putString("calendar_notes_json", arr.toString()).apply()
+    }
+
     fun copyBackgroundImage(uri: Uri): String? {
         return runCatching {
             val outFile = File(context.filesDir, "custom_background_${System.currentTimeMillis()}.jpg")

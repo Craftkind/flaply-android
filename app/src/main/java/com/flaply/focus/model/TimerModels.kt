@@ -286,6 +286,14 @@ data class CalendarReminder(
 )
 
 @Immutable
+data class CalendarNote(
+    val id: String,
+    val text: String,
+    val dateKey: String, // yyyy-MM-dd
+    val createdAtMs: Long = 0L
+)
+
+@Immutable
 data class AppearanceSettings(
     val selectedThemeId: String = "wall_crescent_tide",
     val styleType: BackgroundStyleType = BackgroundStyleType.WALLPAPER,

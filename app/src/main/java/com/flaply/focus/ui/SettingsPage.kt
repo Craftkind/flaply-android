@@ -1269,6 +1269,20 @@ fun FullScreenSettingsPage(
 private val wallpaperThumbCache = android.util.LruCache<Int, ImageBitmap>(16)
 private val customThumbCache = android.util.LruCache<String, ImageBitmap>(16)
 
+internal fun clearSettingsThumbCaches() {
+    wallpaperThumbCache.evictAll()
+    customThumbCache.evictAll()
+}
+
+private fun computeThumbnailSampleSize(outWidth: Int, outHeight: Int, maxEdgePx: Int = 320): Int {
+    val maxEdge = maxOf(outWidth, outHeight)
+    var sample = 1
+    while (maxEdge / sample > maxEdgePx && sample < 64) {
+        sample *= 2
+    }
+    return sample
+}
+
 @Composable
 private fun WallpaperThemeTile(
     wallpaper: WallpaperPreset,
@@ -1289,8 +1303,10 @@ private fun WallpaperThemeTile(
         }
         val decoded = withContext(Dispatchers.IO) {
             runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeResource(context.resources, drawableId, bounds)
                 val opts = BitmapFactory.Options().apply {
-                    inSampleSize = 8
+                    inSampleSize = computeThumbnailSampleSize(bounds.outWidth, bounds.outHeight, 320)
                     inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
                 }
                 BitmapFactory.decodeResource(context.resources, drawableId, opts)?.asImageBitmap()
@@ -1382,8 +1398,10 @@ private fun CustomThemeSwatchTile(
         }
         val decoded = withContext(Dispatchers.IO) {
             runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(path, bounds)
                 val opts = BitmapFactory.Options().apply {
-                    inSampleSize = 8
+                    inSampleSize = computeThumbnailSampleSize(bounds.outWidth, bounds.outHeight, 320)
                     inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
                 }
                 BitmapFactory.decodeFile(path, opts)?.asImageBitmap()
