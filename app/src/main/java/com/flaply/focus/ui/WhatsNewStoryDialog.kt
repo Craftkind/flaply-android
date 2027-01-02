@@ -76,10 +76,10 @@ private data class WhatsNewSlide(
 
 private val CurrentReleaseSlides = listOf(
     WhatsNewSlide(
-        kicker = "POLISH",
+        kicker = "UPDATES",
         num = "01",
-        title = "Smoother delete animations",
-        description = "Deleting alarms, notes, reminders, or extra timers now fades out cleanly in one steady motion with no flicker or stuck states.",
+        title = "Reliable in-app updates",
+        description = "Updates are now checked completely before opening the installer, so they never flash and vanish midway.",
         icon = WhatsNewIconKind.SPOTLIGHT
     ),
     WhatsNewSlide(
@@ -97,10 +97,10 @@ private val CurrentReleaseSlides = listOf(
         icon = WhatsNewIconKind.HEATMAP
     ),
     WhatsNewSlide(
-        kicker = "EDGE RAIL",
+        kicker = "POLISH",
         num = "04",
-        title = "Quieter page jump pill",
-        description = "Swiping along the right edge now shows just the icon and screen name without the extra page count.",
+        title = "Smoother deletes & quieter rail",
+        description = "Deleting items fades out cleanly with no flicker, and the right-edge quick-jump pill shows just the icon and screen name.",
         icon = WhatsNewIconKind.TEAR_SOUND
     )
 )

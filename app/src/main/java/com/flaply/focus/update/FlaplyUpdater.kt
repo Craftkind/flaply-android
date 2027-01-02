@@ -205,15 +205,23 @@ object FlaplyUpdateManager {
 
         downloadJob = scope.launch(Dispatchers.IO) {
             val updatesDir = File(appCtx.cacheDir, "updates").apply { mkdirs() }
-            val targetFile = File(updatesDir, "flaply-update.apk")
-            if (targetFile.exists()) targetFile.delete()
+            // Clear stale APKs / partial files so every version gets a fresh URI
+            updatesDir.listFiles()?.forEach { old ->
+                if (old.name.endsWith(".apk") || old.name.endsWith(".part")) {
+                    runCatching { old.delete() }
+                }
+            }
+            val safeVer = info.versionName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val partFile = File(updatesDir, "flaply-$safeVer.apk.part")
+            val targetFile = File(updatesDir, "flaply-$safeVer.apk")
 
             var conn: HttpURLConnection? = null
             try {
                 conn = (URL(info.apkUrl).openConnection() as HttpURLConnection).apply {
                     instanceFollowRedirects = true
                     connectTimeout = 10_000
-                    readTimeout = 20_000
+                    readTimeout = 25_000
+                    setRequestProperty("Accept-Encoding", "identity")
                 }
                 if (conn.responseCode !in 200..299) {
                     error("HTTP ${conn.responseCode}")
@@ -224,7 +232,7 @@ object FlaplyUpdateManager {
                 var lastEmitMs = 0L
 
                 conn.inputStream.use { input ->
-                    FileOutputStream(targetFile).use { output ->
+                    FileOutputStream(partFile).use { output ->
                         while (true) {
                             val read = input.read(buf)
                             if (read <= 0) break
@@ -237,14 +245,44 @@ object FlaplyUpdateManager {
                                 _state.value = UpdateState.Downloading(info, downloaded, total, p)
                             }
                         }
+                        output.flush()
+                        runCatching { output.fd.sync() }
                     }
+                }
+
+                // Verify complete download before presenting Install
+                if (total > 0L && downloaded != total) {
+                    partFile.delete()
+                    _state.value = UpdateState.Error(info, "Download incomplete. Please retry.")
+                    return@launch
+                }
+                if (partFile.length() < 1_000_000L) {
+                    partFile.delete()
+                    _state.value = UpdateState.Error(info, "Update file looks incomplete. Retry.")
+                    return@launch
+                }
+                // Validate APK parses cleanly with Android's own PackageParser before renaming
+                val archivePkg = runCatching {
+                    appCtx.packageManager.getPackageArchiveInfo(partFile.absolutePath, 0)?.packageName
+                }.getOrNull()
+                if (archivePkg != appCtx.packageName) {
+                    partFile.delete()
+                    _state.value = UpdateState.Error(info, "Update file could not be verified. Retry.")
+                    return@launch
+                }
+                if (targetFile.exists()) targetFile.delete()
+                if (!partFile.renameTo(targetFile)) {
+                    partFile.copyTo(targetFile, overwrite = true)
+                    partFile.delete()
                 }
                 _state.value = UpdateState.ReadyToInstall(info, targetFile)
             } catch (ce: CancellationException) {
+                if (partFile.exists()) partFile.delete()
                 if (targetFile.exists()) targetFile.delete()
                 _state.value = UpdateState.Available(info)
                 throw ce
             } catch (_: Throwable) {
+                if (partFile.exists()) partFile.delete()
                 if (targetFile.exists()) targetFile.delete()
                 _state.value = UpdateState.Error(info, "Download failed. Check your connection.")
             } finally {
@@ -265,7 +303,20 @@ object FlaplyUpdateManager {
     }
 
     fun installDownloadedApk(context: Context, apkFile: File) {
-        if (!apkFile.exists()) return
+        val currentInfo = (_state.value as? UpdateState.ReadyToInstall)?.info
+            ?: (_state.value as? UpdateState.Error)?.info
+        if (!apkFile.exists() || apkFile.length() < 1_000_000L) {
+            _state.value = UpdateState.Error(currentInfo, "Update file missing. Tap Retry.")
+            return
+        }
+        val archivePkg = runCatching {
+            context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)?.packageName
+        }.getOrNull()
+        if (archivePkg != context.packageName) {
+            runCatching { apkFile.delete() }
+            _state.value = UpdateState.Error(currentInfo, "Update file unreadable. Tap Retry.")
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             val permIntent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -276,16 +327,32 @@ object FlaplyUpdateManager {
             runCatching { context.startActivity(permIntent) }
             return
         }
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            apkFile
-        )
-        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                apkFile
+            )
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                // ClipData ensures read permission propagates reliably on ColorOS/Oppo/OnePlus/Android 11+
+                clipData = android.content.ClipData.newRawUri("Flaply Update", uri)
+                addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP
+                )
+            }
+            context.packageManager.queryIntentActivities(installIntent, 0).forEach { resolveInfo ->
+                val pkg = resolveInfo.activityInfo?.packageName ?: return@forEach
+                runCatching {
+                    context.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            context.startActivity(installIntent)
+        } catch (_: Throwable) {
+            _state.value = UpdateState.Error(currentInfo, "Couldn't open installer. Download in browser.")
         }
-        runCatching { context.startActivity(installIntent) }
     }
 }
 
@@ -506,6 +573,14 @@ fun RisingLiquidUpdateCapsule(
                         ) {
                             Text("Install", color = onStatus, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                         }
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Dismiss update",
+                            tint = textColor.copy(alpha = 0.62f),
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable(onClick = onDismiss)
+                        )
                     }
                     is UpdateState.Error -> {
                         Box(
@@ -519,6 +594,14 @@ fun RisingLiquidUpdateCapsule(
                         ) {
                             Text("Retry", color = onStatus, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                         }
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Dismiss error",
+                            tint = textColor.copy(alpha = 0.62f),
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable(onClick = onDismiss)
+                        )
                     }
                     else -> Unit
                 }
