@@ -246,7 +246,7 @@ object FlaplyUpdateManager {
                 throw ce
             } catch (_: Throwable) {
                 if (targetFile.exists()) targetFile.delete()
-                _state.value = UpdateState.Error(info, "Download failed — check connection")
+                _state.value = UpdateState.Error(info, "Download failed. Check your connection.")
             } finally {
                 conn?.disconnect()
             }

@@ -55,7 +55,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import com.flaply.focus.ui.theme.JetBrainsMonoFontFamily
+import com.flaply.focus.ui.theme.SpaceGroteskFontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -108,7 +111,7 @@ fun FullScreenAlarmPage(
                 )
                 val activeCount = state.alarms.count { it.enabled }
                 Text(
-                    text = if (activeCount == 0) "No active alarms — rest easy"
+                    text = if (activeCount == 0) "No active alarms. Rest easy."
                     else "$activeCount armed • rings even when closed",
                     color = textColor.copy(alpha = 0.68f),
                     fontSize = 12.sp
@@ -169,64 +172,68 @@ fun FullScreenAlarmPage(
             ) {
                 items(state.alarms, key = { it.id }) { alarm ->
                     val (timeText, suffix) = alarm.formattedTime(appearance.use24HourClock)
-                    Row(
+                    AnimatedDeleteContainer(
+                        promptText = "Delete alarm?",
+                        iconTint = textColor.copy(alpha = 0.58f),
+                        hapticsEnabled = appearance.hapticsEnabled,
+                        onConfirmedDelete = { onDeleteAlarm(alarm.id) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(20.dp))
                             .background(cardBg)
+                            .border(1.dp, textColor.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
                             .clickable {
                                 editingAlarm = alarm
                                 showEditor = true
                             }
-                            .padding(horizontal = 18.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.Bottom) {
+                            .padding(horizontal = 18.dp, vertical = 14.dp)
+                    ) { deleteBtn ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.Bottom) {
+                                    Text(
+                                        text = timeText,
+                                        color = if (alarm.enabled) textColor else textColor.copy(alpha = 0.45f),
+                                        fontSize = 36.sp,
+                                        fontWeight = FontWeight.Black,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = suffix,
+                                        color = if (alarm.enabled) accent else textColor.copy(alpha = 0.4f),
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(bottom = 5.dp)
+                                    )
+                                }
                                 Text(
-                                    text = timeText,
-                                    color = if (alarm.enabled) textColor else textColor.copy(alpha = 0.45f),
-                                    fontSize = 36.sp,
-                                    fontWeight = FontWeight.Black,
-                                    maxLines = 1,
-                                    softWrap = false
+                                    text = "${alarm.label} • ${alarm.repeatSummary()}",
+                                    color = textColor.copy(alpha = 0.78f),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
                                 )
-                                Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = suffix,
-                                    color = if (alarm.enabled) accent else textColor.copy(alpha = 0.4f),
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(bottom = 5.dp)
+                                    text = alarm.soundTitle,
+                                    color = textColor.copy(alpha = 0.55f),
+                                    fontSize = 11.sp
                                 )
                             }
-                            Text(
-                                text = "${alarm.label} • ${alarm.repeatSummary()}",
-                                color = textColor.copy(alpha = 0.78f),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = alarm.soundTitle,
-                                color = textColor.copy(alpha = 0.55f),
-                                fontSize = 11.sp
-                            )
-                        }
 
-                        IconButton(onClick = { onDeleteAlarm(alarm.id) }) {
-                            Icon(
-                                Icons.Rounded.DeleteOutline,
-                                contentDescription = "Delete alarm",
-                                tint = textColor.copy(alpha = 0.55f)
+                            deleteBtn()
+                            Spacer(Modifier.width(10.dp))
+                            FlaplyGhostSwitch(
+                                checked = alarm.enabled,
+                                onCheckedChange = { onToggleAlarm(alarm.id, it) },
+                                accentColor = accent
                             )
                         }
-                        FlaplyGhostSwitch(
-                            checked = alarm.enabled,
-                            onCheckedChange = { onToggleAlarm(alarm.id, it) },
-                            accentColor = accent
-                        )
                     }
                 }
             }
@@ -266,9 +273,8 @@ private fun AlarmEditorBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var hour by remember { mutableIntStateOf(initialAlarm?.hour ?: 7) }
     var minute by remember { mutableIntStateOf(initialAlarm?.minute ?: 0) }
-    var label by remember { mutableStateOf(initialAlarm?.label ?: "Alarm") }
+    var label by remember { mutableStateOf(initialAlarm?.label ?: "Morning Wake") }
     var repeatDays by remember { mutableStateOf(initialAlarm?.repeatDays ?: emptySet()) }
-    // "Only once" is the default for a new alarm, and any saved empty repeat set reopens as Only once.
     var onlyOnce by remember { mutableStateOf(initialAlarm?.repeatDays.isNullOrEmpty()) }
     var soundUri by remember { mutableStateOf(initialAlarm?.soundUri) }
     var soundTitle by remember { mutableStateOf(initialAlarm?.soundTitle ?: "Default System Alarm") }
@@ -285,23 +291,125 @@ private fun AlarmEditorBottomSheet(
         Calendar.SATURDAY to "S"
     )
 
+    val countdownText = remember(hour, minute, onlyOnce, repeatDays) {
+        val now = Calendar.getInstance()
+        val target = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        if (onlyOnce || repeatDays.isEmpty()) {
+            if (!target.after(now)) target.add(Calendar.DAY_OF_YEAR, 1)
+        } else {
+            var checked = 0
+            while (checked < 8 && (!target.after(now) || target.get(Calendar.DAY_OF_WEEK) !in repeatDays)) {
+                target.add(Calendar.DAY_OF_YEAR, 1)
+                checked++
+            }
+        }
+        val diffMin = ((target.timeInMillis - now.timeInMillis).coerceAtLeast(0L) + 59_999L) / 60_000L
+        val d = diffMin / (24 * 60)
+        val h = (diffMin % (24 * 60)) / 60
+        val m = diffMin % 60
+        when {
+            d > 0 -> "IN ${d}D ${h}H"
+            h > 0 -> "IN ${h}H ${m.toString().padStart(2, '0')}M"
+            else -> "IN ${m}M"
+        }
+    }
+
+    val displayHourText = if (use24Hour) {
+        hour.toString().padStart(2, '0')
+    } else {
+        hour24To12(hour).hour.toString().padStart(2, '0')
+    }
+    val displayMinText = minute.toString().padStart(2, '0')
+    val displaySuffix = if (hour >= 12) "PM" else "AM"
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        containerColor = Color(0xFF070C12),
+        contentColor = Color(0xFFF4F6FA),
+        dragHandle = null
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 22.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(
-                text = if (initialAlarm == null) "New Alarm" else "Edit Alarm",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            // Top bar: Cancel + live countdown
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "CANCEL",
+                    color = Color.White.copy(alpha = 0.48f),
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.1.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable(onClick = onDismiss)
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                )
+                Text(
+                    text = countdownText,
+                    color = accentColor,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.1.sp
+                )
+            }
 
+            // Hero readout
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = "$displayHourText:$displayMinText",
+                        color = Color(0xFFF4F6FA),
+                        fontFamily = SpaceGroteskFontFamily,
+                        fontSize = 42.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-1).sp,
+                        lineHeight = 42.sp
+                    )
+                    if (!use24Hour) {
+                        Spacer(Modifier.width(7.dp))
+                        Text(
+                            text = displaySuffix,
+                            color = accentColor,
+                            fontFamily = SpaceGroteskFontFamily,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(bottom = 5.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = if (initialAlarm == null) "NEW ALARM" else "EDIT ALARM",
+                    color = Color.White.copy(alpha = 0.40f),
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 9.5.sp,
+                    letterSpacing = 1.6.sp
+                )
+            }
+
+            // 3-Column Roller Drum: Hour : Minute | AM/PM Roller
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
@@ -309,154 +417,228 @@ private fun AlarmEditorBottomSheet(
             ) {
                 if (use24Hour) {
                     WheelRollerPicker(
-                        label = "Hour",
+                        label = "",
                         value = hour,
                         range = 0..23,
                         accentColor = accentColor,
-                        width = 92.dp,
-                        itemHeight = 44.dp
+                        width = 86.dp,
+                        itemHeight = 42.dp
                     ) { hour = it }
                 } else {
                     val hour12 = hour24To12(hour)
                     WheelRollerPicker(
-                        label = "Hour",
+                        label = "",
                         value = hour12.hour,
                         range = 1..12,
                         accentColor = accentColor,
-                        width = 92.dp,
-                        itemHeight = 44.dp
+                        width = 82.dp,
+                        itemHeight = 42.dp
                     ) { pickedHour ->
                         hour = hour12To24(pickedHour, hour >= 12)
                     }
                 }
                 Text(
                     text = ":",
-                    fontSize = 30.sp,
+                    color = accentColor,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 24.sp,
                     fontWeight = FontWeight.Black,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp)
+                    modifier = Modifier.padding(horizontal = 8.dp)
                 )
                 WheelRollerPicker(
-                    label = "Minute",
+                    label = "",
                     value = minute,
                     range = 0..59,
                     accentColor = accentColor,
-                    width = 92.dp,
-                    itemHeight = 44.dp
+                    width = 82.dp,
+                    itemHeight = 42.dp
                 ) { minute = it }
                 if (!use24Hour) {
-                    AmPmSelector(
-                        isPm = hour >= 12,
+                    Spacer(Modifier.width(10.dp))
+                    WheelRollerPicker(
+                        label = "",
+                        value = if (hour >= 12) 1 else 0,
+                        range = 0..1,
+                        labels = listOf("AM", "PM"),
                         accentColor = accentColor,
-                        modifier = Modifier.padding(top = 22.dp, start = 10.dp)
-                    ) { pm ->
-                        hour = hour12To24(hour24To12(hour).hour, pm)
+                        width = 68.dp,
+                        itemHeight = 42.dp
+                    ) { idx ->
+                        hour = hour12To24(hour24To12(hour).hour, idx == 1)
                     }
                 }
             }
 
-            OutlinedTextField(
-                value = label,
-                onValueChange = { label = it },
-                label = { Text("Alarm label") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Text("Repeat", fontWeight = FontWeight.SemiBold)
-            RepeatModeSelector(
-                onlyOnce = onlyOnce,
-                accentColor = accentColor,
-                onOnlyOnce = {
-                    onlyOnce = true
-                    repeatDays = emptySet()
-                },
-                onRepeatDays = { onlyOnce = false }
-            )
-            if (!onlyOnce && repeatDays.isEmpty()) {
-                Text(
-                    text = "Tap the days you want it to repeat",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            // Sleek capsule label input
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.045f))
+                    .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(50))
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (label.isEmpty()) {
+                    Text(
+                        text = "Alarm label",
+                        color = Color.White.copy(alpha = 0.34f),
+                        fontSize = 13.5.sp
+                    )
+                }
+                BasicTextField(
+                    value = label,
+                    onValueChange = { label = it },
+                    singleLine = true,
+                    cursorBrush = SolidColor(accentColor),
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        color = Color(0xFFF4F6FA),
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
+
+            // Floating segmented Once / Repeat capsule
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.04f))
+                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
+                    .padding(4.dp)
+            ) {
+                listOf(true to "Once", false to "Repeat").forEach { (isOnceOption, text) ->
+                    val active = onlyOnce == isOnceOption
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (active) accentColor.copy(alpha = 0.16f) else Color.Transparent)
+                            .border(
+                                width = 1.dp,
+                                color = if (active) accentColor.copy(alpha = 0.45f) else Color.Transparent,
+                                shape = RoundedCornerShape(50)
+                            )
+                            .clickable {
+                                onlyOnce = isOnceOption
+                                if (isOnceOption) repeatDays = emptySet()
+                            }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = text,
+                            color = if (active) accentColor else Color.White.copy(alpha = 0.44f),
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            // Hairline circular day stamps
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val chipGap = 4.dp
-                val chipWidth = ((maxWidth - chipGap * 6f) / 7f).coerceAtMost(48.dp)
+                val chipSize = ((maxWidth - chipGap * 6f) / 7f).coerceAtMost(40.dp)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     dayChips.forEach { (calDay, short) ->
                         val selected = !onlyOnce && calDay in repeatDays
-                        val chipShape = CircleShape
                         Box(
                             modifier = Modifier
-                                .size(width = chipWidth, height = 48.dp)
-                                .clickable(enabled = !onlyOnce) {
+                                .size(chipSize)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        selected -> accentColor.copy(alpha = 0.16f)
+                                        else -> Color.White.copy(alpha = 0.03f)
+                                    }
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = when {
+                                        selected -> accentColor.copy(alpha = 0.56f)
+                                        else -> Color.White.copy(alpha = 0.10f)
+                                    },
+                                    shape = CircleShape
+                                )
+                                .clickable {
+                                    if (onlyOnce) onlyOnce = false
                                     repeatDays = if (selected) repeatDays - calDay else repeatDays + calDay
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(chipShape)
-                                    .background(
-                                        when {
-                                            onlyOnce -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                                            selected -> accentColor
-                                            else -> MaterialTheme.colorScheme.surfaceVariant
-                                        }
-                                    )
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (selected) accentColor else Color.Transparent,
-                                        shape = chipShape
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = short,
-                                    color = when {
-                                        onlyOnce -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)
-                                        selected -> Color.Black
-                                        else -> MaterialTheme.colorScheme.onSurface
-                                    },
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            Text(
+                                text = short,
+                                color = when {
+                                    selected -> accentColor
+                                    onlyOnce -> Color.White.copy(alpha = 0.28f)
+                                    else -> Color.White.copy(alpha = 0.55f)
+                                },
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
             }
 
+            // Combined Sound + Vibrate floating capsule dock
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                    .clickable { showSoundPicker = true }
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = accentColor)
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Alarm Sound", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text(soundTitle, style = MaterialTheme.typography.bodySmall)
-                }
-                Text("Pick", color = accentColor, fontWeight = FontWeight.Bold)
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.04f))
+                    .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(50))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Vibrate", fontWeight = FontWeight.Medium)
-                FlaplyGhostSwitch(checked = vibrate, onCheckedChange = { vibrate = it }, accentColor = accentColor)
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { showSoundPicker = true }
+                        .padding(end = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.NotificationsActive,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        text = soundTitle,
+                        color = Color.White.copy(alpha = 0.84f),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Vibrate",
+                        color = Color.White.copy(alpha = 0.50f),
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 10.5.sp
+                    )
+                    FlaplyGhostSwitch(checked = vibrate, onCheckedChange = { vibrate = it }, accentColor = accentColor)
+                }
             }
 
+            // Bottom-Glow Save Alarm pill
             FlaplyGhostButton(
                 onClick = {
                     onSave(
@@ -466,7 +648,6 @@ private fun AlarmEditorBottomSheet(
                             minute = minute,
                             label = label.trim().ifEmpty { "Alarm" },
                             enabled = true,
-                            // Repeat on days with no day tapped falls back to Only once.
                             repeatDays = if (onlyOnce || repeatDays.isEmpty()) emptySet() else repeatDays,
                             soundUri = soundUri,
                             soundTitle = soundTitle,
@@ -477,13 +658,18 @@ private fun AlarmEditorBottomSheet(
                 accentColor = accentColor,
                 isPrimary = true,
                 textColor = accentColor,
-                cornerRadius = 14.dp,
+                cornerRadius = 50.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Save Alarm", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    text = "Save Alarm",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(8.dp))
         }
     }
 
@@ -500,128 +686,6 @@ private fun AlarmEditorBottomSheet(
                 soundTitle = title ?: "System Sound"
             },
             onDismiss = { showSoundPicker = false }
-        )
-    }
-}
-
-@Composable
-private fun AmPmSelector(
-    isPm: Boolean,
-    accentColor: Color,
-    modifier: Modifier = Modifier,
-    onSelect: (Boolean) -> Unit
-) {
-    val options = listOf(false to "AM", true to "PM")
-    Column(
-        modifier = modifier
-            .height(132.dp)
-            .selectableGroup(),
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        options.forEach { (pm, label) ->
-            val selected = pm == isPm
-            val shape = RoundedCornerShape(14.dp)
-            Box(
-                modifier = Modifier
-                    .width(56.dp)
-                    .height(48.dp)
-                    .clip(shape)
-                    .background(
-                        if (selected) accentColor else MaterialTheme.colorScheme.surfaceVariant
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = if (selected) accentColor
-                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
-                        shape = shape
-                    )
-                    .selectable(
-                        selected = selected,
-                        role = Role.RadioButton,
-                        onClick = { onSelect(pm) }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label,
-                    color = if (selected) Color.Black else MaterialTheme.colorScheme.onSurface,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 0.6.sp
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun RepeatModeSelector(
-    onlyOnce: Boolean,
-    accentColor: Color,
-    onOnlyOnce: () -> Unit,
-    onRepeatDays: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        RepeatModeSegment(
-            label = "Only once",
-            selected = onlyOnce,
-            accentColor = accentColor,
-            modifier = Modifier.weight(1f),
-            onClick = onOnlyOnce
-        )
-        RepeatModeSegment(
-            label = "Repeat on days",
-            selected = !onlyOnce,
-            accentColor = accentColor,
-            modifier = Modifier.weight(1f),
-            onClick = onRepeatDays
-        )
-    }
-}
-
-@Composable
-private fun RepeatModeSegment(
-    label: String,
-    selected: Boolean,
-    accentColor: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val shape = RoundedCornerShape(50)
-    Box(
-        modifier = modifier
-            .height(48.dp)
-            .clip(shape)
-            .background(
-                if (selected) accentColor else MaterialTheme.colorScheme.surfaceVariant
-            )
-            .border(
-                width = 1.dp,
-                color = if (selected) accentColor else Color.Transparent,
-                shape = shape
-            )
-            .selectable(
-                selected = selected,
-                role = Role.RadioButton,
-                onClick = onClick
-            )
-            .padding(horizontal = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            color = if (selected) Color.Black else MaterialTheme.colorScheme.onSurface,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            softWrap = false
         )
     }
 }

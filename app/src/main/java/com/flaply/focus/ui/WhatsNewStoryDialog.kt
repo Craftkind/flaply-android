@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.flaply.focus.BuildConfig
 import com.flaply.focus.ui.theme.JetBrainsMonoFontFamily
-import com.flaply.focus.ui.theme.OutfitFontFamily
+import com.flaply.focus.ui.theme.SpaceGroteskFontFamily
 
 private enum class WhatsNewIconKind {
     CALENDAR,
@@ -76,32 +76,32 @@ private data class WhatsNewSlide(
 
 private val CurrentReleaseSlides = listOf(
     WhatsNewSlide(
-        kicker = "DAY VIEW",
+        kicker = "TIMERS",
         num = "01",
-        title = "True Monolith Editorial",
-        description = "Big month header, W01 week numbering, upper-right ghost numeral, monumental date with inline Day Left indicator, and full-width 7-day focus bars.",
-        icon = WhatsNewIconKind.CALENDAR
-    ),
-    WhatsNewSlide(
-        kicker = "MONTH VIEW",
-        num = "02",
-        title = "Full Month Names & Tighter Grid",
-        description = "Long month names like August, September, and December now get their own full-width line with zero ellipsis — plus dynamic 5 or 6 rows with no empty trailing week.",
-        icon = WhatsNewIconKind.HEATMAP
-    ),
-    WhatsNewSlide(
-        kicker = "QUICK ACTIONS",
-        num = "03",
-        title = "Physical Dog-Ear Peel",
-        description = "The calendar card now uses the same breathing, folded-back paper corner peel as the Timer stop button — drag diagonally or tap to peel, and fold smoothly back when closed.",
+        title = "Run as many timers as you want",
+        description = "Hold the minutes card to add another timer. Swipe up or down to flip between them, and enjoy a cleaner live badge tucked opposite AM/PM on your clock.",
         icon = WhatsNewIconKind.SPOTLIGHT
     ),
     WhatsNewSlide(
-        kicker = "TRANSITION",
-        num = "04",
-        title = "Unhurried Desk-Fan + Haptics",
-        description = "Holding the day page slowly fans calm matte sheets outward with delicate, progressively softer ticks synced to the Soft Cotton Slip sound.",
+        kicker = "ALARMS",
+        num = "02",
+        title = "A calmer way to set alarms",
+        description = "Edit Alarm now features a sleek dark layout with smooth hour, minute, and AM/PM rollers, a live countdown, and simple repeat day picks.",
         icon = WhatsNewIconKind.TEAR_SOUND
+    ),
+    WhatsNewSlide(
+        kicker = "CALENDAR",
+        num = "03",
+        title = "Notes, reminders, and gentle streaks",
+        description = "Hold any day in the month view to peek at everything saved there. Pick exact reminder times with a roller, tap your glowing streak line for details, and enjoy a slower page fan.",
+        icon = WhatsNewIconKind.CALENDAR
+    ),
+    WhatsNewSlide(
+        kicker = "POLISH",
+        num = "04",
+        title = "Safer taps and matching style",
+        description = "Running timers will not reset by accident anymore. Deleting items now pops the lid open with a quick confirmation, and the welcome guide matches your glowing ghost buttons.",
+        icon = WhatsNewIconKind.HEATMAP
     )
 )
 
@@ -316,7 +316,7 @@ fun WhatsNewStoryOverlay(
                         Text(
                             text = slide.title,
                             color = Color(0xFFF5F6FA),
-                            fontFamily = OutfitFontFamily,
+                            fontFamily = SpaceGroteskFontFamily,
                             fontSize = 23.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-0.4).sp,

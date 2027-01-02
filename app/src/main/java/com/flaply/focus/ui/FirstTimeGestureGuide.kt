@@ -67,7 +67,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.flaply.focus.model.RotationMode
-import com.flaply.focus.ui.theme.OutfitFontFamily
+import com.flaply.focus.ui.theme.JetBrainsMonoFontFamily
+import com.flaply.focus.ui.theme.SpaceGroteskFontFamily
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -84,7 +85,7 @@ private val GuideSteps = listOf(
     ),
     GuideStepMeta(
         title = "Quick-jump edge rail",
-        subtitle = "Tap or swipe to peek the glowing right-edge line — drag it vertically to jump all 8 screens."
+        subtitle = "Tap or swipe to peek the glowing right-edge line. Drag it vertically to jump all 8 screens."
     ),
     GuideStepMeta(
         title = "Adjust brightness",
@@ -93,6 +94,10 @@ private val GuideSteps = listOf(
     GuideStepMeta(
         title = "Resize your clock",
         subtitle = "Pinch in or out to scale the split-flap digits smoothly."
+    ),
+    GuideStepMeta(
+        title = "See your day, visually",
+        subtitle = "Built for ADHD brains and time blindness. Set your day hours inside Calendar to see how much day is actually left."
     ),
     GuideStepMeta(
         title = "Choose orientation",
@@ -185,31 +190,29 @@ fun FirstTimeGestureGuideOverlay(
                             Text(
                                 text = "STEP ${step + 1} OF $totalSteps",
                                 color = accentColor,
-                                fontFamily = OutfitFontFamily,
-                                fontSize = 11.sp,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.6.sp
+                                letterSpacing = 1.4.sp
                             )
                         }
 
                         if (step < totalSteps - 1) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Color.White.copy(alpha = 0.06f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
-                                    .clickable {
-                                        softTick()
-                                        onDismiss()
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                            FlaplyGhostButton(
+                                onClick = {
+                                    softTick()
+                                    onDismiss()
+                                },
+                                accentColor = accentColor,
+                                isPrimary = false,
+                                textColor = Color.White.copy(alpha = 0.78f),
+                                cornerRadius = 50.dp
                             ) {
                                 Text(
                                     text = "Skip",
-                                    color = Color.White.copy(alpha = 0.68f),
-                                    fontFamily = OutfitFontFamily,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         } else {
@@ -254,17 +257,16 @@ fun FirstTimeGestureGuideOverlay(
                             Text(
                                 text = current.title,
                                 color = Color(0xFFF5F6FA),
-                                fontFamily = OutfitFontFamily,
-                                fontSize = if (isCompact) 19.sp else 22.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = (-0.3).sp,
+                                fontFamily = SpaceGroteskFontFamily,
+                                fontSize = if (isCompact) 19.sp else 23.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.4).sp,
                                 textAlign = TextAlign.Center
                             )
                             Spacer(Modifier.height(if (isCompact) 2.dp else 6.dp))
                             Text(
                                 text = current.subtitle,
-                                color = Color.White.copy(alpha = 0.60f),
-                                fontFamily = OutfitFontFamily,
+                                color = Color.White.copy(alpha = 0.64f),
                                 fontSize = if (isCompact) 12.sp else 13.sp,
                                 fontWeight = FontWeight.Medium,
                                 lineHeight = if (isCompact) 16.sp else 19.sp,
@@ -314,6 +316,7 @@ fun FirstTimeGestureGuideOverlay(
                                 1 -> EdgeScrubberStage(cycle = cycle, accentColor = accentColor, isCompact = isCompact)
                                 2 -> BrightnessStage(cycle = cycle, accentColor = accentColor, isCompact = isCompact)
                                 3 -> PinchResizeStage(cycle = cycle, accentColor = accentColor, isCompact = isCompact)
+                                4 -> DayLeftGuideStage(cycle = cycle, accentColor = accentColor, isCompact = isCompact)
                                 else -> OrientationStage(
                                     selectedMode = selectedRotationMode,
                                     accentColor = accentColor,
@@ -359,59 +362,111 @@ fun FirstTimeGestureGuideOverlay(
 
                     Spacer(Modifier.height(if (isCompact) 10.dp else 16.dp))
 
-                    // Back + Next / Start Flaply controls
+                    // Ghost Back + Next / Start Flaply controls
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val canGoBack = step > 0
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
-                                .alpha(if (canGoBack) 1f else 0.35f)
-                                .clickable(enabled = canGoBack) {
-                                    softTick()
-                                    step--
-                                }
-                                .padding(horizontal = 22.dp, vertical = if (isCompact) 10.dp else 13.dp),
-                            contentAlignment = Alignment.Center
+                        FlaplyGhostButton(
+                            onClick = {
+                                softTick()
+                                step--
+                            },
+                            enabled = canGoBack,
+                            accentColor = accentColor,
+                            isPrimary = false,
+                            textColor = Color.White.copy(alpha = 0.88f),
+                            cornerRadius = 50.dp
                         ) {
                             Text(
                                 text = "Back",
-                                color = Color.White.copy(alpha = 0.88f),
-                                fontFamily = OutfitFontFamily,
-                                fontSize = 13.sp,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
 
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(50))
-                                .background(accentColor)
-                                .clickable {
-                                    softTick()
-                                    if (step < totalSteps - 1) step++ else onDismiss()
-                                }
-                                .padding(vertical = if (isCompact) 10.dp else 13.dp),
-                            contentAlignment = Alignment.Center
+                        FlaplyGhostButton(
+                            onClick = {
+                                softTick()
+                                if (step < totalSteps - 1) step++ else onDismiss()
+                            },
+                            accentColor = accentColor,
+                            isPrimary = true,
+                            textColor = accentColor,
+                            cornerRadius = 50.dp,
+                            modifier = Modifier.weight(1f)
                         ) {
                             Text(
                                 text = if (step == totalSteps - 1) "Start Flaply" else "Next",
-                                color = onAccent,
-                                fontFamily = OutfitFontFamily,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DayLeftGuideStage(
+    cycle: Float,
+    accentColor: Color,
+    isCompact: Boolean
+) {
+    val barFrac = (0.35f + 0.42f * kotlin.math.sin(cycle * Math.PI).toFloat()).coerceIn(0.25f, 0.82f)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp, vertical = if (isCompact) 14.dp else 22.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "64% DAY LEFT",
+            color = accentColor,
+            fontFamily = JetBrainsMonoFontFamily,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.6.sp
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "09:00 to 23:00",
+            color = Color(0xFFF5F6FA),
+            fontFamily = SpaceGroteskFontFamily,
+            fontSize = if (isCompact) 22.sp else 26.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(16.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.09f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(barFrac)
+                    .clip(RoundedCornerShape(50))
+                    .background(accentColor)
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = "Time blindness makes hours vanish quietly. Seeing your real day left inside Calendar keeps your focus grounded.",
+            color = Color.White.copy(alpha = 0.62f),
+            fontSize = if (isCompact) 11.sp else 12.sp,
+            lineHeight = 17.sp,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
@@ -455,14 +510,14 @@ private fun PageSwipeStage(
                 Text(
                     text = "Settings",
                     color = Color(0xFFF5F6FA),
-                    fontFamily = OutfitFontFamily,
+                    fontFamily = SpaceGroteskFontFamily,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "Swipe right",
                     color = Color.White.copy(alpha = 0.46f),
-                    fontFamily = OutfitFontFamily,
+                    fontFamily = SpaceGroteskFontFamily,
                     fontSize = 11.5.sp
                 )
             }
@@ -480,14 +535,14 @@ private fun PageSwipeStage(
                 Text(
                     text = "Focus & Tools",
                     color = Color(0xFFF5F6FA),
-                    fontFamily = OutfitFontFamily,
+                    fontFamily = SpaceGroteskFontFamily,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "Swipe left",
                     color = Color.White.copy(alpha = 0.46f),
-                    fontFamily = OutfitFontFamily,
+                    fontFamily = SpaceGroteskFontFamily,
                     fontSize = 11.5.sp
                 )
             }
@@ -596,7 +651,7 @@ private fun BrightnessStage(
             Text(
                 text = "Two fingers up / down",
                 color = Color.White.copy(alpha = 0.74f),
-                fontFamily = OutfitFontFamily,
+                fontFamily = SpaceGroteskFontFamily,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -651,7 +706,7 @@ private fun PinchResizeStage(
             Text(
                 text = "09:30",
                 color = Color(0xFFF5F6FA),
-                fontFamily = OutfitFontFamily,
+                fontFamily = SpaceGroteskFontFamily,
                 fontSize = if (isCompact) 26.sp else 32.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-0.5).sp
@@ -683,7 +738,7 @@ private fun PinchResizeStage(
         Text(
             text = "Spread or pinch clock",
             color = Color.White.copy(alpha = 0.70f),
-            fontFamily = OutfitFontFamily,
+            fontFamily = SpaceGroteskFontFamily,
             fontSize = 12.5.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier
@@ -784,7 +839,7 @@ private fun OrientationStage(
                     Text(
                         text = shortLabel,
                         color = Color(0xFFF5F6FA),
-                        fontFamily = OutfitFontFamily,
+                        fontFamily = SpaceGroteskFontFamily,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -804,7 +859,7 @@ private fun OrientationStage(
             Text(
                 text = hint,
                 color = accentColor,
-                fontFamily = OutfitFontFamily,
+                fontFamily = SpaceGroteskFontFamily,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center
@@ -816,7 +871,7 @@ private fun OrientationStage(
         Text(
             text = "Change this or replay anytime in Settings → Behavior.",
             color = Color.White.copy(alpha = 0.46f),
-            fontFamily = OutfitFontFamily,
+            fontFamily = SpaceGroteskFontFamily,
             fontSize = 11.5.sp,
             textAlign = TextAlign.Center
         )

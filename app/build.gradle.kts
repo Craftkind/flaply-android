@@ -19,8 +19,8 @@ android {
         applicationId = "com.flaply.focus"
         minSdk = 24
         targetSdk = 35
-        versionCode = 19
-        versionName = "1.3.10"
+        versionCode = 20
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

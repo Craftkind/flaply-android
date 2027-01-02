@@ -96,11 +96,28 @@ data class StopwatchSessionState(
 )
 
 @Immutable
+data class ExtraTimerSlot(
+    val id: String,
+    val label: String,
+    val selectedPreset: TimerPreset,
+    val totalSeconds: Long,
+    val remainingSeconds: Long,
+    val runState: TimerRunState = TimerRunState.IDLE,
+    val endElapsedMs: Long = 0L
+) {
+    val progress: Float
+        get() = if (totalSeconds <= 0L) 0f
+        else ((totalSeconds - remainingSeconds).toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f)
+}
+
+@Immutable
 data class TimerUiState(
     val currentPage: AppPage = AppPage.CLOCK,
     val clockEpochMs: Long = System.currentTimeMillis(),
     val pomodoro: PomodoroSessionState = PomodoroSessionState(),
     val timer: TimerSessionState = TimerSessionState(),
+    val extraTimers: List<ExtraTimerSlot> = emptyList(),
+    val activeTimerIndex: Int = 0,
     val stopwatch: StopwatchSessionState = StopwatchSessionState(),
     val alarms: List<AlarmEntry> = emptyList(),
     val completedPomodoros: Int = 0,
@@ -185,6 +202,33 @@ data class TimerUiState(
         )
     }
 
+    fun extraTimerFlipDisplay(slot: ExtraTimerSlot): FlipClockDisplay {
+        val (left, right, extraSec) = TimerFormatter.splitCountdown(slot.remainingSeconds)
+        val endTimeText = if (slot.runState == TimerRunState.RUNNING) {
+            val endMillis = clockEpochMs + slot.remainingSeconds * 1000L
+            val fmt = if (appearance.use24HourClock) timerEndFmt24.get() else timerEndFmt12.get()
+            "Done at ${fmt?.format(Date(endMillis)) ?: ""}"
+        } else {
+            slot.label.uppercase()
+        }
+        val topLeft = when (slot.runState) {
+            TimerRunState.IDLE -> "${slot.label.uppercase()} · READY"
+            TimerRunState.RUNNING -> "${slot.label.uppercase()} · RUNNING"
+            TimerRunState.PAUSED -> "${slot.label.uppercase()} · PAUSED"
+            TimerRunState.FINISHED -> "TIME'S UP!"
+        }
+        return FlipClockDisplay(
+            leftDigits = left,
+            rightDigits = right,
+            topLeftText = topLeft,
+            topRightText = endTimeText,
+            bottomLeftText = slot.selectedPreset.label,
+            bottomRightText = extraSec
+        )
+    }
+
+    fun totalTimerCount(): Int = 1 + extraTimers.size
+
     fun stopwatchFlipDisplay(): FlipClockDisplay {
         val (left, right, corner) = TimerFormatter.splitStopwatch(stopwatch.elapsedMillis)
         val topLeft = when {
@@ -225,6 +269,8 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
 
     private var timerJob: Job? = null
     private var timerEndElapsedMs: Long = 0L
+
+    private var extraTimersJob: Job? = null
 
     private var stopwatchJob: Job? = null
     private var stopwatchStartElapsedMs: Long = 0L
@@ -753,6 +799,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun resetPomodoro() {
+        if (_uiState.value.pomodoro.runState == TimerRunState.RUNNING) return
         pomodoroJob?.cancel()
         if (_uiState.value.ringingSource == AlertSource.POMODORO) {
             alarmHelper.stopAll()
@@ -1108,6 +1155,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun resetTimer() {
+        if (_uiState.value.timer.runState == TimerRunState.RUNNING) return
         timerJob?.cancel()
         if (_uiState.value.ringingSource == AlertSource.TIMER) {
             alarmHelper.stopAll()
@@ -1197,6 +1245,221 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             soundUri = state.appearance.alertSoundUri,
             vibrate = true
         )
+    }
+
+    // --- Unlimited Multi-Timer Stack ---
+
+    fun addExtraTimer() {
+        val current = _uiState.value
+        val nextNum = current.extraTimers.size + 2
+        val preset = current.timer.presets.firstOrNull { it.durationSeconds == 300 }
+            ?: current.timer.presets.firstOrNull()
+            ?: current.timer.selectedPreset
+        val dur = preset.durationSeconds.toLong().coerceAtLeast(60L)
+        val slot = ExtraTimerSlot(
+            id = "extra_timer_${System.currentTimeMillis()}_$nextNum",
+            label = "Timer $nextNum",
+            selectedPreset = preset,
+            totalSeconds = dur,
+            remainingSeconds = dur,
+            runState = TimerRunState.IDLE
+        )
+        _uiState.update { state ->
+            val updated = state.extraTimers + slot
+            state.copy(
+                extraTimers = updated,
+                activeTimerIndex = updated.size // focus newly created timer immediately
+            )
+        }
+    }
+
+    fun removeExtraTimer(id: String) {
+        _uiState.update { state ->
+            val idx = state.extraTimers.indexOfFirst { it.id == id }
+            if (idx < 0) return@update state
+            val updated = state.extraTimers.filterNot { it.id == id }
+            val renumbered = updated.mapIndexed { i, slot ->
+                slot.copy(label = "Timer ${i + 2}")
+            }
+            val newActive = state.activeTimerIndex.coerceIn(0, renumbered.size)
+            state.copy(extraTimers = renumbered, activeTimerIndex = newActive)
+        }
+        syncExtraTimersTicker()
+    }
+
+    fun switchActiveTimer(delta: Int) {
+        _uiState.update { state ->
+            val total = state.totalTimerCount()
+            if (total <= 1) return@update state
+            val next = Math.floorMod(state.activeTimerIndex + delta, total)
+            state.copy(activeTimerIndex = next)
+        }
+    }
+
+    fun setActiveTimerIndex(index: Int) {
+        _uiState.update { state ->
+            val clamped = index.coerceIn(0, state.extraTimers.size)
+            state.copy(activeTimerIndex = clamped)
+        }
+    }
+
+    fun selectPresetForActiveTimer(preset: TimerPreset) {
+        val activeIdx = _uiState.value.activeTimerIndex
+        if (activeIdx == 0) {
+            selectTimerPreset(preset)
+            return
+        }
+        val extraIdx = activeIdx - 1
+        _uiState.update { state ->
+            val list = state.extraTimers.toMutableList()
+            val slot = list.getOrNull(extraIdx) ?: return@update state
+            val dur = preset.durationSeconds.toLong()
+            list[extraIdx] = slot.copy(
+                selectedPreset = preset,
+                totalSeconds = dur,
+                remainingSeconds = dur,
+                runState = TimerRunState.IDLE,
+                endElapsedMs = 0L
+            )
+            state.copy(extraTimers = list)
+        }
+        syncExtraTimersTicker()
+    }
+
+    fun startOrPauseActiveTimer() {
+        val state = _uiState.value
+        val activeIdx = state.activeTimerIndex
+        if (activeIdx == 0) {
+            if (state.timer.runState == TimerRunState.RUNNING) pauseTimer()
+            else startOrResumeTimer()
+            return
+        }
+        val extraIdx = activeIdx - 1
+        val slot = state.extraTimers.getOrNull(extraIdx) ?: return
+        if (slot.runState == TimerRunState.RUNNING) {
+            val leftMs = (slot.endElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            val leftSec = ((leftMs + 999L) / 1000L).coerceAtLeast(0L)
+            _uiState.update { s ->
+                val list = s.extraTimers.toMutableList()
+                val cur = list.getOrNull(extraIdx) ?: return@update s
+                list[extraIdx] = cur.copy(
+                    remainingSeconds = leftSec,
+                    runState = TimerRunState.PAUSED,
+                    endElapsedMs = 0L
+                )
+                s.copy(extraTimers = list)
+            }
+        } else {
+            val startRem = if (slot.runState == TimerRunState.FINISHED || slot.remainingSeconds <= 0L) {
+                slot.totalSeconds
+            } else slot.remainingSeconds
+            if (startRem <= 0L) return
+            val endMs = SystemClock.elapsedRealtime() + startRem * 1000L
+            _uiState.update { s ->
+                val list = s.extraTimers.toMutableList()
+                val cur = list.getOrNull(extraIdx) ?: return@update s
+                list[extraIdx] = cur.copy(
+                    remainingSeconds = startRem,
+                    runState = TimerRunState.RUNNING,
+                    endElapsedMs = endMs
+                )
+                s.copy(
+                    extraTimers = list,
+                    ringingSource = if (s.ringingSource == AlertSource.TIMER) null else s.ringingSource
+                )
+            }
+        }
+        syncExtraTimersTicker()
+    }
+
+    fun resetActiveTimer() {
+        val state = _uiState.value
+        val activeIdx = state.activeTimerIndex
+        if (activeIdx == 0) {
+            resetTimer()
+            return
+        }
+        val extraIdx = activeIdx - 1
+        val slot = state.extraTimers.getOrNull(extraIdx) ?: return
+        // Disallow reset while actively running to avoid accidental touches
+        if (slot.runState == TimerRunState.RUNNING) return
+        val dur = slot.selectedPreset.durationSeconds.toLong()
+        _uiState.update { s ->
+            val list = s.extraTimers.toMutableList()
+            val cur = list.getOrNull(extraIdx) ?: return@update s
+            list[extraIdx] = cur.copy(
+                totalSeconds = dur,
+                remainingSeconds = dur,
+                runState = TimerRunState.IDLE,
+                endElapsedMs = 0L
+            )
+            s.copy(extraTimers = list)
+        }
+        syncExtraTimersTicker()
+    }
+
+    private fun syncExtraTimersTicker() {
+        val hasRunning = _uiState.value.extraTimers.any { it.runState == TimerRunState.RUNNING }
+        if (!hasRunning) {
+            extraTimersJob?.cancel()
+            extraTimersJob = null
+            return
+        }
+        if (extraTimersJob?.isActive == true) return
+        extraTimersJob = viewModelScope.launch {
+            while (isActive) {
+                val now = SystemClock.elapsedRealtime()
+                val finishedLabels = mutableListOf<String>()
+                var changed = false
+                var anyStillRunning = false
+                _uiState.update { state ->
+                    if (state.extraTimers.none { it.runState == TimerRunState.RUNNING }) return@update state
+                    val updated = state.extraTimers.map { slot ->
+                        if (slot.runState != TimerRunState.RUNNING) slot
+                        else {
+                            val remMs = slot.endElapsedMs - now
+                            if (remMs <= 0L) {
+                                finishedLabels.add(slot.label)
+                                changed = true
+                                slot.copy(remainingSeconds = 0L, runState = TimerRunState.FINISHED, endElapsedMs = 0L)
+                            } else {
+                                anyStillRunning = true
+                                val wholeSec = ((remMs + 999L) / 1000L)
+                                if (wholeSec != slot.remainingSeconds) {
+                                    changed = true
+                                    slot.copy(remainingSeconds = wholeSec)
+                                } else slot
+                            }
+                        }
+                    }
+                    if (!changed) state
+                    else state.copy(
+                        extraTimers = updated,
+                        ringingSource = if (finishedLabels.isNotEmpty()) AlertSource.TIMER else state.ringingSource
+                    )
+                }
+                if (finishedLabels.isNotEmpty()) {
+                    val s = _uiState.value
+                    alarmHelper.triggerAlert(
+                        playSound = s.appearance.soundEnabled,
+                        vibrate = s.appearance.vibrationEnabled,
+                        soundUriString = s.appearance.alertSoundUri
+                    )
+                    TimerOverlayService.showAlertOverlay(
+                        context = getApplication(),
+                        title = "${finishedLabels.first()} is up!",
+                        accentColorArgb = s.appearance.customAccentColorHex.toInt(),
+                        alertSource = "TIMER",
+                        alertId = "alert_extra_timer",
+                        soundUri = s.appearance.alertSoundUri,
+                        vibrate = true
+                    )
+                }
+                if (!anyStillRunning) break
+                delay(220L)
+            }
+            extraTimersJob = null
+        }
     }
 
     // --- Alarms ---
@@ -1336,6 +1599,18 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (resolvedSource == AlertSource.TIMER || state.timer.runState == TimerRunState.FINISHED) {
                 resetTimer()
+            }
+            if (state.extraTimers.any { it.runState == TimerRunState.FINISHED }) {
+                _uiState.update { s ->
+                    s.copy(
+                        extraTimers = s.extraTimers.map { slot ->
+                            if (slot.runState == TimerRunState.FINISHED) {
+                                val dur = slot.selectedPreset.durationSeconds.toLong()
+                                slot.copy(totalSeconds = dur, remainingSeconds = dur, runState = TimerRunState.IDLE, endElapsedMs = 0L)
+                            } else slot
+                        }
+                    )
+                }
             }
             _uiState.update { it.copy(ringingSource = null, ringingAlarm = null) }
             syncAmbientAudio()

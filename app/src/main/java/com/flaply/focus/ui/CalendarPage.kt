@@ -58,6 +58,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -373,7 +376,7 @@ private fun heatmapAlpha(focusMinutes: Int): Float = when {
 
 private enum class D11Tab { NOTE, REMINDER }
 
-private val DeskFanGlideEasing = CubicBezierEasing(0.16f, 0.84f, 0.28f, 1.0f)
+private val DeskFanGlideEasing = CubicBezierEasing(0.14f, 0.78f, 0.24f, 1.0f)
 
 /**
  * Fires a soft, progressively lighter tick pulse for the M14 Desk-Fan sheet flutter.
@@ -488,10 +491,11 @@ fun FullScreenCalendarPage(
     var showMonthView by remember { mutableStateOf(false) }
     var showDayLeftSettings by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
+    var showStreakDialog by remember { mutableStateOf(false) }
+    var peekDayKey by remember { mutableStateOf<String?>(null) }
     var reminderInitialDateKey by remember { mutableStateOf(todayDate.dayKey) }
     var isTearing by remember { mutableStateOf(false) }
     var isFanBursting by remember { mutableStateOf(false) }
-    var tearReplayCounter by remember { mutableIntStateOf(0) }
     val tearProgress = remember { Animatable(0f) }
     val fanProgress = remember { Animatable(0f) }
 
@@ -512,8 +516,10 @@ fun FullScreenCalendarPage(
     var selectedDayOfWeek by remember { mutableIntStateOf(todayDate.dayOfWeek) }
     var isD11Peeled by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = showMonthView || showReminderDialog || showDayLeftSettings) {
+    BackHandler(enabled = showMonthView || showReminderDialog || showDayLeftSettings || showStreakDialog || peekDayKey != null) {
         when {
+            showStreakDialog -> showStreakDialog = false
+            peekDayKey != null -> peekDayKey = null
             showReminderDialog -> showReminderDialog = false
             isD11Peeled -> isD11Peeled = false
             showDayLeftSettings -> showDayLeftSettings = false
@@ -521,16 +527,12 @@ fun FullScreenCalendarPage(
         }
     }
 
-    // Clean C1 glue-bound block rip (960 ms) + Q6 Soft Cotton Slip sound synced at release
-    LaunchedEffect(isActivePage, todayDate.dayKey, state.lastCalendarTearDayKey, tearReplayCounter) {
+    // Always play clean C1 glue-bound tear animation whenever entering Calendar Day View
+    LaunchedEffect(isActivePage, showMonthView) {
         if (!isActivePage || showMonthView) return@LaunchedEffect
-        val shouldAutoTear = state.lastCalendarTearDayKey != todayDate.dayKey
-        val isManualReplay = tearReplayCounter > 0
-        if (!shouldAutoTear && !isManualReplay) return@LaunchedEffect
-
         isTearing = true
         tearProgress.snapTo(0f)
-        delay(180L)
+        delay(160L)
         if (appearance.hapticsEnabled) {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
@@ -541,7 +543,7 @@ fun FullScreenCalendarPage(
         )
         isTearing = false
         tearProgress.snapTo(0f)
-        if (shouldAutoTear) {
+        if (state.lastCalendarTearDayKey != todayDate.dayKey) {
             onMarkTornToday(todayDate.dayKey)
         }
     }
@@ -566,19 +568,20 @@ fun FullScreenCalendarPage(
         isFanBursting = true
         if (appearance.hapticsEnabled) {
             scope.launch {
-                delay(140L)
-                performSoftFanTick(context, haptic, 0.38f)
-                delay(140L)
-                performSoftFanTick(context, haptic, 0.26f)
-                delay(180L)
-                performSoftFanTick(context, haptic, 0.14f)
+                performSoftFanTick(context, haptic, 0.42f)
+                delay(210L)
+                performSoftFanTick(context, haptic, 0.36f)
+                delay(230L)
+                performSoftFanTick(context, haptic, 0.24f)
+                delay(280L)
+                performSoftFanTick(context, haptic, 0.13f)
             }
         }
         scope.launch {
             fanProgress.snapTo(0f)
             fanProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 1180, easing = DeskFanGlideEasing)
+                animationSpec = tween(durationMillis = 1550, easing = DeskFanGlideEasing)
             )
             isFanBursting = false
             fanProgress.snapTo(0f)
@@ -687,8 +690,9 @@ fun FullScreenCalendarPage(
                             onToggleReminder = onToggleReminder,
                             onDeleteReminder = onDeleteReminder,
                             onDeleteNote = onDeleteNote,
-                            onReplayTear = {
-                                if (!isTearing) tearReplayCounter++
+                            onStreakClick = {
+                                if (appearance.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showStreakDialog = true
                             }
                         )
                     }
@@ -799,7 +803,7 @@ fun FullScreenCalendarPage(
                                 onToggleReminder = {},
                                 onDeleteReminder = {},
                                 onDeleteNote = {},
-                                onReplayTear = {}
+                                onStreakClick = {}
                             )
                             Box(
                                 modifier = Modifier
@@ -926,6 +930,19 @@ fun FullScreenCalendarPage(
                         }
                         showDayLeftSettings = false
                     },
+                    onLongPressDay = { y, m0, d, dow ->
+                        if (appearance.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        selectedYear = y
+                        selectedMonth0 = m0
+                        selectedDayOfMonth = d
+                        selectedDayOfWeek = dow
+                        selectedDayKey = DayLeftHelper.formatDayKey(y, m0, d)
+                        peekDayKey = selectedDayKey
+                    },
+                    onStreakClick = {
+                        if (appearance.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        showStreakDialog = true
+                    },
                     onReturnToSheet = {
                         if (appearance.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         isD11Peeled = false
@@ -935,7 +952,7 @@ fun FullScreenCalendarPage(
             }
         }
 
-        // Subtle M14 · Desk-Fan Scatter (360° Fling) — quiet, soft translucent matte cards fanning outward
+        // Subtle M14 · Desk-Fan Scatter (360° Fling) with soft translucent matte cards fanning outward
         if (isFanBursting) {
             val cardW = (containerW * 0.34f).coerceIn(108.dp, 150.dp)
             val cardH = (containerH * 0.22f).coerceIn(150.dp, 210.dp)
@@ -951,7 +968,7 @@ fun FullScreenCalendarPage(
                     val angle = (i.toDouble() / DESK_FAN_SHEET_COUNT.toDouble()) * PI * 2.0 + 0.24
                     val dx = cos(angle).toFloat()
                     val dy = sin(angle).toFloat()
-                    val stagger = i * 0.026f
+                    val stagger = i * 0.032f
                     val distX = rootWidthPx * 0.80f
                     val distY = rootHeightPx * 0.70f
 
@@ -970,11 +987,10 @@ fun FullScreenCalendarPage(
                                 val sc = 0.96f - 0.22f * eased
                                 scaleX = sc
                                 scaleY = sc
-                                // Kept deliberately subtle: max 0.58 alpha with a calm airy fade-out
                                 alpha = when {
-                                    raw <= 0.16f -> (raw / 0.16f) * 0.58f
-                                    raw <= 0.58f -> 0.58f - ((raw - 0.16f) / 0.42f) * 0.18f
-                                    else -> ((1f - raw) / 0.42f).coerceIn(0f, 1f) * 0.40f
+                                    raw <= 0.18f -> (raw / 0.18f) * 0.52f
+                                    raw <= 0.60f -> 0.52f - ((raw - 0.18f) / 0.42f) * 0.16f
+                                    else -> ((1f - raw) / 0.40f).coerceIn(0f, 1f) * 0.36f
                                 }
                             }
                             .clip(RoundedCornerShape(14.dp))
@@ -1017,6 +1033,42 @@ fun FullScreenCalendarPage(
                     showReminderDialog = false
                 },
                 onDismiss = { showReminderDialog = false }
+            )
+        }
+
+        // SD4 · Monolith Poster Streak Dialog
+        StreakMonolithDialog(
+            visible = showStreakDialog,
+            streakDays = state.appOpenStreakDays,
+            appOpenDays = state.appOpenDays,
+            accentColor = accent,
+            onDismiss = { showStreakDialog = false }
+        )
+
+        // Long-press Day Peek Card showing all notes and reminders for that date
+        AnimatedVisibility(
+            visible = peekDayKey != null,
+            enter = fadeIn(tween(180)) + scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = 0.94f),
+            exit = fadeOut(tween(150)) + scaleOut(tween(160), targetScale = 0.96f)
+        ) {
+            val activePeekKey = peekDayKey ?: return@AnimatedVisibility
+            DayPeekOverlay(
+                dateKey = activePeekKey,
+                notes = notesByDate[activePeekKey].orEmpty(),
+                reminders = remindersByDate[activePeekKey].orEmpty(),
+                cardColor = solidSheetBg,
+                textColor = sheetText,
+                mutedText = mutedText,
+                accentColor = accent,
+                fontFamily = fontFamily,
+                onToggleReminder = onToggleReminder,
+                onDeleteReminder = onDeleteReminder,
+                onDeleteNote = onDeleteNote,
+                onAddClick = {
+                    peekDayKey = null
+                    isD11Peeled = true
+                },
+                onDismiss = { peekDayKey = null }
             )
         }
     }
@@ -1062,7 +1114,7 @@ private fun MonolithDaySheet(
     onToggleReminder: (String) -> Unit,
     onDeleteReminder: (String) -> Unit,
     onDeleteNote: (String) -> Unit,
-    onReplayTear: () -> Unit
+    onStreakClick: () -> Unit
 ) {
     val dayStr = date.dayOfMonth.toString().padStart(2, '0')
     val dayFontSp = if (isLandscape) {
@@ -1148,42 +1200,21 @@ private fun MonolithDaySheet(
                     }
 
                     if (showInteractiveChrome) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(if (showDayLeftSettings) accentColor else textColor.copy(alpha = 0.06f))
+                                .border(0.8.dp, textColor.copy(alpha = 0.10f), CircleShape)
+                                .clickable(onClick = onToggleDayLeftSettings),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(if (showDayLeftSettings) accentColor else textColor.copy(alpha = 0.06f))
-                                    .border(0.8.dp, textColor.copy(alpha = 0.10f), CircleShape)
-                                    .clickable(onClick = onToggleDayLeftSettings),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Tune,
-                                    contentDescription = "Day Left settings",
-                                    tint = if (showDayLeftSettings) contrastContentColor(accentColor) else mutedTextColor,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(textColor.copy(alpha = 0.06f))
-                                    .border(0.8.dp, textColor.copy(alpha = 0.10f), CircleShape)
-                                    .clickable(onClick = onReplayTear),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Replay,
-                                    contentDescription = "Replay tear off",
-                                    tint = mutedTextColor,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = "Day Left settings",
+                                tint = if (showDayLeftSettings) contrastContentColor(accentColor) else mutedTextColor,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
                 }
@@ -1319,14 +1350,10 @@ private fun MonolithDaySheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (streakDays > 0) "${streakDays}D STREAK" else if (focusSessions > 0) "${focusMinutes}M FOCUS" else "TODAY",
-                            color = if (streakDays > 0) accentColor else mutedTextColor,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.5.sp,
-                            letterSpacing = 0.8.sp,
-                            maxLines = 1
+                        StreakConstellationPill(
+                            streakDays = streakDays,
+                            accentColor = accentColor,
+                            onClick = onStreakClick
                         )
                         val rightText = latestLine
                             ?: if (upcomingReminderCount > 0) "$upcomingReminderCount planned"
@@ -1343,51 +1370,16 @@ private fun MonolithDaySheet(
                         )
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Quiet editorial text hint (old "Hold for month" button intentionally removed)
-                        Text(
-                            text = "Hold anywhere for month",
-                            color = mutedTextColor.copy(alpha = 0.78f),
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 10.5.sp,
-                            letterSpacing = 0.4.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).padding(end = 12.dp)
-                        )
-
-                        FlaplyGhostButton(
-                            onClick = onAddReminderClick,
-                            accentColor = accentColor,
-                            isPrimary = true,
-                            textColor = accentColor,
-                            cornerRadius = 50.dp,
-                            modifier = Modifier.heightIn(min = 38.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = "Add reminder",
-                                    tint = accentColor,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = "Remind me",
-                                    color = accentColor,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
+                    // Quiet editorial text hint (Remind me button removed from Day view)
+                    Text(
+                        text = "Hold anywhere for month",
+                        color = mutedTextColor.copy(alpha = 0.78f),
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 10.5.sp,
+                        letterSpacing = 0.4.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -1530,38 +1522,38 @@ private fun NoteRowCompact(
     mutedText: Color,
     onDelete: () -> Unit
 ) {
-    Row(
+    AnimatedDeleteContainer(
+        promptText = "Delete note?",
+        iconTint = mutedText,
+        onConfirmedDelete = onDelete,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(NoteAmber.copy(alpha = 0.12f))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Box(
-            Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(NoteAmber)
-        )
-        Text(
-            text = note.text,
-            color = textColor.copy(alpha = 0.90f),
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        Icon(
-            imageVector = Icons.Rounded.DeleteOutline,
-            contentDescription = "Delete note",
-            tint = mutedText,
-            modifier = Modifier
-                .size(16.dp)
-                .clickable(onClick = onDelete)
-        )
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) { deleteBtn ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(NoteAmber)
+            )
+            Text(
+                text = note.text,
+                color = textColor.copy(alpha = 0.90f),
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            deleteBtn()
+        }
     }
 }
 
@@ -1575,48 +1567,48 @@ private fun ReminderRowCompact(
     onDelete: () -> Unit
 ) {
     val timeStr = String.format(Locale.US, "%02d:%02d", reminder.hour, reminder.minute)
-    Row(
+    AnimatedDeleteContainer(
+        promptText = "Delete reminder?",
+        iconTint = mutedText,
+        onConfirmedDelete = onDelete,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(textColor.copy(alpha = 0.06f))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Icon(
-            imageVector = if (reminder.enabled) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
-            contentDescription = "Toggle reminder",
-            tint = if (reminder.enabled) accentColor else mutedText,
-            modifier = Modifier
-                .size(16.dp)
-                .clickable(onClick = onToggle)
-        )
-        Text(
-            text = reminder.title,
-            color = if (reminder.enabled) textColor else mutedText,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = timeStr,
-            color = if (reminder.enabled) accentColor else mutedText,
-            fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
-        Icon(
-            imageVector = Icons.Rounded.DeleteOutline,
-            contentDescription = "Delete reminder",
-            tint = mutedText,
-            modifier = Modifier
-                .size(16.dp)
-                .clickable(onClick = onDelete)
-        )
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) { deleteBtn ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = if (reminder.enabled) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
+                contentDescription = "Toggle reminder",
+                tint = if (reminder.enabled) accentColor else mutedText,
+                modifier = Modifier
+                    .size(16.dp)
+                    .clickable(onClick = onToggle)
+            )
+            Text(
+                text = reminder.title,
+                color = if (reminder.enabled) textColor else mutedText,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = timeStr,
+                color = if (reminder.enabled) accentColor else mutedText,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            deleteBtn()
+        }
     }
 }
 
@@ -1626,6 +1618,7 @@ private fun ReminderRowCompact(
  * - Dynamic 5 or 6 week rows (never shows a wasted trailing row of all next-month days)
  * - D11 · Corner Dog-Ear Peel summary card docked at the bottom
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MonthCalendarView(
     displayYear: Int,
@@ -1664,6 +1657,8 @@ private fun MonthCalendarView(
     onNextMonth: () -> Unit,
     onJumpToday: () -> Unit,
     onSelectDay: (year: Int, month0: Int, day: Int, dayOfWeek: Int) -> Unit,
+    onLongPressDay: (year: Int, month0: Int, day: Int, dayOfWeek: Int) -> Unit,
+    onStreakClick: () -> Unit,
     onReturnToSheet: () -> Unit
 ) {
     val symbols = remember { DateFormatSymbols.getInstance(Locale.getDefault()) }
@@ -1812,18 +1807,12 @@ private fun MonthCalendarView(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        if (streakDays > 0) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(accentColor.copy(alpha = 0.14f))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Text("${streakDays}d", color = accentColor, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            }
-                        }
+                        StreakConstellationPill(
+                            streakDays = streakDays,
+                            accentColor = accentColor,
+                            compact = true,
+                            onClick = onStreakClick
+                        )
                         Box(
                             modifier = Modifier
                                 .size(30.dp)
@@ -1999,7 +1988,10 @@ private fun MonthCalendarView(
                                             Modifier.border(1.4.dp, textColor.copy(alpha = 0.88f), RoundedCornerShape(10.dp))
                                         } else Modifier
                                     )
-                                    .clickable { onSelectDay(cellY, cellM0, day, dayOfWeek) },
+                                    .combinedClickable(
+                                        onClick = { onSelectDay(cellY, cellM0, day, dayOfWeek) },
+                                        onLongClick = { onLongPressDay(cellY, cellM0, day, dayOfWeek) }
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(
@@ -2108,29 +2100,42 @@ private fun MonthCalendarView(
                             ?: selectedReminders.firstOrNull()?.let {
                                 "${it.title} · ${String.format(Locale.US, "%02d:%02d", it.hour, it.minute)}"
                             }
-                            ?: "Quiet day — peel corner to add"
+                            ?: "Clear day"
                         Text(
                             text = previewLine,
-                            color = textColor.copy(alpha = 0.78f),
+                            color = textColor.copy(alpha = if (selectedNotes.isEmpty() && selectedReminders.isEmpty()) 0.56f else 0.78f),
                             fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(
+                                    text = "${selectedNotes.size} note${if (selectedNotes.size == 1) "" else "s"}",
+                                    color = NoteAmber,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "${selectedReminders.size} reminder${if (selectedReminders.size == 1) "" else "s"}",
+                                    color = accentColor,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                             Text(
-                                text = "${selectedNotes.size} note${if (selectedNotes.size == 1) "" else "s"}",
-                                color = NoteAmber,
+                                text = "Peel to add",
+                                color = mutedTextColor.copy(alpha = 0.70f),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "${selectedReminders.size} reminder${if (selectedReminders.size == 1) "" else "s"}",
-                                color = accentColor,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontSize = 9.5.sp,
+                                letterSpacing = 0.6.sp
                             )
                         }
                     }
@@ -2262,27 +2267,73 @@ private fun MonthCalendarView(
 
                         if (!isNote) {
                             Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(textColor.copy(alpha = 0.04f))
+                                    .border(0.8.dp, accentColor.copy(alpha = 0.20f), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "TIME",
+                                    color = mutedTextColor,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.2.sp,
+                                    modifier = Modifier.padding(end = 10.dp)
+                                )
+                                WheelRollerPicker(
+                                    label = "",
+                                    value = d11Hour,
+                                    range = 0..23,
+                                    accentColor = accentColor,
+                                    width = 64.dp,
+                                    itemHeight = 28.dp,
+                                    onValueChange = { d11Hour = it }
+                                )
+                                Text(
+                                    text = ":",
+                                    color = accentColor,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Black,
+                                    modifier = Modifier.padding(horizontal = 6.dp)
+                                )
+                                WheelRollerPicker(
+                                    label = "",
+                                    value = d11Minute,
+                                    range = 0..59,
+                                    accentColor = accentColor,
+                                    width = 64.dp,
+                                    itemHeight = 28.dp,
+                                    onValueChange = { d11Minute = it }
+                                )
+                            }
+                        } else {
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                listOf(9, 14, 18, 20).forEach { h ->
-                                    val sel = d11Hour == h
+                                listOf("Focus", "Idea", "Errand", "Later").forEach { tag ->
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (sel) accentColor else textColor.copy(alpha = 0.06f))
+                                            .clip(RoundedCornerShape(50))
+                                            .background(NoteAmber.copy(alpha = 0.12f))
+                                            .border(0.8.dp, NoteAmber.copy(alpha = 0.28f), RoundedCornerShape(50))
                                             .clickable {
-                                                d11Hour = h
-                                                d11Minute = 0
+                                                d11Draft = if (d11Draft.isBlank()) "$tag: " else "$d11Draft #$tag"
                                             }
-                                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
                                     ) {
                                         Text(
-                                            text = "${h.toString().padStart(2, '0')}:00",
-                                            color = if (sel) onAccent else mutedTextColor,
+                                            text = tag,
+                                            color = NoteAmber,
                                             fontFamily = JetBrainsMonoFontFamily,
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                     }
                                 }
@@ -2619,48 +2670,35 @@ private fun AddReminderOverlay(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                HourStepperPill(
+                WheelRollerPicker(
                     label = "HOUR",
-                    hour = hour,
+                    value = hour,
+                    range = 0..23,
                     accentColor = accentColor,
-                    textColor = textColor,
-                    mutedText = mutedText,
-                    onDec = { hour = Math.floorMod(hour - 1, 24) },
-                    onInc = { hour = (hour + 1) % 24 },
-                    modifier = Modifier.weight(1f)
+                    width = 86.dp,
+                    itemHeight = 36.dp,
+                    onValueChange = { hour = it }
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    listOf(0, 15, 30, 45).forEach { m ->
-                        val sel = minute == m
-                        Box(
-                            modifier = Modifier
-                                .heightIn(min = 36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (sel) accentColor else textColor.copy(alpha = 0.07f))
-                                .clickable {
-                                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    minute = m
-                                }
-                                .padding(horizontal = 9.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                ":${m.toString().padStart(2, '0')}",
-                                color = if (sel) onAccent else textColor,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
+                Text(
+                    text = ":",
+                    color = accentColor,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp)
+                )
+                WheelRollerPicker(
+                    label = "MIN",
+                    value = minute,
+                    range = 0..59,
+                    accentColor = accentColor,
+                    width = 86.dp,
+                    itemHeight = 36.dp,
+                    onValueChange = { minute = it }
+                )
             }
 
             FlaplyGhostButton(
@@ -2682,3 +2720,180 @@ private fun AddReminderOverlay(
         }
     }
 }
+
+@Composable
+private fun DayPeekOverlay(
+    dateKey: String,
+    notes: List<CalendarNote>,
+    reminders: List<CalendarReminder>,
+    cardColor: Color,
+    textColor: Color,
+    mutedText: Color,
+    accentColor: Color,
+    fontFamily: FontFamily,
+    onToggleReminder: (String) -> Unit,
+    onDeleteReminder: (String) -> Unit,
+    onDeleteNote: (String) -> Unit,
+    onAddClick: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.72f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .widthIn(max = 400.dp)
+                .bottomGlowGhost(
+                    accentColor = accentColor,
+                    isActive = true,
+                    cornerRadius = 24.dp,
+                    surfaceColor = cardColor,
+                    surfaceAlpha = 0.98f,
+                    borderAlpha = 0.22f,
+                    glowStrength = 0.85f
+                )
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "DAY PEEK",
+                        color = accentColor,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.4.sp
+                    )
+                    Text(
+                        text = dateKey,
+                        color = textColor,
+                        fontFamily = fontFamily,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(textColor.copy(alpha = 0.08f))
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = textColor, modifier = Modifier.size(16.dp))
+                }
+            }
+
+            if (notes.isEmpty() && reminders.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(textColor.copy(alpha = 0.04f))
+                        .padding(vertical = 22.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Clear day. Nothing saved yet.",
+                        color = mutedText,
+                        fontSize = 12.5.sp
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 280.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (reminders.isNotEmpty()) {
+                        Text(
+                            text = "REMINDERS (${reminders.size})",
+                            color = accentColor,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.2.sp
+                        )
+                        reminders.forEach { rem ->
+                            ReminderRowCompact(
+                                reminder = rem,
+                                accentColor = accentColor,
+                                textColor = textColor,
+                                mutedText = mutedText,
+                                onToggle = { onToggleReminder(rem.id) },
+                                onDelete = { onDeleteReminder(rem.id) }
+                            )
+                        }
+                    }
+                    if (notes.isNotEmpty()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "NOTES (${notes.size})",
+                            color = NoteAmber,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.2.sp
+                        )
+                        notes.forEach { note ->
+                            NoteRowCompact(
+                                note = note,
+                                textColor = textColor,
+                                mutedText = mutedText,
+                                onDelete = { onDeleteNote(note.id) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                FlaplyGhostButton(
+                    onClick = onDismiss,
+                    accentColor = accentColor,
+                    isPrimary = false,
+                    textColor = textColor.copy(alpha = 0.8f),
+                    cornerRadius = 50.dp,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Close", fontFamily = JetBrainsMonoFontFamily, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                }
+                FlaplyGhostButton(
+                    onClick = onAddClick,
+                    accentColor = accentColor,
+                    isPrimary = true,
+                    textColor = accentColor,
+                    cornerRadius = 50.dp,
+                    modifier = Modifier.weight(1.4f)
+                ) {
+                    Text("+ Add Note or Reminder", fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+

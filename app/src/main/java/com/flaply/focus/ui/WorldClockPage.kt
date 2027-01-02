@@ -1007,7 +1007,7 @@ private fun SolariCityPickerOverlay(
                 }
                 .onFailure {
                     onlineResults = emptyList()
-                    onlineError = "Offline or unreachable — showing built-in cities"
+                    onlineError = "Offline right now. Showing built-in cities."
                 }
             isSearchingOnline = false
         }

@@ -505,10 +505,12 @@ fun FlipClockBoard(
     isProgressRunning: Boolean = false,
     clockScaleProvider: () -> Float = { appearance.clockScale },
     onLeftCardTap: (() -> Unit)? = null,
+    onLeftCardLongPress: (() -> Unit)? = null,
     onRightCardTap: (() -> Unit)? = null,
     onRightCardLongPress: (() -> Unit)? = null,
     leftBottomCenterHint: String = "",
     rightBottomCenterHint: String = "",
+    leftBottomRightSlot: (@Composable () -> Unit)? = null,
     rightBottomHintExtraInset: Dp = 0.dp,
     showLabels: Boolean = true,
     onPeelStop: (() -> Unit)? = null,
@@ -602,11 +604,13 @@ fun FlipClockBoard(
                     topRightText = "",
                     bottomLeftText = display.bottomLeftText,
                     bottomCenterHint = leftBottomCenterHint,
+                    bottomRightSlot = leftBottomRightSlot,
                     cornerTextColor = digitColor.copy(alpha = 0.85f),
                     accentColor = accentColor,
                     isFinished = isFinished,
                     onFlipStarted = onDigitFlip,
                     onTapCard = onLeftCardTap,
+                    onLongPressCard = onLeftCardLongPress,
                     showLabels = showLabels,
                     modifier = Modifier
                         .weight(1f)
@@ -665,11 +669,13 @@ fun FlipClockBoard(
                     topRightText = display.topRightText,
                     bottomLeftText = display.bottomLeftText,
                     bottomCenterHint = leftBottomCenterHint,
+                    bottomRightSlot = leftBottomRightSlot,
                     cornerTextColor = digitColor.copy(alpha = 0.85f),
                     accentColor = accentColor,
                     isFinished = isFinished,
                     onFlipStarted = onDigitFlip,
                     onTapCard = onLeftCardTap,
+                    onLongPressCard = onLeftCardLongPress,
                     showLabels = showLabels,
                     modifier = Modifier
                         .weight(1f)
@@ -733,6 +739,7 @@ fun FlipCard(
     bottomLeftText: String = "",
     bottomRightText: String = "",
     bottomCenterHint: String = "",
+    bottomRightSlot: (@Composable () -> Unit)? = null,
     animateBottomRight: Boolean = false,
     ringProgress: Float? = null,
     progressStyle: TimerProgressStyle = TimerProgressStyle.BORDER_SHIMMER,
@@ -1811,7 +1818,7 @@ fun FlipCard(
             }
         }
 
-        if (bottomLeftText.isNotEmpty() || bottomCenterHint.isNotEmpty() || bottomRightText.isNotEmpty()) {
+        if (bottomLeftText.isNotEmpty() || bottomCenterHint.isNotEmpty() || bottomRightText.isNotEmpty() || bottomRightSlot != null) {
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1838,7 +1845,7 @@ fun FlipCard(
                     )
                 }
                 if (bottomCenterHint.isNotEmpty()) {
-                    val hintModifier = if (bottomLeftText.isEmpty() || bottomRightText.isNotEmpty()) {
+                    val hintModifier = if (bottomLeftText.isEmpty() || bottomRightText.isNotEmpty() || bottomRightSlot != null) {
                         Modifier.weight(1f)
                     } else {
                         Modifier
@@ -1852,8 +1859,8 @@ fun FlipCard(
                         softWrap = bottomLeftText.isEmpty(),
                         overflow = TextOverflow.Ellipsis,
                         textAlign = when {
-                            bottomLeftText.isEmpty() && bottomRightText.isEmpty() -> TextAlign.Center
-                            bottomRightText.isEmpty() -> TextAlign.End
+                            bottomLeftText.isEmpty() && bottomRightText.isEmpty() && bottomRightSlot == null -> TextAlign.Center
+                            bottomRightText.isEmpty() && bottomRightSlot == null -> TextAlign.End
                             else -> TextAlign.Start
                         },
                         modifier = hintModifier
@@ -1861,7 +1868,9 @@ fun FlipCard(
                 } else if (bottomLeftText.isEmpty()) {
                     Spacer(Modifier.weight(1f))
                 }
-                if (bottomRightText.isNotEmpty()) {
+                if (bottomRightSlot != null) {
+                    bottomRightSlot()
+                } else if (bottomRightText.isNotEmpty()) {
                     Text(
                         text = bottomRightText,
                         color = effCornerTextColor,

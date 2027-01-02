@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -80,6 +81,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.animation.core.Animatable
+import com.flaply.focus.ui.theme.JetBrainsMonoFontFamily
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -455,6 +459,10 @@ fun TimerScreen(
                     }
 
                     AppPage.TIMER -> {
+                        val activeExtra = if (state.activeTimerIndex > 0) {
+                            state.extraTimers.getOrNull(state.activeTimerIndex - 1)
+                        } else null
+                        val activeState = activeExtra?.runState ?: state.timer.runState
                         FullScreenTimerPage(
                             state = state,
                             clockScaleProvider = { liveScaleState.floatValue },
@@ -462,12 +470,12 @@ fun TimerScreen(
                             onToggleControls = viewModel::toggleControlsVisibility,
                             onToggleStartPause = {
                                 performTapHaptic()
-                                when (state.timer.runState) {
-                                    TimerRunState.RUNNING -> viewModel.pauseTimer()
+                                when (activeState) {
+                                    TimerRunState.RUNNING -> viewModel.startOrPauseActiveTimer()
                                     TimerRunState.FINISHED -> viewModel.dismissActiveAlert()
                                     else -> {
-                                        viewModel.startOrResumeTimer()
-                                        maybePromptOverlayPermission()
+                                        viewModel.startOrPauseActiveTimer()
+                                        if (state.activeTimerIndex == 0) maybePromptOverlayPermission()
                                     }
                                 }
                             },
@@ -479,12 +487,23 @@ fun TimerScreen(
                             },
                             onSelectPreset = {
                                 performTapHaptic()
-                                viewModel.selectTimerPreset(it)
+                                viewModel.selectPresetForActiveTimer(it)
                             },
                             onReorderPresets = viewModel::reorderTimerPresets,
                             onReset = {
                                 performTapHaptic()
-                                viewModel.resetTimer()
+                                viewModel.resetActiveTimer()
+                            },
+                            onAddExtraTimer = {
+                                performLongPressHaptic()
+                                viewModel.addExtraTimer()
+                            },
+                            onRemoveExtraTimer = { id ->
+                                viewModel.removeExtraTimer(id)
+                            },
+                            onSwitchTimer = { delta ->
+                                performTapHaptic()
+                                viewModel.switchActiveTimer(delta)
                             }
                         )
                     }
@@ -811,6 +830,44 @@ private fun FullScreenClockPage(
         state.clockFlipDisplay()
     }
 
+    val pomoRunning = state.pomodoro.runState == TimerRunState.RUNNING
+    val timerRunning = state.timer.runState == TimerRunState.RUNNING
+    val runningExtra = state.extraTimers.firstOrNull { it.runState == TimerRunState.RUNNING }
+    val runningExtraCount = state.extraTimers.count { it.runState == TimerRunState.RUNNING }
+    val swRunning = state.stopwatch.running
+    val totalRunning = (if (pomoRunning) 1 else 0) + (if (timerRunning) 1 else 0) + runningExtraCount + (if (swRunning) 1 else 0)
+
+    val runningSlot: (@Composable () -> Unit)? = if (totalRunning > 0) {
+        {
+            val (badgeLabel, targetPage) = when {
+                timerRunning -> {
+                    val (l, r, _) = TimerFormatter.splitCountdown(state.timer.remainingSeconds)
+                    (if (totalRunning > 1) "$l:$r +${totalRunning - 1}" else "Timer $l:$r") to AppPage.TIMER
+                }
+                runningExtra != null -> {
+                    val (l, r, _) = TimerFormatter.splitCountdown(runningExtra.remainingSeconds)
+                    (if (totalRunning > 1) "$l:$r +${totalRunning - 1}" else "${runningExtra.label} $l:$r") to AppPage.TIMER
+                }
+                pomoRunning -> {
+                    val (l, r, _) = TimerFormatter.splitCountdown(state.pomodoro.remainingSeconds)
+                    (if (totalRunning > 1) "$l:$r +${totalRunning - 1}" else "Focus $l:$r") to AppPage.POMODORO
+                }
+                else -> {
+                    val (l, r, _) = TimerFormatter.splitStopwatch(state.stopwatch.elapsedMillis)
+                    (if (totalRunning > 1) "$l:$r +${totalRunning - 1}" else "SW $l:$r") to AppPage.STOPWATCH
+                }
+            }
+            RunningBackgroundPill(
+                label = badgeLabel,
+                accentColor = state.appearance.accentColor,
+                cardColor = state.appearance.cardColor,
+                textColor = state.appearance.digitColor,
+                compact = true,
+                onClick = { onJumpToPage(targetPage) }
+            )
+        }
+    } else null
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -828,6 +885,7 @@ private fun FullScreenClockPage(
             isFastTicking = false,
             onDigitFlip = onDigitFlip,
             clockScaleProvider = clockScaleProvider,
+            leftBottomRightSlot = runningSlot,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 10.dp, vertical = 10.dp)
@@ -894,54 +952,6 @@ private fun FullScreenClockPage(
                 }
             }
         }
-
-        val pomoRunning = state.pomodoro.runState == TimerRunState.RUNNING
-        val timerRunning = state.timer.runState == TimerRunState.RUNNING
-        val swRunning = state.stopwatch.running
-        if (pomoRunning || timerRunning || swRunning) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(
-                            WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
-                        )
-                    )
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (pomoRunning) {
-                    val (l, r, _) = TimerFormatter.splitCountdown(state.pomodoro.remainingSeconds)
-                    RunningBackgroundPill(
-                        label = "Focus $l:$r",
-                        accentColor = state.appearance.accentColor,
-                        cardColor = state.appearance.cardColor,
-                        textColor = state.appearance.digitColor,
-                        onClick = { onJumpToPage(AppPage.POMODORO) }
-                    )
-                }
-                if (timerRunning) {
-                    val (l, r, _) = TimerFormatter.splitCountdown(state.timer.remainingSeconds)
-                    RunningBackgroundPill(
-                        label = "Timer $l:$r",
-                        accentColor = state.appearance.accentColor,
-                        cardColor = state.appearance.cardColor,
-                        textColor = state.appearance.digitColor,
-                        onClick = { onJumpToPage(AppPage.TIMER) }
-                    )
-                }
-                if (swRunning) {
-                    val (l, r, _) = TimerFormatter.splitStopwatch(state.stopwatch.elapsedMillis)
-                    RunningBackgroundPill(
-                        label = "Stopwatch $l:$r",
-                        accentColor = state.appearance.accentColor,
-                        cardColor = state.appearance.cardColor,
-                        textColor = state.appearance.digitColor,
-                        onClick = { onJumpToPage(AppPage.STOPWATCH) }
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -975,7 +985,8 @@ private fun FullScreenPomodoroPage(
     val (showCardLabels, revealCardLabels) = rememberAutoHideLabels(isRunning = isRunning)
 
     val leftHint = when (state.pomodoro.runState) {
-        TimerRunState.RUNNING, TimerRunState.PAUSED -> "Tap min to reset"
+        TimerRunState.RUNNING -> "Pause to reset"
+        TimerRunState.PAUSED -> "Tap min to reset"
         else -> ""
     }
     val hintText = when (state.pomodoro.runState) {
@@ -1012,7 +1023,7 @@ private fun FullScreenPomodoroPage(
             isFastTicking = state.pomodoro.totalSeconds < 3600L,
             onDigitFlip = onDigitFlip,
             clockScaleProvider = clockScaleProvider,
-            onLeftCardTap = onReset,
+            onLeftCardTap = if (isRunning) null else onReset,
             onRightCardTap = onToggleStartPause,
             onRightCardLongPress = onLongPressPresets,
             onPeelStop = onPeelStop,
@@ -1128,38 +1139,91 @@ private fun FullScreenTimerPage(
     onLongPressPresets: () -> Unit,
     onSelectPreset: (TimerPreset) -> Unit,
     onReorderPresets: (List<String>) -> Unit,
-    onReset: () -> Unit
+    onReset: () -> Unit,
+    onAddExtraTimer: () -> Unit,
+    onRemoveExtraTimer: (String) -> Unit,
+    onSwitchTimer: (Int) -> Unit
 ) {
+    val activeIdx = state.activeTimerIndex.coerceIn(0, state.extraTimers.size)
+    val totalTimers = state.totalTimerCount()
+    val activeExtra = if (activeIdx > 0) state.extraTimers.getOrNull(activeIdx - 1) else null
+
     val display = remember(
+        activeIdx,
         state.timer,
+        activeExtra,
         state.clockEpochMs,
         state.appearance.use24HourClock
     ) {
-        state.timerFlipDisplay()
+        if (activeExtra != null) state.extraTimerFlipDisplay(activeExtra)
+        else state.timerFlipDisplay()
     }
 
-    val isRunning = state.timer.runState == TimerRunState.RUNNING
+    val activeRunState = activeExtra?.runState ?: state.timer.runState
+    val activeProgress = activeExtra?.progress ?: state.timer.progress
+    val activeTotalSec = activeExtra?.totalSeconds ?: state.timer.totalSeconds
+    val activeSelectedPresetId = activeExtra?.selectedPreset?.id ?: state.timer.selectedPreset.id
+
+    val isRunning = activeRunState == TimerRunState.RUNNING
     val (showCardLabels, revealCardLabels) = rememberAutoHideLabels(isRunning = isRunning)
 
-    val leftHint = when (state.timer.runState) {
-        TimerRunState.RUNNING, TimerRunState.PAUSED -> "Tap min to reset"
-        else -> ""
+    val leftHint = when (activeRunState) {
+        TimerRunState.RUNNING -> "Pause to reset · Hold to add"
+        TimerRunState.PAUSED -> "Tap to reset · Hold to add"
+        else -> "Hold min to add timer"
     }
-    val hintText = when (state.timer.runState) {
+    val hintText = when (activeRunState) {
         TimerRunState.IDLE -> "Tap sec to start • Hold presets"
         TimerRunState.PAUSED -> "Tap sec to resume • Hold presets"
         else -> ""
     }
     val showIdleChips = state.controlsVisible &&
-        state.timer.runState == TimerRunState.IDLE &&
+        activeRunState == TimerRunState.IDLE &&
         state.timer.presets.isNotEmpty()
     val bottomControlClearance =
         WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues()
             .calculateBottomPadding()
 
+    // 3D vertical flip-over animation state
+    val flipScope = rememberCoroutineScope()
+    val flipAngle = remember { Animatable(0f) }
+    var dragAccum by remember { mutableFloatStateOf(0f) }
+    var lastTimerCount by remember { mutableIntStateOf(totalTimers) }
+
+    LaunchedEffect(totalTimers) {
+        if (totalTimers > lastTimerCount) {
+            flipAngle.snapTo(-82f)
+            flipAngle.animateTo(0f, tween(340, easing = FastOutSlowInEasing))
+        }
+        lastTimerCount = totalTimers
+    }
+
+    fun triggerFlip(delta: Int) {
+        if (totalTimers <= 1) return
+        val dir = if (delta > 0) 1f else -1f
+        flipScope.launch {
+            flipAngle.animateTo(84f * dir, tween(190, easing = FastOutSlowInEasing))
+            onSwitchTimer(delta)
+            flipAngle.snapTo(-84f * dir)
+            flipAngle.animateTo(0f, tween(230, easing = FastOutSlowInEasing))
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .pointerInput(totalTimers) {
+                if (totalTimers <= 1) return@pointerInput
+                detectVerticalDragGestures(
+                    onDragStart = { dragAccum = 0f },
+                    onVerticalDrag = { _, dy -> dragAccum += dy },
+                    onDragEnd = {
+                        if (dragAccum < -75f) triggerFlip(1)
+                        else if (dragAccum > 75f) triggerFlip(-1)
+                        dragAccum = 0f
+                    }
+                )
+            }
             .touchToReveal(enabled = isRunning, onTouch = revealCardLabels)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -1169,28 +1233,129 @@ private fun FullScreenTimerPage(
                 }
             )
     ) {
-        FlipClockBoard(
-            display = display,
-            appearance = state.appearance,
-            progress = state.timer.progress,
-            isProgressRunning = isRunning,
-            isFinished = state.timer.runState == TimerRunState.FINISHED,
-            isFastTicking = state.timer.totalSeconds < 3600L,
-            onDigitFlip = onDigitFlip,
-            clockScaleProvider = clockScaleProvider,
-            onLeftCardTap = onReset,
-            onRightCardTap = onToggleStartPause,
-            onRightCardLongPress = onLongPressPresets,
-            onPeelStop = onPeelStop,
-            onSnooze5m = onSnooze5m,
-            leftBottomCenterHint = leftHint,
-            rightBottomCenterHint = hintText,
-            rightBottomHintExtraInset = if (showIdleChips) 42.dp + bottomControlClearance else 0.dp,
-            showLabels = showCardLabels,
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 10.dp, vertical = 10.dp)
-        )
+                .graphicsLayer {
+                    rotationX = flipAngle.value
+                    cameraDistance = 14f * density
+                    val scaleDown = (1f - kotlin.math.abs(flipAngle.value) / 90f * 0.06f).coerceIn(0.92f, 1f)
+                    scaleX = scaleDown
+                    scaleY = scaleDown
+                }
+        ) {
+            FlipClockBoard(
+                display = display,
+                appearance = state.appearance,
+                progress = activeProgress,
+                isProgressRunning = isRunning,
+                isFinished = activeRunState == TimerRunState.FINISHED,
+                isFastTicking = activeTotalSec < 3600L,
+                onDigitFlip = onDigitFlip,
+                clockScaleProvider = clockScaleProvider,
+                onLeftCardTap = if (isRunning) null else onReset,
+                onLeftCardLongPress = {
+                    onAddExtraTimer()
+                },
+                onRightCardTap = onToggleStartPause,
+                onRightCardLongPress = onLongPressPresets,
+                onPeelStop = onPeelStop,
+                onSnooze5m = onSnooze5m,
+                leftBottomCenterHint = leftHint,
+                rightBottomCenterHint = hintText,
+                rightBottomHintExtraInset = if (showIdleChips) 42.dp + bottomControlClearance else 0.dp,
+                showLabels = showCardLabels,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 10.dp, vertical = 10.dp)
+            )
+        }
+
+        // Top Multi-Timer Stack Pill (visible when 2+ timers exist)
+        if (totalTimers > 1) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+                        )
+                    )
+                    .padding(top = 10.dp)
+                    .widthIn(max = 280.dp)
+            ) {
+                if (activeExtra != null) {
+                    AnimatedDeleteContainer(
+                        promptText = "Delete ${activeExtra.label}?",
+                        iconTint = state.appearance.digitColor.copy(alpha = 0.72f),
+                        hapticsEnabled = state.appearance.hapticsEnabled,
+                        onConfirmedDelete = { onRemoveExtraTimer(activeExtra.id) },
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(state.appearance.cardColor.copy(alpha = 0.88f))
+                            .border(1.dp, state.appearance.accentColor.copy(alpha = 0.36f), RoundedCornerShape(18.dp))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) { deleteBtn ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "${activeExtra.label.uppercase()} · ${activeIdx + 1}/$totalTimers",
+                                color = state.appearance.accentColor,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                repeat(totalTimers.coerceAtMost(7)) { i ->
+                                    val on = i == activeIdx
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = if (on) 12.dp else 5.dp, height = 5.dp)
+                                            .clip(CircleShape)
+                                            .background(if (on) state.appearance.accentColor else state.appearance.digitColor.copy(alpha = 0.25f))
+                                    )
+                                }
+                            }
+                            deleteBtn()
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(state.appearance.cardColor.copy(alpha = 0.84f))
+                            .border(1.dp, state.appearance.digitColor.copy(alpha = 0.14f), RoundedCornerShape(50))
+                            .clickable { triggerFlip(1) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "TIMER 1 · 1/$totalTimers",
+                            color = state.appearance.accentColor,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            repeat(totalTimers.coerceAtMost(7)) { i ->
+                                val on = i == activeIdx
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = if (on) 12.dp else 5.dp, height = 5.dp)
+                                        .clip(CircleShape)
+                                        .background(if (on) state.appearance.accentColor else state.appearance.digitColor.copy(alpha = 0.25f))
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         AnimatedVisibility(
             visible = showIdleChips,
@@ -1210,7 +1375,7 @@ private fun FullScreenTimerPage(
                 idOf = { it.id },
                 labelOf = { it.label },
                 colorOf = { it.colorHex },
-                selectedId = state.timer.selectedPreset.id,
+                selectedId = activeSelectedPresetId,
                 accentColor = state.appearance.accentColor,
                 cardColor = state.appearance.cardColor,
                 textColor = state.appearance.digitColor,
@@ -1637,29 +1802,31 @@ private fun RunningBackgroundPill(
     accentColor: Color,
     cardColor: Color,
     textColor: Color,
+    compact: Boolean = false,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
-            .heightIn(min = 36.dp)
+            .heightIn(min = if (compact) 24.dp else 36.dp)
             .clip(RoundedCornerShape(50))
-            .background(cardColor.copy(alpha = 0.86f))
-            .border(1.dp, accentColor.copy(alpha = 0.5f), RoundedCornerShape(50))
+            .background(cardColor.copy(alpha = if (compact) 0.78f else 0.86f))
+            .border(1.dp, accentColor.copy(alpha = if (compact) 0.45f else 0.5f), RoundedCornerShape(50))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = if (compact) 3.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(7.dp)
+                .size(if (compact) 5.dp else 7.dp)
                 .clip(CircleShape)
                 .background(accentColor)
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(if (compact) 5.dp else 6.dp))
         Text(
             text = label,
             color = textColor,
-            fontSize = 11.sp,
+            fontFamily = JetBrainsMonoFontFamily,
+            fontSize = if (compact) 9.5.sp else 11.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -1706,7 +1873,7 @@ private fun ActiveAlertBanner(
                 Text(
                     text = when (source) {
                         AlertSource.ALARM -> alarmLabel ?: "Rise & Shine!"
-                        AlertSource.POMODORO -> "Session Complete — Nice Work!"
+                        AlertSource.POMODORO -> "Session Complete. Nice work!"
                         AlertSource.TIMER -> "Time's Up!"
                         null -> ""
                     },

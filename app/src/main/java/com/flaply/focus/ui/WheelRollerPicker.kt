@@ -53,6 +53,7 @@ fun WheelRollerPicker(
     width: Dp = 80.dp,
     padTwoDigits: Boolean = true,
     suffix: String = "",
+    labels: List<String>? = null,
     onValueChange: (Int) -> Unit
 ) {
     val values = remember(range) { range.toList() }
@@ -143,7 +144,7 @@ fun WheelRollerPicker(
                 items(values.size) { index ->
                     val itemValue = values[index]
                     val isCenter = index == centerIndex
-                    val display = if (padTwoDigits) {
+                    val display = labels?.getOrNull(index) ?: if (padTwoDigits) {
                         itemValue.toString().padStart(2, '0') + suffix
                     } else {
                         "$itemValue$suffix"
@@ -163,7 +164,11 @@ fun WheelRollerPicker(
                         Text(
                             text = display,
                             color = if (isCenter) selectedFg else unselectedFg,
-                            fontSize = if (isCenter) 22.sp else 16.sp,
+                            fontSize = if (labels != null) {
+                                if (isCenter) 15.sp else 12.sp
+                            } else {
+                                if (isCenter) 22.sp else 16.sp
+                            },
                             fontWeight = if (isCenter) FontWeight.Black else FontWeight.Medium,
                             style = TextStyle(fontFeatureSettings = "tnum"),
                             modifier = Modifier.alpha(if (isCenter) 1f else 0.72f)

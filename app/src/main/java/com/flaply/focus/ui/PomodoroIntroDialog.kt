@@ -299,7 +299,7 @@ fun GestureTipsDialog(
                     fontWeight = FontWeight.Black
                 )
                 Text(
-                    text = "Flaply stays completely full-screen—everything works with smooth gestures:",
+                    text = "Flaply stays full-screen. Everything works with simple gestures:",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
