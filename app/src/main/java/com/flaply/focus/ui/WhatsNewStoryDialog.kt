@@ -76,39 +76,32 @@ private data class WhatsNewSlide(
 
 private val CurrentReleaseSlides = listOf(
     WhatsNewSlide(
-        kicker = "CALENDAR",
+        kicker = "DAY VIEW",
         num = "01",
-        title = "Monolith Editorial Day View",
-        description = "Clean full-screen edge-to-edge day page with a cropped ghost numeral, live Day Left countdown, mini streak bars, and quiet gesture hints.",
+        title = "True Monolith Editorial",
+        description = "Big month header, W01 week numbering, upper-right ghost numeral, monumental date with inline Day Left indicator, and full-width 7-day focus bars.",
         icon = WhatsNewIconKind.CALENDAR
     ),
     WhatsNewSlide(
         kicker = "MONTH VIEW",
         num = "02",
-        title = "Borderless Focus Heatmap",
-        description = "Long-press anywhere to open a ruler-free month grid with a faint month watermark, stepped focus intensity tiles, and quick note or reminder markers.",
+        title = "Full Month Names & Tighter Grid",
+        description = "Long month names like August, September, and December now get their own full-width line with zero ellipsis — plus dynamic 5 or 6 rows with no empty trailing week.",
         icon = WhatsNewIconKind.HEATMAP
     ),
     WhatsNewSlide(
         kicker = "QUICK ACTIONS",
         num = "03",
-        title = "Top Spotlight Note & Remind Bar",
-        description = "Tap any date to dim the rest and morph the header into an inline Note and Reminder bar — always clear of your keyboard.",
+        title = "Corner Dog-Ear Note & Remind",
+        description = "Tap any day to preview it calmly, then peel the glowing bottom-right dog-ear corner to add a Note or Reminder right inside the card.",
         icon = WhatsNewIconKind.SPOTLIGHT
     ),
     WhatsNewSlide(
-        kicker = "FEEL & SOUND",
+        kicker = "TRANSITION",
         num = "04",
-        title = "Glue-Bound Tear + Soft Cotton Slip",
-        description = "Full-screen sheets tug, tilt, and release with soft matte shadow and a whisper-quiet Soft Cotton Slip paper sound.",
+        title = "Subtle Desk-Fan Scatter",
+        description = "Holding the day page softly scatters calm matte sheets outward as the month heatmap settles underneath, paired with the quiet Soft Cotton Slip sound.",
         icon = WhatsNewIconKind.TEAR_SOUND
-    ),
-    WhatsNewSlide(
-        kicker = "PERFORMANCE",
-        num = "05",
-        title = "Lighter Memory & Faster Frames",
-        description = "Tighter thumbnail caching and lower peak decode memory while keeping every visual style and Liquid Glass at full fidelity.",
-        icon = WhatsNewIconKind.MEMORY
     )
 )
 

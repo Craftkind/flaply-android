@@ -17,6 +17,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,10 +54,7 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Replay
@@ -80,6 +78,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -116,11 +115,10 @@ import java.util.Calendar
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.sin
 
-private val NoteAmber = Color(0xFFFFB74D)
+private val NoteAmber = Color(0xFFE8A848)
+private const val DESK_FAN_SHEET_COUNT = 12
 
 @Immutable
 data class DayLeftSnapshot(
@@ -237,83 +235,14 @@ object DayLeftHelper {
         return "$sh:$sm – $eh:$em"
     }
 
+    fun formatCompactRange(appearance: AppearanceSettings): String {
+        val sh = appearance.dayLeftStartHour.toString().padStart(2, '0')
+        val eh = appearance.dayLeftEndHour.toString().padStart(2, '0')
+        return "$sh–$eh"
+    }
+
     fun formatDayKey(year: Int, monthZeroBased: Int, day: Int): String =
         String.format(Locale.US, "%04d-%02d-%02d", year, monthZeroBased + 1, day)
-}
-
-private class FallingPagesSampler {
-    val buffer = FloatArray(FlaplyNative.FALLING_PAGE_OUT_LEN)
-    private var lastProgress = -1f
-    private var lastW = -1f
-    private var lastH = -1f
-
-    fun ensureSampled(progress: Float, width: Float, height: Float) {
-        if (progress == lastProgress && width == lastW && height == lastH) return
-        lastProgress = progress
-        lastW = width
-        lastH = height
-        if (!FlaplyNative.sampleFallingPages(progress, width, height, buffer)) {
-            sampleFallingPagesJvmFallback(progress, width, height, buffer)
-        }
-    }
-}
-
-private fun hashF32(seed: UInt): Float {
-    var x = seed * 747796405u + 2891336453u
-    val shift = ((x shr 28) + 4u).toInt()
-    x = ((x shr shift) xor x) * 277803737u
-    x = x xor (x shr 22)
-    return x.toFloat() * (1f / UInt.MAX_VALUE.toFloat())
-}
-
-private fun sampleFallingPagesJvmFallback(
-    progress: Float,
-    width: Float,
-    height: Float,
-    out: FloatArray
-) {
-    val pGlobal = progress.coerceIn(0f, 1f)
-    val w = width.coerceAtLeast(100f)
-    val h = height.coerceAtLeast(100f)
-    val twoPi = (PI * 2.0).toFloat()
-    val piF = PI.toFloat()
-    val count = FlaplyNative.FALLING_PAGE_COUNT
-    for (i in 0 until count) {
-        val baseSeed = (i.toUInt() + 1u) * 97u
-        val delay = i * 0.015f
-        val u = ((pGlobal - delay) / 0.72f).coerceIn(0f, 1f)
-        val fan = (i.toFloat() / (count - 1).toFloat() - 0.5f) * 2f
-        val dirX = (fan * 0.68f + (hashF32(baseSeed + 1u) - 0.5f) * 1.1f).coerceIn(-1.15f, 1.15f)
-        val flutterFreq = 5.2f + hashF32(baseSeed + 2u) * 5.6f
-        val flutterPhase = hashF32(baseSeed + 3u) * twoPi
-        val rotXTotal = (hashF32(baseSeed + 4u) - 0.5f) * 185f
-        val rotYTotal = (hashF32(baseSeed + 5u) - 0.5f) * 145f
-        val rotZTotal = fan * 46f + (hashF32(baseSeed + 6u) - 0.5f) * 44f
-        val driftSpeed = 0.84f + hashF32(baseSeed + 7u) * 0.58f
-        val startScale = 0.99f - i * 0.010f
-        val lift = -h * 0.115f * sin(min(u * piF * 1.12f, piF)) * (1f - u * 0.5f)
-        val fallEased = u * u * (1.28f - 0.28f * u)
-        val flutter = sin(u * flutterFreq + flutterPhase) * (w * 0.105f) * u
-        val tx = dirX * (w * 0.64f) * u.pow(0.82f) + flutter
-        val ty = lift + h * 1.18f * driftSpeed * fallEased
-        val rotX = rotXTotal * u + sin(u * flutterFreq * 0.55f) * 18f * u
-        val rotY = rotYTotal * u + cos(u * flutterFreq * 0.72f + flutterPhase) * 20f * u
-        val rotZ = rotZTotal * u + dirX * 20f * u
-        val scale = (startScale * (1f - 0.16f * u)).coerceAtLeast(0.68f)
-        val alpha = when {
-            u <= 0f -> 1f
-            u < 0.70f -> 1f
-            else -> ((1f - u) / 0.30f).coerceIn(0f, 1f)
-        }
-        val o = i * FlaplyNative.FALLING_PAGE_STRIDE
-        out[o] = tx
-        out[o + 1] = ty
-        out[o + 2] = rotX
-        out[o + 3] = rotY
-        out[o + 4] = rotZ
-        out[o + 5] = scale
-        out[o + 6] = alpha
-    }
 }
 
 private fun buildMonthGridJvmFallback(
@@ -361,9 +290,10 @@ private fun Calendar.toSheetDate(): CalendarSheetDate {
     val d = get(Calendar.DAY_OF_MONTH)
     val y = get(Calendar.YEAR)
     val dow = get(Calendar.DAY_OF_WEEK)
-    val week = get(Calendar.WEEK_OF_YEAR)
     val dayOfYear = get(Calendar.DAY_OF_YEAR)
     val maxDays = getActualMaximum(Calendar.DAY_OF_YEAR)
+    // Ordinal year-week avoids locale W53 quirk on Jan 1–3 (e.g. Jan 2, 2027 reads W01 cleanly).
+    val week = (((dayOfYear - 1) / 7) + 1).coerceIn(1, 53)
     return CalendarSheetDate(
         year = y,
         monthZeroBased = m,
@@ -398,7 +328,6 @@ private fun shiftDayKey(baseEpochMs: Long, offsetDays: Int): String {
     return DayLeftHelper.formatDayKey(c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH))
 }
 
-/** Piece-wise linear keyframe interpolation for clean C1 glue-bound tear physics. */
 private fun lerpKeyframe(p: Float, k0: Float, v0: Float, k1: Float, v1: Float): Float {
     val t = ((p - k0) / (k1 - k0).coerceAtLeast(0.0001f)).coerceIn(0f, 1f)
     return v0 + (v1 - v0) * t
@@ -416,17 +345,19 @@ private fun heatmapAlpha(focusMinutes: Int): Float = when {
     focusMinutes < 25 -> 0.14f
     focusMinutes < 60 -> 0.27f
     focusMinutes < 120 -> 0.42f
-    else -> 0.60f
+    else -> 0.56f
 }
 
-private enum class SpotlightMode { NONE, ACTIONS, NOTE, REMIND }
+private enum class D11Tab { NOTE, REMINDER }
 
 /**
- * Flaply v1.3.8 Calendar:
- * - Day View: E · Monolith Editorial (full-screen edge-to-edge, zero rings/staples/binding bars)
+ * Flaply v1.3.9 Calendar:
+ * - Day View: True E · Monolith Editorial (big month, W01, upper-right ghost numeral, monumental date,
+ *   inline Day Left dot, full-width 7-day bars, quiet "Hold anywhere for month" hint, + Remind me pill)
  * - Tear Animation: C1 · Glue-Bound Block Rip physics + Q6 · Soft Cotton Slip sound
- * - Month View: H1 · Heatmap × Watermark (borderless, zero horizontal rulers)
- * - Day Tap: D10 · Top Spotlight Bar (inline Note / Remind clear of the keyboard)
+ * - Hold Day -> Open Month: Subtle M14 · Desk-Fan Scatter (calm 360° matte cards, zero holes/stripes)
+ * - Month View: H1 · Heatmap × Watermark with 2-line full-width portrait header (zero ellipsis) & dynamic 5/6 rows
+ * - Day Tap: D11 · Corner Dog-Ear Peel summary card with inline Note / Remind composer
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -499,16 +430,15 @@ fun FullScreenCalendarPage(
     var showReminderDialog by remember { mutableStateOf(false) }
     var reminderInitialDateKey by remember { mutableStateOf(todayDate.dayKey) }
     var isTearing by remember { mutableStateOf(false) }
-    var isBursting by remember { mutableStateOf(false) }
+    var isFanBursting by remember { mutableStateOf(false) }
     var tearReplayCounter by remember { mutableIntStateOf(0) }
     val tearProgress = remember { Animatable(0f) }
-    val burstProgress = remember { Animatable(0f) }
-    val sampler = remember { FallingPagesSampler() }
+    val fanProgress = remember { Animatable(0f) }
 
     val sheetInteraction = remember { MutableInteractionSource() }
     val isSheetPressed by sheetInteraction.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (isSheetPressed && !isBursting) 0.985f else 1f,
+        targetValue = if (isSheetPressed && !isFanBursting) 0.974f else 1f,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 540f),
         label = "sheetPressScale"
     )
@@ -520,12 +450,12 @@ fun FullScreenCalendarPage(
     var selectedMonth0 by remember { mutableIntStateOf(todayDate.monthZeroBased) }
     var selectedDayOfMonth by remember { mutableIntStateOf(todayDate.dayOfMonth) }
     var selectedDayOfWeek by remember { mutableIntStateOf(todayDate.dayOfWeek) }
-    var spotlightMode by remember { mutableStateOf(SpotlightMode.NONE) }
+    var isD11Peeled by remember { mutableStateOf(false) }
 
     BackHandler(enabled = showMonthView || showReminderDialog || showDayLeftSettings) {
         when {
             showReminderDialog -> showReminderDialog = false
-            spotlightMode != SpotlightMode.NONE -> spotlightMode = SpotlightMode.NONE
+            isD11Peeled -> isD11Peeled = false
             showDayLeftSettings -> showDayLeftSettings = false
             showMonthView -> showMonthView = false
         }
@@ -557,13 +487,13 @@ fun FullScreenCalendarPage(
     }
 
     fun triggerMonthBurst() {
-        if (isBursting || showMonthView) return
+        if (isFanBursting || showMonthView) return
         if (appearance.hapticsEnabled) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         }
         onTearOff()
         showDayLeftSettings = false
-        spotlightMode = SpotlightMode.NONE
+        isD11Peeled = false
         displayYear = todayDate.year
         displayMonth0 = todayDate.monthZeroBased
         selectedDayKey = todayDate.dayKey
@@ -573,15 +503,15 @@ fun FullScreenCalendarPage(
         selectedDayOfWeek = todayDate.dayOfWeek
         isTearing = false
         showMonthView = true
-        isBursting = true
+        isFanBursting = true
         scope.launch {
-            burstProgress.snapTo(0f)
-            burstProgress.animateTo(
+            fanProgress.snapTo(0f)
+            fanProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 820, easing = LinearEasing)
+                animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing)
             )
-            isBursting = false
-            burstProgress.snapTo(0f)
+            isFanBursting = false
+            fanProgress.snapTo(0f)
         }
     }
 
@@ -611,13 +541,13 @@ fun FullScreenCalendarPage(
         val isLandscape = containerW > containerH
         val rootWidthPx = with(density) { containerW.toPx() }
         val rootHeightPx = with(density) { containerH.toPx() }
-        val burstCameraDistance = ((rootHeightPx * 1.25f) / 72f).coerceIn(14f, 28f)
+        val fanCameraDist = ((rootHeightPx * 1.35f) / 72f).coerceIn(14f, 28f)
 
         AnimatedContent(
             targetState = showMonthView,
             transitionSpec = {
-                (fadeIn(tween(240)) + scaleIn(tween(290, easing = FastOutSlowInEasing), initialScale = 0.96f)) togetherWith
-                    (fadeOut(tween(160)) + scaleOut(tween(180), targetScale = 0.985f))
+                (fadeIn(tween(300)) + scaleIn(tween(380, easing = FastOutSlowInEasing), initialScale = 0.965f)) togetherWith
+                    (fadeOut(tween(180)) + scaleOut(tween(200), targetScale = 0.985f))
             },
             label = "calendarMode"
         ) { monthOpen ->
@@ -636,7 +566,6 @@ fun FullScreenCalendarPage(
                             onLongClick = { triggerMonthBurst() }
                         )
                 ) {
-                    // Today's revealed full-screen E · Monolith Editorial sheet
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -696,7 +625,6 @@ fun FullScreenCalendarPage(
 
                     // Clean C1 glue-bound tearing overlay — NO rings, NO staples, NO binding bar
                     if (isTearing) {
-                        // Soft cast shadow sweeping across today's revealed sheet
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -721,7 +649,6 @@ fun FullScreenCalendarPage(
                                 )
                         )
 
-                        // Transient raw-paper ivory hairline seam visible ONLY mid-tear
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -745,7 +672,6 @@ fun FullScreenCalendarPage(
                                 .background(Color(0xFFF4F1EA).copy(alpha = 0.42f))
                         )
 
-                        // Yesterday's sheet — tug, tilt, glue release, fall away
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -805,7 +731,6 @@ fun FullScreenCalendarPage(
                                 onDeleteNote = {},
                                 onReplayTear = {}
                             )
-                            // Paper shade ramp darkening as sheet tilts away
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -820,7 +745,6 @@ fun FullScreenCalendarPage(
                                         )
                                     )
                             )
-                            // Subtle diagonal desk-lamp sheen passing over the sheet
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -852,7 +776,7 @@ fun FullScreenCalendarPage(
                     selectedMonth0 = selectedMonth0,
                     selectedDayOfMonth = selectedDayOfMonth,
                     selectedDayOfWeek = selectedDayOfWeek,
-                    spotlightMode = spotlightMode,
+                    isD11Peeled = isD11Peeled,
                     focusHistory = state.focusHistory,
                     alarms = state.alarms,
                     remindersByDate = remindersByDate,
@@ -865,6 +789,7 @@ fun FullScreenCalendarPage(
                     mutedTextColor = mutedText,
                     accentColor = accent,
                     fontFamily = fontFamily,
+                    isLightCard = isLightCard,
                     isLandscape = isLandscape,
                     showDayLeftSettings = showDayLeftSettings,
                     onToggleDayLeftSettings = {
@@ -872,26 +797,26 @@ fun FullScreenCalendarPage(
                         showDayLeftSettings = !showDayLeftSettings
                     },
                     onUpdateAppearance = onUpdateAppearance,
-                    onChangeSpotlightMode = { next ->
+                    onSetD11Peeled = { peeled ->
                         if (appearance.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        spotlightMode = next
+                        isD11Peeled = peeled
                     },
                     onSaveNote = { text ->
                         if (appearance.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onAddNote(text, selectedDayKey)
-                        spotlightMode = SpotlightMode.NONE
+                        isD11Peeled = false
                     },
                     onSaveReminder = { title, hour, minute ->
                         if (appearance.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onAddReminder(title, selectedDayKey, hour, minute)
-                        spotlightMode = SpotlightMode.NONE
+                        isD11Peeled = false
                     },
                     onToggleReminder = onToggleReminder,
                     onDeleteReminder = onDeleteReminder,
                     onDeleteNote = onDeleteNote,
                     onPrevMonth = {
                         if (appearance.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        spotlightMode = SpotlightMode.NONE
+                        isD11Peeled = false
                         if (displayMonth0 == 0) {
                             displayMonth0 = 11
                             displayYear -= 1
@@ -899,7 +824,7 @@ fun FullScreenCalendarPage(
                     },
                     onNextMonth = {
                         if (appearance.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        spotlightMode = SpotlightMode.NONE
+                        isD11Peeled = false
                         if (displayMonth0 == 11) {
                             displayMonth0 = 0
                             displayYear += 1
@@ -907,7 +832,7 @@ fun FullScreenCalendarPage(
                     },
                     onJumpToday = {
                         if (appearance.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        spotlightMode = SpotlightMode.NONE
+                        isD11Peeled = false
                         displayYear = todayDate.year
                         displayMonth0 = todayDate.monthZeroBased
                         selectedDayKey = todayDate.dayKey
@@ -919,66 +844,81 @@ fun FullScreenCalendarPage(
                     onSelectDay = { y, m0, d, dow ->
                         if (appearance.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         val key = DayLeftHelper.formatDayKey(y, m0, d)
-                        selectedYear = y
-                        selectedMonth0 = m0
-                        selectedDayOfMonth = d
-                        selectedDayOfWeek = dow
-                        selectedDayKey = key
+                        if (key == selectedDayKey) {
+                            isD11Peeled = !isD11Peeled
+                        } else {
+                            selectedYear = y
+                            selectedMonth0 = m0
+                            selectedDayOfMonth = d
+                            selectedDayOfWeek = dow
+                            selectedDayKey = key
+                            isD11Peeled = false
+                        }
                         showDayLeftSettings = false
-                        // D10 · Top Spotlight Bar opens immediately on any day tap
-                        spotlightMode = SpotlightMode.ACTIONS
                     },
                     onReturnToSheet = {
                         if (appearance.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        spotlightMode = SpotlightMode.NONE
+                        isD11Peeled = false
                         showMonthView = false
                     }
                 )
             }
         }
 
-        // Clean matte falling-pages burst (NO punch holes, NO colored header bar)
-        if (isBursting) {
-            val burstCardW = containerW * 0.56f
-            val burstCardH = containerH * 0.48f
+        // Subtle M14 · Desk-Fan Scatter (360° Fling) — quiet, soft translucent matte cards fanning outward
+        if (isFanBursting) {
+            val cardW = (containerW * 0.34f).coerceIn(108.dp, 150.dp)
+            val cardH = (containerH * 0.22f).coerceIn(150.dp, 210.dp)
+            val paperBase = lerp(solidSheetBg, Color.White, if (isLightCard) 0.14f else 0.06f)
             val dayBase = todayDate.dayOfMonth
-            val paperBase = lerp(solidSheetBg, Color.White, if (isLightCard) 0.20f else 0.06f)
+
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                for (i in 0 until FlaplyNative.FALLING_PAGE_COUNT) {
-                    val sheetNum = ((dayBase + i) % 28) + 1
-                    val shade = if (i % 2 == 0) paperBase else lerp(paperBase, accent, 0.05f)
+                for (i in 0 until DESK_FAN_SHEET_COUNT) {
+                    val sheetNum = ((dayBase + i) % 31) + 1
+                    val angle = (i.toDouble() / DESK_FAN_SHEET_COUNT.toDouble()) * PI * 2.0 + 0.24
+                    val dx = cos(angle).toFloat()
+                    val dy = sin(angle).toFloat()
+                    val stagger = i * 0.018f
+                    val distX = rootWidthPx * 0.78f
+                    val distY = rootHeightPx * 0.68f
+
                     Box(
                         modifier = Modifier
-                            .size(burstCardW, burstCardH)
+                            .size(cardW, cardH)
                             .graphicsLayer {
-                                val p = burstProgress.value
-                                sampler.ensureSampled(p, rootWidthPx, rootHeightPx)
-                                val o = i * FlaplyNative.FALLING_PAGE_STRIDE
-                                val b = sampler.buffer
-                                cameraDistance = burstCameraDistance
-                                translationX = b[o]
-                                translationY = b[o + 1]
-                                rotationX = b[o + 2]
-                                rotationY = b[o + 3]
-                                rotationZ = b[o + 4]
-                                scaleX = b[o + 5]
-                                scaleY = b[o + 5]
-                                alpha = b[o + 6]
+                                val raw = ((fanProgress.value - stagger) / (1f - stagger)).coerceIn(0f, 1f)
+                                val eased = 1f - (1f - raw) * (1f - raw) * (1f - raw)
+                                cameraDistance = fanCameraDist
+                                translationX = dx * distX * eased
+                                translationY = dy * distY * eased
+                                rotationX = dy * 22f * eased
+                                rotationY = -dx * 24f * eased
+                                rotationZ = dx * 28f * eased
+                                val sc = 0.96f - 0.22f * eased
+                                scaleX = sc
+                                scaleY = sc
+                                // Kept deliberately subtle: max 0.58 alpha fading softly to 0
+                                alpha = when {
+                                    raw <= 0.14f -> (raw / 0.14f) * 0.58f
+                                    raw <= 0.55f -> 0.58f - ((raw - 0.14f) / 0.41f) * 0.18f
+                                    else -> ((1f - raw) / 0.45f).coerceIn(0f, 1f) * 0.40f
+                                }
                             }
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(shade)
-                            .border(0.75.dp, sheetText.copy(alpha = 0.14f), RoundedCornerShape(16.dp)),
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(paperBase.copy(alpha = 0.72f))
+                            .border(0.6.dp, sheetText.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                            .padding(10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = sheetNum.toString().padStart(2, '0'),
-                            color = sheetText.copy(alpha = 0.68f),
+                            color = sheetText.copy(alpha = 0.46f),
                             fontFamily = fontFamily,
                             fontWeight = FontWeight.Black,
-                            fontSize = 62.sp,
+                            fontSize = 40.sp,
                             letterSpacing = (-2).sp
                         )
                     }
@@ -1013,8 +953,12 @@ fun FullScreenCalendarPage(
 }
 
 /**
- * E · Monolith Editorial — clean full-screen edge-to-edge day view.
- * No coil rings, no staples, no top binding bar, no stacked bottom edge, no Hold button.
+ * Faithful E · Monolith Editorial Day View:
+ * - Big JANUARY on line 1, quiet "2027 · W01 · 363 LEFT" on line 2
+ * - Giant cropped ghost numeral positioned high in the upper-right corner
+ * - Monumental tight hero date numeral with inline Day Left dot right beneath it
+ * - Full-width 7 equal focus/streak bars above streak + latest reminder/note
+ * - Quiet "Hold anywhere for month" hint text + single "+ Remind me" pill
  */
 @Composable
 private fun MonolithDaySheet(
@@ -1052,16 +996,19 @@ private fun MonolithDaySheet(
 ) {
     val dayStr = date.dayOfMonth.toString().padStart(2, '0')
     val dayFontSp = if (isLandscape) {
-        (sheetHeight.value * 0.36f).coerceIn(66f, 126f).sp
+        (sheetHeight.value * 0.38f).coerceIn(72f, 134f).sp
     } else {
-        minOf(sheetWidth.value * 0.44f, sheetHeight.value * 0.28f).coerceIn(92f, 178f).sp
+        minOf(sheetWidth.value * 0.42f, sheetHeight.value * 0.25f).coerceIn(112f, 172f).sp
     }
     val ghostFontSp = if (isLandscape) {
-        (sheetHeight.value * 0.90f).coerceIn(190f, 340f).sp
+        (sheetHeight.value * 0.96f).coerceIn(220f, 380f).sp
     } else {
-        minOf(sheetWidth.value * 0.92f, sheetHeight.value * 0.48f).coerceIn(220f, 390f).sp
+        minOf(sheetWidth.value * 0.90f, sheetHeight.value * 0.44f).coerceIn(250f, 360f).sp
     }
-    val hairlineColor = textColor.copy(alpha = if (isLightCard) 0.14f else 0.11f)
+    val hairlineColor = textColor.copy(alpha = if (isLightCard) 0.16f else 0.14f)
+    val latestLine = todayReminders.firstOrNull()?.let {
+        "${it.title} · ${String.format(Locale.US, "%02d:%02d", it.hour, it.minute)}"
+    } ?: todayNotes.firstOrNull()?.text
 
     Box(
         modifier = Modifier
@@ -1071,61 +1018,61 @@ private fun MonolithDaySheet(
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        textColor.copy(alpha = if (isLightCard) 0.03f else 0.045f),
+                        textColor.copy(alpha = if (isLightCard) 0.03f else 0.042f),
                         Color.Transparent
                     ),
                     radius = 900f
                 )
             )
     ) {
-        // Giant cropped ghost numeral watermark behind editorial layout
+        // Giant cropped ghost numeral anchored high in upper-right (true E placement)
         Text(
             text = dayStr,
-            color = textColor.copy(alpha = if (isLightCard) 0.048f else 0.055f),
+            color = textColor.copy(alpha = if (isLightCard) 0.05f else 0.055f),
             fontFamily = fontFamily,
             fontWeight = FontWeight.Black,
             fontSize = ghostFontSp,
-            lineHeight = ghostFontSp * 0.86f,
-            letterSpacing = (-12).sp,
+            lineHeight = ghostFontSp * 0.84f,
+            letterSpacing = (-16).sp,
             maxLines = 1,
             softWrap = false,
             modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .offset(x = if (isLandscape) 40.dp else 56.dp, y = if (isLandscape) 10.dp else (-18).dp)
+                .align(Alignment.TopEnd)
+                .offset(x = if (isLandscape) 42.dp else 44.dp, y = if (isLandscape) 8.dp else 54.dp)
         )
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(horizontal = if (isLandscape) 26.dp else 22.dp, vertical = if (isLandscape) 12.dp else 18.dp)
+                .padding(horizontal = if (isLandscape) 26.dp else 22.dp, vertical = if (isLandscape) 12.dp else 20.dp)
                 .animateContentSize(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Minimal editorial top header
+            // True E top header: big JANUARY, quiet metadata line below (no cutting hairline)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Top
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "${date.monthName} ${date.year} · W${date.weekOfYear.toString().padStart(2, '0')}",
+                            text = date.monthName,
                             color = accentColor,
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            letterSpacing = 1.6.sp,
+                            fontSize = if (isLandscape) 13.sp else 14.sp,
+                            letterSpacing = 2.6.sp,
                             maxLines = 1
                         )
                         Text(
-                            text = "${date.daysRemainingInYear} DAYS LEFT IN YEAR",
+                            text = "${date.year} · W${date.weekOfYear.toString().padStart(2, '0')} · ${date.daysRemainingInYear} LEFT",
                             color = mutedTextColor,
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Medium,
-                            fontSize = 9.5.sp,
-                            letterSpacing = 1.2.sp,
+                            fontSize = 10.5.sp,
+                            letterSpacing = 0.8.sp,
                             maxLines = 1
                         )
                     }
@@ -1140,6 +1087,7 @@ private fun MonolithDaySheet(
                                     .size(32.dp)
                                     .clip(CircleShape)
                                     .background(if (showDayLeftSettings) accentColor else textColor.copy(alpha = 0.06f))
+                                    .border(0.8.dp, textColor.copy(alpha = 0.10f), CircleShape)
                                     .clickable(onClick = onToggleDayLeftSettings),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -1155,6 +1103,7 @@ private fun MonolithDaySheet(
                                     .size(32.dp)
                                     .clip(CircleShape)
                                     .background(textColor.copy(alpha = 0.06f))
+                                    .border(0.8.dp, textColor.copy(alpha = 0.10f), CircleShape)
                                     .clickable(onClick = onReplayTear),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -1168,13 +1117,6 @@ private fun MonolithDaySheet(
                         }
                     }
                 }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(0.8.dp)
-                        .background(hairlineColor)
-                )
 
                 AnimatedVisibility(
                     visible = showInteractiveChrome && showDayLeftSettings,
@@ -1191,195 +1133,111 @@ private fun MonolithDaySheet(
                 }
             }
 
-            // Center Monolith Editorial Hero
+            // Center hero block: SATURDAY -> monumental tight 02 -> inline Day Left indicator
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = if (isLandscape) 4.dp else 12.dp),
-                horizontalAlignment = Alignment.Start,
-                verticalArrangement = Arrangement.spacedBy(if (isLandscape) 4.dp else 8.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.Start
             ) {
                 Text(
                     text = date.weekdayName,
-                    color = mutedTextColor,
-                    fontFamily = JetBrainsMonoFontFamily,
+                    color = textColor.copy(alpha = 0.78f),
+                    fontFamily = fontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = if (isLandscape) 11.sp else 12.sp,
-                    letterSpacing = 3.2.sp,
+                    fontSize = if (isLandscape) 12.sp else 14.sp,
+                    letterSpacing = 4.sp,
+                    maxLines = 1
+                )
+                Spacer(Modifier.height(if (isLandscape) 2.dp else 4.dp))
+                Text(
+                    text = dayStr,
+                    color = textColor,
+                    fontFamily = fontFamily,
+                    fontWeight = FontWeight.Black,
+                    fontSize = dayFontSp,
+                    lineHeight = dayFontSp * 0.84f,
+                    letterSpacing = (-6).sp,
                     maxLines = 1
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    Text(
-                        text = dayStr,
-                        color = textColor,
-                        fontFamily = fontFamily,
-                        fontWeight = FontWeight.Black,
-                        fontSize = dayFontSp,
-                        lineHeight = dayFontSp * 0.90f,
-                        letterSpacing = (-4).sp,
-                        maxLines = 1
+                if (dayLeftSnap != null) {
+                    Spacer(Modifier.height(if (isLandscape) 10.dp else 14.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(if (isLandscape) 180.dp else 210.dp)
+                            .height(0.9.dp)
+                            .background(textColor.copy(alpha = 0.22f))
                     )
-
-                    if (showInteractiveChrome && last7FocusMinutes.size == 7) {
-                        val maxMins = (last7FocusMinutes.maxOrNull() ?: 0).coerceAtLeast(30)
-                        Column(
-                            horizontalAlignment = Alignment.End,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(bottom = if (isLandscape) 8.dp else 14.dp)
-                        ) {
-                            if (streakDays > 0) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.LocalFireDepartment,
-                                        contentDescription = "Daily streak",
-                                        tint = accentColor,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Text(
-                                        text = "${streakDays}D STREAK",
-                                        color = accentColor,
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.8.sp,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                verticalAlignment = Alignment.Bottom,
-                                modifier = Modifier.height(34.dp)
-                            ) {
-                                last7FocusMinutes.forEachIndexed { idx, mins ->
-                                    val opened = last7OpenFlags.getOrNull(idx) == true
-                                    val barFrac = when {
-                                        mins > 0 -> (mins.toFloat() / maxMins.toFloat()).coerceIn(0.22f, 1f)
-                                        opened -> 0.18f
-                                        else -> 0.10f
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .width(5.dp)
-                                            .fillMaxHeight(barFrac)
-                                            .clip(RoundedCornerShape(50))
-                                            .background(
-                                                when {
-                                                    mins > 0 -> accentColor.copy(alpha = if (idx == 6) 1f else 0.65f)
-                                                    opened -> textColor.copy(alpha = 0.36f)
-                                                    else -> textColor.copy(alpha = 0.12f)
-                                                }
-                                            )
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Hairline telemetry bar below numeral
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(0.8.dp)
-                        .background(hairlineColor)
-                )
-
-                if (focusSessions > 0 || alarmCount > 0 || upcomingReminderCount > 0 || todayNotes.isNotEmpty()) {
+                    Spacer(Modifier.height(9.dp))
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 2.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (focusSessions > 0) {
-                            MiniStatusDot(accentColor, "${focusMinutes}m focus", textColor)
-                        }
-                        if (todayNotes.isNotEmpty()) {
-                            MiniStatusDot(NoteAmber, if (todayNotes.size == 1) "1 note" else "${todayNotes.size} notes", textColor)
-                        }
-                        if (upcomingReminderCount > 0) {
-                            MiniStatusDot(accentColor.copy(alpha = 0.72f), "$upcomingReminderCount planned", textColor)
-                        }
-                        if (alarmCount > 0) {
-                            MiniStatusDot(textColor.copy(alpha = 0.45f), if (alarmCount == 1) "1 alarm" else "$alarmCount alarms", textColor)
-                        }
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(accentColor)
+                        )
+                        Text(
+                            text = DayLeftHelper.formatSheetLabel(dayLeftSnap),
+                            color = accentColor,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            letterSpacing = 0.6.sp,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "· ${DayLeftHelper.formatCompactRange(appearance)}",
+                            color = mutedTextColor,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 11.sp,
+                            maxLines = 1
+                        )
                     }
                 }
             }
 
-            // Bottom Day Left + today's notes/reminders + quiet hint + single Remind me button
+            // Full-width editorial footer: hairline -> 7 equal-width bars -> streak/latest -> hint + pill
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 12.dp)
+                verticalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 11.dp)
             ) {
-                if (showInteractiveChrome && (todayNotes.isNotEmpty() || todayReminders.isNotEmpty())) {
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        todayNotes.take(2).forEach { note ->
-                            NoteRowCompact(
-                                note = note,
-                                textColor = textColor,
-                                mutedText = mutedTextColor,
-                                onDelete = { onDeleteNote(note.id) }
-                            )
-                        }
-                        todayReminders.take(2).forEach { rem ->
-                            ReminderRowCompact(
-                                reminder = rem,
-                                accentColor = accentColor,
-                                textColor = textColor,
-                                mutedText = mutedTextColor,
-                                onToggle = { onToggleReminder(rem.id) },
-                                onDelete = { onDeleteReminder(rem.id) }
-                            )
-                        }
-                    }
-                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.9.dp)
+                        .background(hairlineColor)
+                )
 
-                if (dayLeftSnap != null) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = DayLeftHelper.formatSheetLabel(dayLeftSnap),
-                                color = accentColor,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.9.sp,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = DayLeftHelper.formatRange(appearance),
-                                color = mutedTextColor,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 10.sp,
-                                maxLines = 1
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(2.5.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(textColor.copy(alpha = 0.12f))
-                        ) {
+                if (showInteractiveChrome && last7FocusMinutes.size == 7) {
+                    val maxMins = (last7FocusMinutes.maxOrNull() ?: 0).coerceAtLeast(30)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (isLandscape) 26.dp else 34.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        last7FocusMinutes.forEachIndexed { idx, mins ->
+                            val opened = last7OpenFlags.getOrNull(idx) == true
+                            val frac = when {
+                                mins > 0 -> (mins.toFloat() / maxMins.toFloat()).coerceIn(0.24f, 1f)
+                                opened -> 0.30f
+                                else -> 0.18f
+                            }
                             Box(
                                 modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(dayLeftSnap.progress.coerceIn(0f, 1f))
-                                    .clip(RoundedCornerShape(50))
-                                    .background(accentColor)
+                                    .weight(1f)
+                                    .fillMaxHeight(frac)
+                                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                    .background(
+                                        when {
+                                            mins > 0 -> accentColor.copy(alpha = if (idx == 6) 1f else 0.78f)
+                                            opened -> accentColor.copy(alpha = 0.34f)
+                                            else -> textColor.copy(alpha = 0.14f)
+                                        }
+                                    )
                             )
                         }
                     }
@@ -1391,16 +1249,45 @@ private fun MonolithDaySheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Text(
+                            text = if (streakDays > 0) "${streakDays}D STREAK" else if (focusSessions > 0) "${focusMinutes}M FOCUS" else "TODAY",
+                            color = if (streakDays > 0) accentColor else mutedTextColor,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.5.sp,
+                            letterSpacing = 0.8.sp,
+                            maxLines = 1
+                        )
+                        val rightText = latestLine
+                            ?: if (upcomingReminderCount > 0) "$upcomingReminderCount planned"
+                            else if (alarmCount > 0) (if (alarmCount == 1) "1 alarm" else "$alarmCount alarms")
+                            else "Clear day"
+                        Text(
+                            text = rightText,
+                            color = mutedTextColor,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 12.dp)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         // Quiet editorial text hint (old "Hold for month" button intentionally removed)
                         Text(
                             text = "Hold anywhere for month",
-                            color = mutedTextColor.copy(alpha = 0.72f),
+                            color = mutedTextColor.copy(alpha = 0.78f),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 10.sp,
-                            letterSpacing = 0.5.sp,
+                            fontSize = 10.5.sp,
+                            letterSpacing = 0.4.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).padding(end = 10.dp)
+                            modifier = Modifier.weight(1f).padding(end = 12.dp)
                         )
 
                         FlaplyGhostButton(
@@ -1409,7 +1296,7 @@ private fun MonolithDaySheet(
                             isPrimary = true,
                             textColor = accentColor,
                             cornerRadius = 50.dp,
-                            modifier = Modifier.heightIn(min = 36.dp)
+                            modifier = Modifier.heightIn(min = 38.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1424,7 +1311,7 @@ private fun MonolithDaySheet(
                                 Text(
                                     text = "Remind me",
                                     color = accentColor,
-                                    fontSize = 11.5.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
                                 )
@@ -1567,23 +1454,6 @@ private fun HourStepperPill(
 }
 
 @Composable
-private fun MiniStatusDot(dotColor: Color, label: String, textColor: Color) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(dotColor))
-        Text(
-            text = label,
-            color = textColor.copy(alpha = 0.78f),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
 private fun NoteRowCompact(
     note: CalendarNote,
     textColor: Color,
@@ -1594,8 +1464,8 @@ private fun NoteRowCompact(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(NoteAmber.copy(alpha = 0.10f))
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .background(NoteAmber.copy(alpha = 0.12f))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -1608,7 +1478,7 @@ private fun NoteRowCompact(
         Text(
             text = note.text,
             color = textColor.copy(alpha = 0.90f),
-            fontSize = 12.sp,
+            fontSize = 11.5.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -1619,7 +1489,7 @@ private fun NoteRowCompact(
             contentDescription = "Delete note",
             tint = mutedText,
             modifier = Modifier
-                .size(17.dp)
+                .size(16.dp)
                 .clickable(onClick = onDelete)
         )
     }
@@ -1639,8 +1509,8 @@ private fun ReminderRowCompact(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(textColor.copy(alpha = 0.055f))
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .background(textColor.copy(alpha = 0.06f))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -1649,13 +1519,13 @@ private fun ReminderRowCompact(
             contentDescription = "Toggle reminder",
             tint = if (reminder.enabled) accentColor else mutedText,
             modifier = Modifier
-                .size(17.dp)
+                .size(16.dp)
                 .clickable(onClick = onToggle)
         )
         Text(
             text = reminder.title,
             color = if (reminder.enabled) textColor else mutedText,
-            fontSize = 12.sp,
+            fontSize = 11.5.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1665,7 +1535,7 @@ private fun ReminderRowCompact(
             text = timeStr,
             color = if (reminder.enabled) accentColor else mutedText,
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
+            fontSize = 10.5.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1
         )
@@ -1674,7 +1544,7 @@ private fun ReminderRowCompact(
             contentDescription = "Delete reminder",
             tint = mutedText,
             modifier = Modifier
-                .size(17.dp)
+                .size(16.dp)
                 .clickable(onClick = onDelete)
         )
     }
@@ -1682,7 +1552,9 @@ private fun ReminderRowCompact(
 
 /**
  * H1 · Heatmap × Watermark (borderless, zero horizontal rulers)
- * with D10 · Top Spotlight Bar for tap-a-day Note & Remind above the keyboard.
+ * - Fixed 2-line portrait header: action pills on top "2027 · Q3" line, FULL-WIDTH month name below (zero AU...!)
+ * - Dynamic 5 or 6 week rows (never shows a wasted trailing row of all next-month days)
+ * - D11 · Corner Dog-Ear Peel summary card docked at the bottom
  */
 @Composable
 private fun MonthCalendarView(
@@ -1694,7 +1566,7 @@ private fun MonthCalendarView(
     selectedMonth0: Int,
     selectedDayOfMonth: Int,
     selectedDayOfWeek: Int,
-    spotlightMode: SpotlightMode,
+    isD11Peeled: Boolean,
     focusHistory: Map<String, DailyFocusDay>,
     alarms: List<AlarmEntry>,
     remindersByDate: Map<String, List<CalendarReminder>>,
@@ -1707,11 +1579,12 @@ private fun MonthCalendarView(
     mutedTextColor: Color,
     accentColor: Color,
     fontFamily: FontFamily,
+    isLightCard: Boolean,
     isLandscape: Boolean,
     showDayLeftSettings: Boolean,
     onToggleDayLeftSettings: () -> Unit,
     onUpdateAppearance: ((AppearanceSettings) -> AppearanceSettings) -> Unit,
-    onChangeSpotlightMode: (SpotlightMode) -> Unit,
+    onSetD11Peeled: (Boolean) -> Unit,
     onSaveNote: (String) -> Unit,
     onSaveReminder: (title: String, hour: Int, minute: Int) -> Unit,
     onToggleReminder: (String) -> Unit,
@@ -1738,31 +1611,42 @@ private fun MonthCalendarView(
         }
         cells
     }
+    // Dynamic 5 or 6 rows — drop the 6th row if it contains zero days of the displayed month
+    val rowCount = remember(gridCells) {
+        val hasRow6CurrentMonth = (35 until 42).any { (gridCells[it] shr 8) == 1 }
+        if (hasRow6CurrentMonth) 6 else 5
+    }
     val isCurrentMonth = displayYear == todayDate.year && displayMonth0 == todayDate.monthZeroBased
     val weekHeaders = remember { listOf("S", "M", "T", "W", "T", "F", "S") }
     val onAccent = contrastContentColor(accentColor)
 
     val selectedFocus = focusHistory[selectedDayKey]
+    val selectedFocusMins = selectedFocus?.focusMinutes ?: 0
+    val focusLabel = remember(selectedFocusMins) {
+        when {
+            selectedFocusMins <= 0 -> "0m"
+            selectedFocusMins >= 60 -> "${selectedFocusMins / 60}h ${selectedFocusMins % 60}m"
+            else -> "${selectedFocusMins}m"
+        }
+    }
     val selectedIsToday = selectedDayKey == todayDate.dayKey
     val selectedAlarmCount = remember(alarms, selectedDayOfWeek, selectedIsToday) {
         countAlarmsForWeekday(alarms, selectedDayOfWeek, selectedIsToday)
     }
     val selectedReminders = remindersByDate[selectedDayKey].orEmpty()
     val selectedNotes = notesByDate[selectedDayKey].orEmpty()
-    val selectedShortBadge = remember(selectedMonth0, selectedDayOfMonth) {
-        "${symbols.shortMonths[selectedMonth0].uppercase(Locale.getDefault())} ${selectedDayOfMonth.toString().padStart(2, '0')}"
-    }
-    val selectedSummaryDate = remember(selectedYear, selectedMonth0, selectedDayOfMonth, selectedDayOfWeek) {
-        "${symbols.shortWeekdays[selectedDayOfWeek]}, ${symbols.shortMonths[selectedMonth0]} $selectedDayOfMonth"
+    val selectedDowShort = remember(selectedDayOfWeek) {
+        symbols.shortWeekdays[selectedDayOfWeek].uppercase(Locale.getDefault())
     }
 
-    var inlineText by remember(selectedDayKey, spotlightMode) { mutableStateOf("") }
-    var inlineHour by remember(selectedDayKey, spotlightMode) { mutableIntStateOf(9) }
-    var inlineMinute by remember(selectedDayKey, spotlightMode) { mutableIntStateOf(0) }
+    var d11Tab by remember(selectedDayKey) { mutableStateOf(D11Tab.NOTE) }
+    var d11Draft by remember(selectedDayKey, isD11Peeled) { mutableStateOf("") }
+    var d11Hour by remember(selectedDayKey, isD11Peeled) { mutableIntStateOf(18) }
+    var d11Minute by remember(selectedDayKey, isD11Peeled) { mutableIntStateOf(0) }
     val focusRequester = remember { FocusRequester() }
 
-    LaunchedEffect(spotlightMode) {
-        if (spotlightMode == SpotlightMode.NOTE || spotlightMode == SpotlightMode.REMIND) {
+    LaunchedEffect(isD11Peeled, d11Tab) {
+        if (isD11Peeled) {
             delay(80L)
             runCatching { focusRequester.requestFocus() }
         }
@@ -1777,7 +1661,7 @@ private fun MonthCalendarView(
         // Giant faint cropped month watermark (H1 · Heatmap × Watermark)
         Text(
             text = monthNumWatermark,
-            color = textColor.copy(alpha = 0.045f),
+            color = textColor.copy(alpha = if (isLightCard) 0.042f else 0.048f),
             fontFamily = fontFamily,
             fontWeight = FontWeight.Black,
             fontSize = if (isLandscape) 240.sp else 300.sp,
@@ -1787,7 +1671,7 @@ private fun MonthCalendarView(
             softWrap = false,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .offset(x = 34.dp, y = if (isLandscape) (-16).dp else 24.dp)
+                .offset(x = 34.dp, y = if (isLandscape) (-12).dp else 28.dp)
         )
 
         Column(
@@ -1795,393 +1679,132 @@ private fun MonthCalendarView(
                 .fillMaxSize()
                 .safeDrawingPadding()
                 .padding(horizontal = if (isLandscape) 20.dp else 16.dp, vertical = if (isLandscape) 8.dp else 14.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)
         ) {
-            // Morphing top header: Normal H1 header ↔ D10 Top Spotlight Action/Input Bar
-            AnimatedContent(
-                targetState = spotlightMode,
-                transitionSpec = {
-                    (fadeIn(tween(180)) + scaleIn(tween(200), initialScale = 0.98f)) togetherWith
-                        fadeOut(tween(120))
-                },
-                label = "spotlightHeader"
-            ) { mode ->
-                when (mode) {
-                    SpotlightMode.NONE -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "$displayYear · Q$quarter",
-                                    color = accentColor,
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.4.sp,
-                                    maxLines = 1
-                                )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = monthName,
-                                        color = textColor,
-                                        fontFamily = fontFamily,
-                                        fontWeight = FontWeight.Black,
-                                        fontSize = if (isLandscape) 20.sp else 24.sp,
-                                        letterSpacing = (-0.5).sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Rounded.ChevronLeft,
-                                        contentDescription = "Previous month",
-                                        tint = mutedTextColor,
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(CircleShape)
-                                            .clickable(onClick = onPrevMonth)
-                                            .padding(4.dp)
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Rounded.ChevronRight,
-                                        contentDescription = "Next month",
-                                        tint = mutedTextColor,
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(CircleShape)
-                                            .clickable(onClick = onNextMonth)
-                                            .padding(4.dp)
-                                    )
-                                }
-                            }
+            // FIXED 2-line portrait header: action pills above, FULL-WIDTH month name below (zero truncation!)
+            Column(verticalArrangement = Arrangement.spacedBy(if (isLandscape) 2.dp else 6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "$displayYear · Q$quarter",
+                        color = accentColor,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.6.sp,
+                        maxLines = 1
+                    )
 
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (streakDays > 0) {
                             Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(accentColor.copy(alpha = 0.14f))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                if (streakDays > 0) {
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(50))
-                                            .background(accentColor.copy(alpha = 0.14f))
-                                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.LocalFireDepartment, contentDescription = "Streak", tint = accentColor, modifier = Modifier.size(12.dp))
-                                        Text("${streakDays}d", color = accentColor, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                    }
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(30.dp)
-                                        .clip(CircleShape)
-                                        .background(if (showDayLeftSettings) accentColor else textColor.copy(alpha = 0.06f))
-                                        .clickable(onClick = onToggleDayLeftSettings),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Tune,
-                                        contentDescription = "Day Left settings",
-                                        tint = if (showDayLeftSettings) onAccent else mutedTextColor,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                                if (!isCurrentMonth) {
-                                    Box(
-                                        modifier = Modifier
-                                            .heightIn(min = 30.dp)
-                                            .clip(RoundedCornerShape(50))
-                                            .background(accentColor.copy(alpha = 0.15f))
-                                            .clickable(onClick = onJumpToday)
-                                            .padding(horizontal = 9.dp, vertical = 5.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text("Today", color = accentColor, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .heightIn(min = 30.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(textColor.copy(alpha = 0.07f))
-                                        .clickable(onClick = onReturnToSheet)
-                                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Today, contentDescription = "Back to day", tint = textColor, modifier = Modifier.size(13.dp))
-                                    Text("Day", color = textColor, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                }
+                                Text("${streakDays}d", color = accentColor, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                         }
-                    }
-
-                    SpotlightMode.ACTIONS -> {
-                        // D10 · Top Spotlight Action Bar: JAN 08 · Note · Remind · ✕
-                        Row(
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .bottomGlowGhost(
-                                    accentColor = accentColor,
-                                    isActive = true,
-                                    cornerRadius = 16.dp,
-                                    surfaceColor = lerp(solidBg, Color.Black, 0.25f),
-                                    surfaceAlpha = 0.92f,
-                                    borderAlpha = 0.20f,
-                                    glowStrength = 0.7f
-                                )
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(if (showDayLeftSettings) accentColor else textColor.copy(alpha = 0.06f))
+                                .clickable(onClick = onToggleDayLeftSettings),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = selectedShortBadge,
-                                color = accentColor,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.8.sp,
-                                maxLines = 1,
-                                modifier = Modifier.padding(end = 2.dp)
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = "Day Left settings",
+                                tint = if (showDayLeftSettings) onAccent else mutedTextColor,
+                                modifier = Modifier.size(15.dp)
                             )
-                            Spacer(Modifier.weight(1f))
-                            Row(
-                                modifier = Modifier
-                                    .heightIn(min = 34.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(NoteAmber.copy(alpha = 0.16f))
-                                    .clickable { onChangeSpotlightMode(SpotlightMode.NOTE) }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(Icons.Rounded.EditNote, contentDescription = "Add note", tint = NoteAmber, modifier = Modifier.size(16.dp))
-                                Text("Note", color = NoteAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .heightIn(min = 34.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(accentColor.copy(alpha = 0.18f))
-                                    .clickable { onChangeSpotlightMode(SpotlightMode.REMIND) }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(Icons.Rounded.NotificationsNone, contentDescription = "Set reminder", tint = accentColor, modifier = Modifier.size(15.dp))
-                                Text("Remind", color = accentColor, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            }
+                        }
+                        if (!isCurrentMonth) {
                             Box(
                                 modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(textColor.copy(alpha = 0.08f))
-                                    .clickable { onChangeSpotlightMode(SpotlightMode.NONE) },
+                                    .heightIn(min = 30.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(accentColor.copy(alpha = 0.15f))
+                                    .clickable(onClick = onJumpToday)
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Dismiss bar", tint = textColor, modifier = Modifier.size(16.dp))
+                                Text("Today", color = accentColor, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                         }
-                    }
-
-                    SpotlightMode.NOTE -> {
-                        // D10 inline Note input (stays above the keyboard!)
                         Row(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .bottomGlowGhost(
-                                    accentColor = NoteAmber,
-                                    isActive = true,
-                                    cornerRadius = 16.dp,
-                                    surfaceColor = lerp(solidBg, Color.Black, 0.28f),
-                                    surfaceAlpha = 0.96f,
-                                    borderAlpha = 0.22f,
-                                    glowStrength = 0.65f
-                                )
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .heightIn(min = 30.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(textColor.copy(alpha = 0.08f))
+                                .clickable(onClick = onReturnToSheet)
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(
-                                text = selectedShortBadge,
-                                color = NoteAmber,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                            Box(modifier = Modifier.weight(1f)) {
-                                if (inlineText.isEmpty()) {
-                                    Text(
-                                        text = "Quick note…",
-                                        color = mutedTextColor,
-                                        fontSize = 13.sp,
-                                        maxLines = 1
-                                    )
-                                }
-                                BasicTextField(
-                                    value = inlineText,
-                                    onValueChange = { inlineText = it },
-                                    singleLine = true,
-                                    textStyle = TextStyle(color = textColor, fontSize = 13.sp, fontWeight = FontWeight.Medium),
-                                    cursorBrush = SolidColor(NoteAmber),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                    keyboardActions = KeyboardActions(onDone = {
-                                        if (inlineText.trim().isNotEmpty()) onSaveNote(inlineText.trim())
-                                    }),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .focusRequester(focusRequester)
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .heightIn(min = 32.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (inlineText.trim().isNotEmpty()) NoteAmber else textColor.copy(alpha = 0.08f))
-                                    .clickable(enabled = inlineText.trim().isNotEmpty()) { onSaveNote(inlineText.trim()) }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "Save",
-                                    color = if (inlineText.trim().isNotEmpty()) Color(0xFF12100C) else mutedTextColor,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(CircleShape)
-                                    .background(textColor.copy(alpha = 0.08f))
-                                    .clickable { onChangeSpotlightMode(SpotlightMode.ACTIONS) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Back", tint = textColor, modifier = Modifier.size(15.dp))
-                            }
+                            Icon(Icons.Rounded.Today, contentDescription = "Back to day", tint = textColor, modifier = Modifier.size(13.dp))
+                            Text("Day", color = textColor, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
+                }
 
-                    SpotlightMode.REMIND -> {
-                        // D10 inline Reminder input + quick time chips (above the keyboard!)
-                        Column(
+                // Full-width Month Title row — even SEPTEMBER & DECEMBER fit cleanly with zero ellipsis
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = monthName,
+                        color = textColor,
+                        fontFamily = fontFamily,
+                        fontWeight = FontWeight.Black,
+                        fontSize = if (isLandscape) 22.sp else 28.sp,
+                        letterSpacing = (-0.6).sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .bottomGlowGhost(
-                                    accentColor = accentColor,
-                                    isActive = true,
-                                    cornerRadius = 16.dp,
-                                    surfaceColor = lerp(solidBg, Color.Black, 0.28f),
-                                    surfaceAlpha = 0.96f,
-                                    borderAlpha = 0.22f,
-                                    glowStrength = 0.7f
-                                )
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(textColor.copy(alpha = 0.06f))
+                                .clickable(onClick = onPrevMonth),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = selectedShortBadge,
-                                    color = accentColor,
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                                Box(modifier = Modifier.weight(1f)) {
-                                    if (inlineText.isEmpty()) {
-                                        Text("Remind me to…", color = mutedTextColor, fontSize = 13.sp, maxLines = 1)
-                                    }
-                                    BasicTextField(
-                                        value = inlineText,
-                                        onValueChange = { inlineText = it },
-                                        singleLine = true,
-                                        textStyle = TextStyle(color = textColor, fontSize = 13.sp, fontWeight = FontWeight.Medium),
-                                        cursorBrush = SolidColor(accentColor),
-                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                        keyboardActions = KeyboardActions(onDone = {
-                                            if (inlineText.trim().isNotEmpty()) onSaveReminder(inlineText.trim(), inlineHour, inlineMinute)
-                                        }),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .focusRequester(focusRequester)
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .heightIn(min = 32.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(if (inlineText.trim().isNotEmpty()) accentColor else textColor.copy(alpha = 0.08f))
-                                        .clickable(enabled = inlineText.trim().isNotEmpty()) {
-                                            onSaveReminder(inlineText.trim(), inlineHour, inlineMinute)
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "Save",
-                                        color = if (inlineText.trim().isNotEmpty()) onAccent else mutedTextColor,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(30.dp)
-                                        .clip(CircleShape)
-                                        .background(textColor.copy(alpha = 0.08f))
-                                        .clickable { onChangeSpotlightMode(SpotlightMode.ACTIONS) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Back", tint = textColor, modifier = Modifier.size(15.dp))
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                listOf(9, 12, 15, 18, 20).forEach { h ->
-                                    val sel = inlineHour == h && inlineMinute == 0
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(50))
-                                            .background(if (sel) accentColor.copy(alpha = 0.24f) else textColor.copy(alpha = 0.06f))
-                                            .clickable {
-                                                inlineHour = h
-                                                inlineMinute = 0
-                                            }
-                                            .padding(horizontal = 9.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(
-                                            text = "${h.toString().padStart(2, '0')}:00",
-                                            color = if (sel) accentColor else mutedTextColor,
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
+                            Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous month", tint = textColor, modifier = Modifier.size(18.dp))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(textColor.copy(alpha = 0.06f))
+                                .clickable(onClick = onNextMonth),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = "Next month", tint = textColor, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
             }
 
             AnimatedVisibility(
-                visible = showDayLeftSettings && spotlightMode == SpotlightMode.NONE,
+                visible = showDayLeftSettings,
                 enter = expandVertically(tween(200)) + fadeIn(tween(160)),
                 exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
             ) {
@@ -2195,11 +1818,7 @@ private fun MonthCalendarView(
             }
 
             // Borderless weekday header row (zero horizontal rulers)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp, bottom = 4.dp)
-            ) {
+            Row(modifier = Modifier.fillMaxWidth()) {
                 weekHeaders.forEach { label ->
                     Text(
                         text = label,
@@ -2214,17 +1833,17 @@ private fun MonthCalendarView(
                 }
             }
 
-            // H1 borderless heatmap grid — zero ruler lines, dims non-selected dates during D10 spotlight
+            // H1 borderless heatmap grid — dynamic 5 or 6 rows, full brightness always
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                for (row in 0 until 6) {
+                for (row in 0 until rowCount) {
                     Row(
                         modifier = Modifier.fillMaxWidth().weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         for (col in 0 until 7) {
@@ -2247,22 +1866,15 @@ private fun MonthCalendarView(
                             val hasReminder = remindersByDate[cellKey]?.isNotEmpty() == true
                             val hasNote = notesByDate[cellKey]?.isNotEmpty() == true
 
-                            val dimFactor by animateFloatAsState(
-                                targetValue = if (spotlightMode != SpotlightMode.NONE && !isSelected) 0.30f else 1f,
-                                animationSpec = tween(180),
-                                label = "dayDim"
-                            )
-
                             val cellFg = when {
                                 isToday -> onAccent
                                 inMonth -> textColor
-                                else -> textColor.copy(alpha = 0.24f)
+                                else -> textColor.copy(alpha = 0.22f)
                             }
                             val cellBg = when {
                                 isToday -> accentColor
                                 heatAlpha > 0f -> accentColor.copy(alpha = heatAlpha)
-                                isSelected -> textColor.copy(alpha = 0.10f)
-                                inMonth -> textColor.copy(alpha = 0.03f)
+                                inMonth -> textColor.copy(alpha = 0.032f)
                                 else -> Color.Transparent
                             }
 
@@ -2270,29 +1882,16 @@ private fun MonthCalendarView(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
-                                    .graphicsLayer { alpha = dimFactor }
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(cellBg)
                                     .then(
                                         if (isSelected && !isToday) {
-                                            Modifier.border(1.2.dp, accentColor.copy(alpha = 0.85f), RoundedCornerShape(10.dp))
+                                            Modifier.border(1.4.dp, textColor.copy(alpha = 0.88f), RoundedCornerShape(10.dp))
                                         } else Modifier
                                     )
                                     .clickable { onSelectDay(cellY, cellM0, day, dayOfWeek) },
                                 contentAlignment = Alignment.Center
                             ) {
-                                // Amber dot (top-right) marks per-day Note(s)
-                                if (hasNote) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(5.dp)
-                                            .size(5.dp)
-                                            .clip(CircleShape)
-                                            .background(if (isToday) onAccent else NoteAmber)
-                                    )
-                                }
-
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center
@@ -2301,28 +1900,41 @@ private fun MonthCalendarView(
                                         text = day.toString(),
                                         color = cellFg,
                                         fontFamily = fontFamily,
-                                        fontWeight = if (isToday || isSelected || focusMins >= 60) FontWeight.ExtraBold else FontWeight.Medium,
+                                        fontWeight = if (isToday || isSelected || focusMins >= 60) FontWeight.ExtraBold else FontWeight.SemiBold,
                                         fontSize = if (isLandscape) 12.sp else 14.sp,
                                         maxLines = 1
                                     )
-                                    if (hasReminder || hasAlarm) {
+                                    if (hasReminder || hasNote || hasAlarm) {
                                         Spacer(Modifier.height(3.dp))
-                                        if (hasReminder) {
-                                            // Slim accent bar marks Reminder(s)
-                                            Box(
-                                                Modifier
-                                                    .width(14.dp)
-                                                    .height(2.5.dp)
-                                                    .clip(RoundedCornerShape(50))
-                                                    .background(if (isToday) onAccent else accentColor)
-                                            )
-                                        } else {
-                                            Box(
-                                                Modifier
-                                                    .size(3.5.dp)
-                                                    .clip(CircleShape)
-                                                    .background(if (isToday) onAccent.copy(alpha = 0.72f) else textColor.copy(alpha = 0.40f))
-                                            )
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            if (hasReminder) {
+                                                Box(
+                                                    Modifier
+                                                        .width(12.dp)
+                                                        .height(2.5.dp)
+                                                        .clip(RoundedCornerShape(50))
+                                                        .background(if (isToday) onAccent else accentColor)
+                                                )
+                                            }
+                                            if (hasNote) {
+                                                Box(
+                                                    Modifier
+                                                        .size(4.5.dp)
+                                                        .clip(CircleShape)
+                                                        .background(if (isToday) onAccent else NoteAmber)
+                                                )
+                                            }
+                                            if (!hasReminder && !hasNote && hasAlarm) {
+                                                Box(
+                                                    Modifier
+                                                        .size(3.5.dp)
+                                                        .clip(CircleShape)
+                                                        .background(if (isToday) onAccent.copy(alpha = 0.7f) else textColor.copy(alpha = 0.42f))
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -2332,86 +1944,272 @@ private fun MonthCalendarView(
                 }
             }
 
-            // Clean borderless selected-day footer
-            val summaryParts = buildList {
-                if (selectedFocus != null && (selectedFocus.completedSessions > 0 || selectedFocus.focusMinutes > 0)) {
-                    add("${selectedFocus.completedSessions} sess · ${selectedFocus.focusMinutes}m")
-                }
-                if (selectedNotes.isNotEmpty()) {
-                    add(if (selectedNotes.size == 1) "1 note" else "${selectedNotes.size} notes")
-                }
-                if (selectedReminders.isNotEmpty()) {
-                    add(if (selectedReminders.size == 1) "1 reminder" else "${selectedReminders.size} reminders")
-                }
-                if (selectedAlarmCount > 0) {
-                    add(if (selectedAlarmCount == 1) "1 alarm" else "$selectedAlarmCount alarms")
-                }
-            }
-
-            Column(
+            // D11 · Corner Dog-Ear Peel Summary Card (matches Timer DogEarPeelStop!)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .heightIn(min = if (isLandscape) 94.dp else 118.dp)
+                    .clip(RoundedCornerShape(18.dp))
                     .background(textColor.copy(alpha = 0.045f))
-                    .padding(horizontal = 12.dp, vertical = if (isLandscape) 6.dp else 9.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                    .border(1.dp, textColor.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
+                    .animateContentSize(animationSpec = tween(200))
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                if (!isD11Peeled) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 15.dp, top = 13.dp, end = 52.dp, bottom = 13.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = selectedDayOfMonth.toString().padStart(2, '0'),
+                                color = textColor,
+                                fontFamily = fontFamily,
+                                fontWeight = FontWeight.Black,
+                                fontSize = if (isLandscape) 26.sp else 32.sp,
+                                lineHeight = if (isLandscape) 26.sp else 32.sp,
+                                letterSpacing = (-1).sp
+                            )
+                            Text(
+                                text = "$selectedDowShort · $focusLabel" +
+                                    if (selectedAlarmCount > 0) " · ${selectedAlarmCount}a" else "",
+                                color = mutedTextColor,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                        }
+
+                        val previewLine = selectedNotes.firstOrNull()?.text
+                            ?: selectedReminders.firstOrNull()?.let {
+                                "${it.title} · ${String.format(Locale.US, "%02d:%02d", it.hour, it.minute)}"
+                            }
+                            ?: "Quiet day — peel corner to add"
                         Text(
-                            text = selectedSummaryDate,
-                            color = textColor,
-                            fontFamily = fontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.5.sp,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = if (summaryParts.isEmpty()) "Tap day to note or remind"
-                            else summaryParts.joinToString(" · "),
-                            color = if (summaryParts.isEmpty()) mutedTextColor else accentColor,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
+                            text = previewLine,
+                            color = textColor.copy(alpha = 0.78f),
+                            fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                text = "${selectedNotes.size} note${if (selectedNotes.size == 1) "" else "s"}",
+                                color = NoteAmber,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "${selectedReminders.size} reminder${if (selectedReminders.size == 1) "" else "s"}",
+                                color = accentColor,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
-                    Row(
+
+                    // Glowing corner dog-ear peel tab (+)
+                    Box(
                         modifier = Modifier
-                            .heightIn(min = 32.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(accentColor.copy(alpha = 0.16f))
-                            .clickable { onChangeSpotlightMode(SpotlightMode.ACTIONS) }
-                            .padding(horizontal = 11.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            .align(Alignment.BottomEnd)
+                            .size(50.dp)
+                            .clickable { onSetD11Peeled(true) },
+                        contentAlignment = Alignment.BottomEnd
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Add note or reminder", tint = accentColor, modifier = Modifier.size(14.dp))
-                        Text("Add", color = accentColor, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val fold = Path().apply {
+                                moveTo(size.width, 0f)
+                                lineTo(size.width, size.height)
+                                lineTo(0f, size.height)
+                                close()
+                            }
+                            drawPath(fold, accentColor)
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Peel corner to add note or reminder",
+                            tint = onAccent,
+                            modifier = Modifier
+                                .padding(end = 6.dp, bottom = 6.dp)
+                                .size(18.dp)
+                        )
                     }
-                }
-                selectedNotes.take(2).forEach { note ->
-                    NoteRowCompact(
-                        note = note,
-                        textColor = textColor,
-                        mutedText = mutedTextColor,
-                        onDelete = { onDeleteNote(note.id) }
-                    )
-                }
-                selectedReminders.take(2).forEach { rem ->
-                    ReminderRowCompact(
-                        reminder = rem,
-                        accentColor = accentColor,
-                        textColor = textColor,
-                        mutedText = mutedTextColor,
-                        onToggle = { onToggleReminder(rem.id) },
-                        onDelete = { onDeleteReminder(rem.id) }
-                    )
+                } else {
+                    // Peeled inline composer: Note | Remind
+                    val isNote = d11Tab == D11Tab.NOTE
+                    val modeColor = if (isNote) NoteAmber else accentColor
+                    val modeOnColor = if (isNote) Color(0xFF141008) else onAccent
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(13.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isNote) NoteAmber.copy(alpha = 0.20f) else Color.Transparent)
+                                        .clickable { d11Tab = D11Tab.NOTE }
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "✎ Note",
+                                        color = if (isNote) NoteAmber else mutedTextColor,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (isNote) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (!isNote) accentColor.copy(alpha = 0.18f) else Color.Transparent)
+                                        .clickable { d11Tab = D11Tab.REMINDER }
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "◷ Remind",
+                                        color = if (!isNote) accentColor else mutedTextColor,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (!isNote) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Close",
+                                color = mutedTextColor,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onSetD11Peeled(false) }
+                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(textColor.copy(alpha = 0.06f))
+                                    .border(1.dp, modeColor.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 11.dp, vertical = 9.dp)
+                            ) {
+                                if (d11Draft.isEmpty()) {
+                                    Text(
+                                        text = if (isNote) "Write a note…"
+                                        else "Remind at ${d11Hour.toString().padStart(2, '0')}:00…",
+                                        color = mutedTextColor,
+                                        fontSize = 12.5.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                                BasicTextField(
+                                    value = d11Draft,
+                                    onValueChange = { d11Draft = it },
+                                    singleLine = true,
+                                    textStyle = TextStyle(color = textColor, fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
+                                    cursorBrush = SolidColor(modeColor),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                    keyboardActions = KeyboardActions(onDone = {
+                                        val clean = d11Draft.trim()
+                                        if (clean.isNotEmpty()) {
+                                            if (isNote) onSaveNote(clean) else onSaveReminder(clean, d11Hour, d11Minute)
+                                        }
+                                    }),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(focusRequester)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .heightIn(min = 36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (d11Draft.trim().isNotEmpty()) modeColor else textColor.copy(alpha = 0.08f))
+                                    .clickable(enabled = d11Draft.trim().isNotEmpty()) {
+                                        val clean = d11Draft.trim()
+                                        if (isNote) onSaveNote(clean) else onSaveReminder(clean, d11Hour, d11Minute)
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Save",
+                                    color = if (d11Draft.trim().isNotEmpty()) modeOnColor else mutedTextColor,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+
+                        if (!isNote) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(9, 14, 18, 20).forEach { h ->
+                                    val sel = d11Hour == h
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (sel) accentColor else textColor.copy(alpha = 0.06f))
+                                            .clickable {
+                                                d11Hour = h
+                                                d11Minute = 0
+                                            }
+                                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = "${h.toString().padStart(2, '0')}:00",
+                                            color = if (sel) onAccent else mutedTextColor,
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Saved notes/reminders for this day right inside the peeled card for easy delete/toggle
+                        if (isNote && selectedNotes.isNotEmpty()) {
+                            selectedNotes.take(2).forEach { note ->
+                                NoteRowCompact(note, textColor, mutedTextColor) { onDeleteNote(note.id) }
+                            }
+                        } else if (!isNote && selectedReminders.isNotEmpty()) {
+                            selectedReminders.take(2).forEach { rem ->
+                                ReminderRowCompact(
+                                    rem, accentColor, textColor, mutedTextColor,
+                                    onToggle = { onToggleReminder(rem.id) },
+                                    onDelete = { onDeleteReminder(rem.id) }
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
