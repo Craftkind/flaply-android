@@ -92,15 +92,15 @@ private val CurrentReleaseSlides = listOf(
     WhatsNewSlide(
         kicker = "QUICK ACTIONS",
         num = "03",
-        title = "Corner Dog-Ear Note & Remind",
-        description = "Tap any day to preview it calmly, then peel the glowing bottom-right dog-ear corner to add a Note or Reminder right inside the card.",
+        title = "Physical Dog-Ear Peel",
+        description = "The calendar card now uses the same breathing, folded-back paper corner peel as the Timer stop button — drag diagonally or tap to peel, and fold smoothly back when closed.",
         icon = WhatsNewIconKind.SPOTLIGHT
     ),
     WhatsNewSlide(
         kicker = "TRANSITION",
         num = "04",
-        title = "Subtle Desk-Fan Scatter",
-        description = "Holding the day page softly scatters calm matte sheets outward as the month heatmap settles underneath, paired with the quiet Soft Cotton Slip sound.",
+        title = "Unhurried Desk-Fan + Haptics",
+        description = "Holding the day page slowly fans calm matte sheets outward with delicate, progressively softer ticks synced to the Soft Cotton Slip sound.",
         icon = WhatsNewIconKind.TEAR_SOUND
     )
 )

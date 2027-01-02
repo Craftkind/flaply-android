@@ -1,13 +1,26 @@
 package com.flaply.focus.ui
 
+import android.content.Context
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -23,6 +36,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -76,15 +91,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
@@ -115,6 +137,7 @@ import java.util.Calendar
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.sin
 
 private val NoteAmber = Color(0xFFE8A848)
@@ -350,14 +373,50 @@ private fun heatmapAlpha(focusMinutes: Int): Float = when {
 
 private enum class D11Tab { NOTE, REMINDER }
 
+private val DeskFanGlideEasing = CubicBezierEasing(0.16f, 0.84f, 0.28f, 1.0f)
+
 /**
- * Flaply v1.3.9 Calendar:
+ * Fires a soft, progressively lighter tick pulse for the M14 Desk-Fan sheet flutter.
+ * Uses Android 11+ scaled PRIMITIVE_TICK when supported, falling back to TextHandleMove.
+ */
+@Suppress("DEPRECATION")
+private fun performSoftFanTick(
+    context: Context,
+    haptic: HapticFeedback,
+    intensity: Float
+) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val handled = runCatching {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            } else {
+                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            if (vibrator != null && vibrator.hasVibrator() &&
+                vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK)
+            ) {
+                val effect = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, intensity.coerceIn(0.10f, 0.60f))
+                    .compose()
+                vibrator.vibrate(effect)
+                true
+            } else {
+                false
+            }
+        }.getOrDefault(false)
+        if (handled) return
+    }
+    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+}
+
+/**
+ * Flaply v1.3.10 Calendar:
  * - Day View: True E · Monolith Editorial (big month, W01, upper-right ghost numeral, monumental date,
  *   inline Day Left dot, full-width 7-day bars, quiet "Hold anywhere for month" hint, + Remind me pill)
  * - Tear Animation: C1 · Glue-Bound Block Rip physics + Q6 · Soft Cotton Slip sound
- * - Hold Day -> Open Month: Subtle M14 · Desk-Fan Scatter (calm 360° matte cards, zero holes/stripes)
+ * - Hold Day -> Open Month: Slower M14 · Desk-Fan Scatter (1180 ms calm 360° matte cards + staged haptics)
  * - Month View: H1 · Heatmap × Watermark with 2-line full-width portrait header (zero ellipsis) & dynamic 5/6 rows
- * - Day Tap: D11 · Corner Dog-Ear Peel summary card with inline Note / Remind composer
+ * - Day Tap: D11 · Physical Corner Dog-Ear Peel (matches Timer DogEarPeelStop) with inline Note / Remind composer
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -374,6 +433,7 @@ fun FullScreenCalendarPage(
     onTearOff: () -> Unit = {}
 ) {
     val appearance = state.appearance
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -504,11 +564,21 @@ fun FullScreenCalendarPage(
         isTearing = false
         showMonthView = true
         isFanBursting = true
+        if (appearance.hapticsEnabled) {
+            scope.launch {
+                delay(140L)
+                performSoftFanTick(context, haptic, 0.38f)
+                delay(140L)
+                performSoftFanTick(context, haptic, 0.26f)
+                delay(180L)
+                performSoftFanTick(context, haptic, 0.14f)
+            }
+        }
         scope.launch {
             fanProgress.snapTo(0f)
             fanProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 1180, easing = DeskFanGlideEasing)
             )
             isFanBursting = false
             fanProgress.snapTo(0f)
@@ -546,8 +616,8 @@ fun FullScreenCalendarPage(
         AnimatedContent(
             targetState = showMonthView,
             transitionSpec = {
-                (fadeIn(tween(300)) + scaleIn(tween(380, easing = FastOutSlowInEasing), initialScale = 0.965f)) togetherWith
-                    (fadeOut(tween(180)) + scaleOut(tween(200), targetScale = 0.985f))
+                (fadeIn(tween(460)) + scaleIn(tween(560, easing = FastOutSlowInEasing), initialScale = 0.96f)) togetherWith
+                    (fadeOut(tween(240)) + scaleOut(tween(260), targetScale = 0.985f))
             },
             label = "calendarMode"
         ) { monthOpen ->
@@ -881,30 +951,30 @@ fun FullScreenCalendarPage(
                     val angle = (i.toDouble() / DESK_FAN_SHEET_COUNT.toDouble()) * PI * 2.0 + 0.24
                     val dx = cos(angle).toFloat()
                     val dy = sin(angle).toFloat()
-                    val stagger = i * 0.018f
-                    val distX = rootWidthPx * 0.78f
-                    val distY = rootHeightPx * 0.68f
+                    val stagger = i * 0.026f
+                    val distX = rootWidthPx * 0.80f
+                    val distY = rootHeightPx * 0.70f
 
                     Box(
                         modifier = Modifier
                             .size(cardW, cardH)
                             .graphicsLayer {
                                 val raw = ((fanProgress.value - stagger) / (1f - stagger)).coerceIn(0f, 1f)
-                                val eased = 1f - (1f - raw) * (1f - raw) * (1f - raw)
+                                val eased = 1f - (1f - raw) * (1f - raw)
                                 cameraDistance = fanCameraDist
                                 translationX = dx * distX * eased
                                 translationY = dy * distY * eased
-                                rotationX = dy * 22f * eased
-                                rotationY = -dx * 24f * eased
-                                rotationZ = dx * 28f * eased
+                                rotationX = dy * 24f * eased
+                                rotationY = -dx * 26f * eased
+                                rotationZ = dx * 30f * eased
                                 val sc = 0.96f - 0.22f * eased
                                 scaleX = sc
                                 scaleY = sc
-                                // Kept deliberately subtle: max 0.58 alpha fading softly to 0
+                                // Kept deliberately subtle: max 0.58 alpha with a calm airy fade-out
                                 alpha = when {
-                                    raw <= 0.14f -> (raw / 0.14f) * 0.58f
-                                    raw <= 0.55f -> 0.58f - ((raw - 0.14f) / 0.41f) * 0.18f
-                                    else -> ((1f - raw) / 0.45f).coerceIn(0f, 1f) * 0.40f
+                                    raw <= 0.16f -> (raw / 0.16f) * 0.58f
+                                    raw <= 0.58f -> 0.58f - ((raw - 0.16f) / 0.42f) * 0.18f
+                                    else -> ((1f - raw) / 0.42f).coerceIn(0f, 1f) * 0.40f
                                 }
                             }
                             .clip(RoundedCornerShape(14.dp))
@@ -1644,11 +1714,51 @@ private fun MonthCalendarView(
     var d11Hour by remember(selectedDayKey, isD11Peeled) { mutableIntStateOf(18) }
     var d11Minute by remember(selectedDayKey, isD11Peeled) { mutableIntStateOf(0) }
     val focusRequester = remember { FocusRequester() }
+    val d11Density = LocalDensity.current
+    val d11Haptic = LocalHapticFeedback.current
+    val d11Scope = rememberCoroutineScope()
+    val d11PeelAnim = remember { Animatable(0f) }
+    var d11CrossedDetent by remember { mutableStateOf(false) }
 
-    LaunchedEffect(isD11Peeled, d11Tab) {
+    val d11BreatheTransition = rememberInfiniteTransition(label = "d11DogEarBreathe")
+    val d11Breath by d11BreatheTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1250, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "d11DogEarBreathVal"
+    )
+    val d11FlapFront = remember(solidBg, textColor) {
+        lerp(solidBg.copy(alpha = 1f), textColor, 0.14f)
+    }
+    val d11FlapHighlight = remember(d11FlapFront) { lerp(d11FlapFront, Color.White, 0.24f) }
+    val d11PlusPaint = remember(onAccent) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = onAccent.toArgb()
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+    }
+
+    LaunchedEffect(isD11Peeled) {
         if (isD11Peeled) {
-            delay(80L)
+            if (d11PeelAnim.value < 0.99f) {
+                d11PeelAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing)
+                )
+            }
+            delay(40L)
             runCatching { focusRequester.requestFocus() }
+        } else {
+            if (d11PeelAnim.value > 0.01f) {
+                d11PeelAnim.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
+                )
+            }
         }
     }
 
@@ -1944,21 +2054,29 @@ private fun MonthCalendarView(
                 }
             }
 
-            // D11 · Corner Dog-Ear Peel Summary Card (matches Timer DogEarPeelStop!)
+            // D11 · Physical Corner Dog-Ear Peel Summary Card (matches Timer DogEarPeelStop!)
+            val d11PeelVal = d11PeelAnim.value.coerceIn(0f, 1f)
+            val d11BaseLegPx = with(d11Density) { 46.dp.toPx() }
+            val d11BreathPx = with(d11Density) { 6.dp.toPx() }
+            val d11DragDistPx = with(d11Density) { 130.dp.toPx() }
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = if (isLandscape) 94.dp else 118.dp)
+                    .heightIn(min = if (isLandscape) 94.dp else 120.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .background(textColor.copy(alpha = 0.045f))
+                    .background(solidBg.copy(alpha = 0.82f))
                     .border(1.dp, textColor.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
-                    .animateContentSize(animationSpec = tween(200))
+                    .animateContentSize(animationSpec = tween(220))
             ) {
-                if (!isD11Peeled) {
+                if (d11PeelVal < 0.78f) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 15.dp, top = 13.dp, end = 52.dp, bottom = 13.dp),
+                            .graphicsLayer {
+                                alpha = (1f - ((d11PeelVal - 0.25f) / 0.50f)).coerceIn(0f, 1f)
+                            }
+                            .padding(start = 15.dp, top = 13.dp, end = 58.dp, bottom = 13.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Row(
@@ -2016,35 +2134,8 @@ private fun MonthCalendarView(
                             )
                         }
                     }
-
-                    // Glowing corner dog-ear peel tab (+)
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(50.dp)
-                            .clickable { onSetD11Peeled(true) },
-                        contentAlignment = Alignment.BottomEnd
-                    ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val fold = Path().apply {
-                                moveTo(size.width, 0f)
-                                lineTo(size.width, size.height)
-                                lineTo(0f, size.height)
-                                close()
-                            }
-                            drawPath(fold, accentColor)
-                        }
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = "Peel corner to add note or reminder",
-                            tint = onAccent,
-                            modifier = Modifier
-                                .padding(end = 6.dp, bottom = 6.dp)
-                                .size(18.dp)
-                        )
-                    }
                 } else {
-                    // Peeled inline composer: Note | Remind
+                    // Peeled inline composer: Note | Remind (fades cleanly as peel completes)
                     val isNote = d11Tab == D11Tab.NOTE
                     val modeColor = if (isNote) NoteAmber else accentColor
                     val modeOnColor = if (isNote) Color(0xFF141008) else onAccent
@@ -2052,6 +2143,9 @@ private fun MonthCalendarView(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .graphicsLayer {
+                                alpha = ((d11PeelVal - 0.78f) / 0.22f).coerceIn(0f, 1f)
+                            }
                             .padding(13.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -2195,7 +2289,6 @@ private fun MonthCalendarView(
                             }
                         }
 
-                        // Saved notes/reminders for this day right inside the peeled card for easy delete/toggle
                         if (isNote && selectedNotes.isNotEmpty()) {
                             selectedNotes.take(2).forEach { note ->
                                 NoteRowCompact(note, textColor, mutedTextColor) { onDeleteNote(note.id) }
@@ -2210,6 +2303,165 @@ private fun MonthCalendarView(
                             }
                         }
                     }
+                }
+
+                // Full-card-bound physical dog-ear peel overlay (mirrors DogEarPeelStop.kt)
+                if (d11PeelVal < 0.99f) {
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        val w = size.width
+                        val h = size.height
+                        val fullSweepLeg = (w + h) * 1.05f
+                        val idleLeg = (d11BaseLegPx + d11Breath * d11BreathPx).coerceAtMost(min(w, h) * 0.56f)
+                        val p = d11PeelVal
+                        val leg = idleLeg + (fullSweepLeg - idleLeg) * p
+                        val overlayFade = if (p < 0.72f) 1f else ((1f - p) / 0.28f).coerceIn(0f, 1f)
+
+                        val bottomPt = Offset(w - leg, h)
+                        val rightPt = Offset(w, h - leg)
+                        val tipPt = Offset(w - leg, h - leg)
+
+                        // 1. Exposed accent corner wedge with soft gradient
+                        val exposedPath = Path().apply {
+                            moveTo(bottomPt.x, bottomPt.y)
+                            lineTo(w, h)
+                            lineTo(rightPt.x, rightPt.y)
+                            close()
+                        }
+                        drawPath(
+                            path = exposedPath,
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    accentColor.copy(alpha = overlayFade),
+                                    lerp(accentColor, Color.Black, 0.16f).copy(alpha = overlayFade)
+                                ),
+                                start = Offset((w - leg * 0.7f).coerceAtLeast(0f), (h - leg * 0.7f).coerceAtLeast(0f)),
+                                end = Offset(w, h)
+                            )
+                        )
+
+                        // Rotated "+" glyph settling smoothly during peel
+                        val labelCx = (w - leg * 0.28f).coerceAtLeast(w * 0.50f)
+                        val labelCy = (h - leg * 0.28f).coerceAtLeast(h * 0.50f)
+                        val labelAngle = -45f * (1f - (p * 1.25f).coerceIn(0f, 1f))
+                        d11PlusPaint.alpha = (overlayFade * 255f).toInt().coerceIn(0, 255)
+                        d11PlusPaint.textSize = (leg * 0.34f).coerceIn(16.sp.toPx(), 28.sp.toPx())
+                        drawContext.canvas.nativeCanvas.apply {
+                            save()
+                            rotate(labelAngle, labelCx, labelCy)
+                            drawText("+", labelCx, labelCy + d11PlusPaint.textSize * 0.34f, d11PlusPaint)
+                            restore()
+                        }
+
+                        // 2. Diagonal crease drop shadow cast onto the exposed wedge
+                        if (p < 0.96f) {
+                            val shadowLen = (leg * 0.24f).coerceAtMost(24.dp.toPx())
+                            val shadowPath = Path().apply {
+                                moveTo(bottomPt.x, bottomPt.y)
+                                lineTo((bottomPt.x + shadowLen * 0.72f).coerceAtMost(w), bottomPt.y)
+                                lineTo(rightPt.x, (rightPt.y + shadowLen * 0.72f).coerceAtMost(h))
+                                lineTo(rightPt.x, rightPt.y)
+                                close()
+                            }
+                            drawPath(
+                                path = shadowPath,
+                                brush = Brush.linearGradient(
+                                    colors = listOf(Color.Black.copy(alpha = 0.46f * overlayFade), Color.Transparent),
+                                    start = Offset(w - leg * 0.5f, h - leg * 0.5f),
+                                    end = Offset(w - leg * 0.5f + shadowLen, h - leg * 0.5f + shadowLen)
+                                )
+                            )
+                        }
+
+                        // 3. Real reflected folded-back paper dog-ear flap
+                        val tipRound = 12.dp.toPx().coerceAtMost(leg * 0.32f)
+                        val flapPath = Path().apply {
+                            moveTo(bottomPt.x, bottomPt.y)
+                            lineTo(tipPt.x, tipPt.y + tipRound)
+                            quadraticTo(tipPt.x, tipPt.y, tipPt.x + tipRound, tipPt.y)
+                            lineTo(rightPt.x, rightPt.y)
+                            close()
+                        }
+                        drawPath(
+                            path = flapPath,
+                            color = Color.Black.copy(alpha = 0.32f * overlayFade),
+                            style = Stroke(width = 5.dp.toPx())
+                        )
+                        drawPath(
+                            path = flapPath,
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    d11FlapHighlight.copy(alpha = overlayFade),
+                                    d11FlapFront.copy(alpha = overlayFade),
+                                    lerp(d11FlapFront, Color.Black, 0.22f).copy(alpha = overlayFade)
+                                ),
+                                start = tipPt,
+                                end = Offset(w - leg * 0.45f, h - leg * 0.45f)
+                            )
+                        )
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.46f * overlayFade),
+                            start = bottomPt,
+                            end = rightPt,
+                            strokeWidth = 1.2.dp.toPx()
+                        )
+                        drawPath(
+                            path = flapPath,
+                            color = Color.White.copy(alpha = 0.20f * overlayFade),
+                            style = Stroke(width = 0.9.dp.toPx())
+                        )
+                    }
+                }
+
+                // Bottom-right touch zone supporting BOTH diagonal drag-to-peel AND tap-to-peel
+                if (!isD11Peeled) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(96.dp)
+                            .pointerInput(selectedDayKey) {
+                                detectTapGestures(onTap = { onSetD11Peeled(true) })
+                            }
+                            .pointerInput(selectedDayKey, d11DragDistPx) {
+                                var accumUpLeft = 0f
+                                detectDragGestures(
+                                    onDragStart = {
+                                        accumUpLeft = 0f
+                                        d11CrossedDetent = false
+                                    },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        val diag = (-dragAmount.x - dragAmount.y) * 0.72f
+                                        accumUpLeft = (accumUpLeft + diag).coerceAtLeast(0f)
+                                        val frac = (accumUpLeft / d11DragDistPx).coerceIn(0f, 1f)
+                                        if (frac >= 0.42f && !d11CrossedDetent && appearance.hapticsEnabled) {
+                                            d11CrossedDetent = true
+                                            d11Haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                        d11Scope.launch { d11PeelAnim.snapTo(frac) }
+                                    },
+                                    onDragCancel = {
+                                        d11Scope.launch {
+                                            d11PeelAnim.animateTo(
+                                                0f,
+                                                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+                                            )
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        if (d11PeelAnim.value >= 0.36f) {
+                                            onSetD11Peeled(true)
+                                        } else {
+                                            d11Scope.launch {
+                                                d11PeelAnim.animateTo(
+                                                    0f,
+                                                    spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+                                                )
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                    )
                 }
             }
         }
